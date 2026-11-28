@@ -83,7 +83,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-11-28] — Pente Fino Completo de Funcionalidades (`docs/`) + Issue #31: Centavos Exatos e Desconto em `R$` / `%` no Pagamento (`/pos`)
-- **Status: IMPLEMENTADO E VALIDADO (aguardando validação do usuário para mergear na `version-2` e avançar para a Issue #32).**
+- **Status: CONCLUÍDO (2026-11-28). PR #40 mergeado na `version-2` (`d215bcc`) e Issue #31 encerrada.**
 - Branch `fix/issue-31-payment-exact-cents-discount` (a partir da `version-2`).
 - **Pente Fino Geral & Roteiro de Prioridades (`docs/`):**
   - Mapeadas todas as 45 funcionalidades da aplicação em 8 módulos nos arquivos `docs/PENTE_FINO_PDV_URY_EDITAVEL.pdf` (19 páginas com 91 campos AcroForm), `docs/PENTE_FINO_PDV_URY_INTERATIVO.html` e `docs/PENTE_FINO_PDV_URY.md`, além do roteiro visual `docs/ROTEIRO_ISSUES_PRIORIDADE.pdf` (e `.md`).
