@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useId, useRef, useCallback } from 'react';
 import { X, Percent, Coins, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
 import { usePOSStore, type PaymentMode } from '../store/pos-store';
-import { formatCurrency, call, parseFrappeError } from '@ury/core';
+import { formatCurrency, call, parseFrappeError, flt } from '@ury/core';
 import {
   Button,
   Input,
@@ -16,10 +16,12 @@ import {
 import { DEFAULT_PAYMENT_MODE } from '../data/order-types';
 import { t } from '../i18n';
 
+export type DiscountMode = 'amount' | 'percent';
+
 interface PaymentDialogProps {
   onClose: () => void;
   grandTotal: number;
-  roundedTotal: number;
+  roundedTotal?: number;
   invoice: string;
   customer: string;
   posProfile: string;
@@ -65,7 +67,6 @@ function getPaymentModeLabel(mode: string): string {
 const PaymentDialog: React.FC<PaymentDialogProps> = ({
   onClose,
   grandTotal,
-  roundedTotal,
   invoice,
   customer,
   posProfile,
@@ -94,17 +95,23 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   const paymentInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const initialFocusDoneRef = useRef(false);
 
-  // Calculate effective percentage if only amount is provided (for invoice-level discounts)
-  const effectivePercentage = discountPercentage
-    ? discountPercentage
-    : discountAmount && grandTotal + discountAmount > 0
-      ? (discountAmount / (grandTotal + discountAmount)) * 100
-      : 0;
+  const initialMode: DiscountMode =
+    discountPercentage && discountPercentage > 0 ? 'percent' : 'amount';
 
-  const [discountValue, setDiscountValue] = useState<string>(
-    effectivePercentage > 0 ? String(Math.round(effectivePercentage * 100) / 100) : ''
+  const initialInputValue =
+    initialMode === 'percent' && discountPercentage && discountPercentage > 0
+      ? String(flt(discountPercentage, 2))
+      : discountAmount && discountAmount > 0
+        ? flt(discountAmount, 2).toFixed(2)
+        : '';
+
+  const [discountMode, setDiscountMode] = useState<DiscountMode>(initialMode);
+  const [discountValue, setDiscountValue] = useState<string>(initialInputValue);
+  const [appliedDiscount, setAppliedDiscount] = useState<number>(flt(discountAmount || 0, 2));
+  const [appliedDiscountMode, setAppliedDiscountMode] = useState<DiscountMode>(initialMode);
+  const [appliedDiscountPercent, setAppliedDiscountPercent] = useState<number>(
+    flt(discountPercentage || 0, 2)
   );
-  const [appliedDiscount, setAppliedDiscount] = useState<number>(discountAmount || 0);
   const [paymentInputs, setPaymentInputs] = useState<Record<string, string>>({});
 
   const loadPaymentModes = useCallback(async () => {
@@ -117,72 +124,94 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   }, [fetchPaymentModes]);
 
   useEffect(() => {
-    loadPaymentModes();
+    void loadPaymentModes();
   }, [loadPaymentModes]);
 
-  // baseTotal represents the amount before any invoice-level discount
-  const baseTotal = grandTotal + (discountAmount || 0);
+  // Pre-discount order subtotal preserving exact cents (BRL)
+  const subtotal = flt(grandTotal + (discountAmount || 0), 2);
+  const totalDiscount = flt(appliedDiscount, 2);
+  const finalTotal = flt(Math.max(0, subtotal - totalDiscount), 2);
+
+  const handleModeSwitch = (nextMode: DiscountMode) => {
+    if (nextMode === discountMode) return;
+    setDiscountMode(nextMode);
+    setDiscountError(null);
+    setDiscountValue('');
+    discountInputRef.current?.focus();
+  };
 
   const handleApplyDiscount = () => {
-    const value = parseFloat(discountValue);
+    const normalized = discountValue.trim().replace(',', '.');
+    const value = parseFloat(normalized);
     if (Number.isNaN(value) || value <= 0) {
       setDiscountError(t('errors.invalid_discount'));
       discountInputRef.current?.focus();
       return;
     }
-    if (value > 100) {
-      setDiscountError(t('errors.discount_exceeds_max'));
+
+    if (discountMode === 'percent') {
+      if (value > 100) {
+        setDiscountError(t('errors.discount_exceeds_max'));
+        discountInputRef.current?.focus();
+        return;
+      }
+      const calculatedDiscount = flt((subtotal * value) / 100, 2);
+      setAppliedDiscount(calculatedDiscount);
+      setAppliedDiscountMode('percent');
+      setAppliedDiscountPercent(flt(value, 2));
+      setDiscountError(null);
+      return;
+    }
+
+    const sanitizedAmount = flt(value, 2);
+    if (sanitizedAmount - subtotal > 0.005) {
+      setDiscountError(t('errors.discount_amount_exceeds_total'));
       discountInputRef.current?.focus();
       return;
     }
-    const calculatedDiscount = (baseTotal * value) / 100;
-    setAppliedDiscount(calculatedDiscount);
+
+    setAppliedDiscount(sanitizedAmount);
+    setAppliedDiscountMode('amount');
+    setAppliedDiscountPercent(0);
     setDiscountError(null);
   };
 
   const handleRemoveDiscount = () => {
     setAppliedDiscount(0);
+    setAppliedDiscountPercent(0);
     setDiscountValue('');
     setDiscountError(null);
     discountInputRef.current?.focus();
   };
-
-  // Order summary logic
-  const subtotal = baseTotal;
-  const totalDiscount = appliedDiscount;
-  const discountedTotal = Math.max(0, subtotal - totalDiscount);
-  // Preserve existing rounding rule: if discount is applied, round up; else, round normally
-  const finalTotal =
-    appliedDiscount > 0 ? Math.ceil(discountedTotal) : Math.round(discountedTotal);
 
   const invalidModeIds = paymentModes
     .map((mode) => getPaymentModeId(mode))
     .filter((id) => {
       const raw = paymentInputs[id];
       if (!raw || !raw.trim()) return false;
-      const parsed = parseFloat(raw);
+      const parsed = parseFloat(raw.replace(',', '.'));
       return Number.isNaN(parsed) || parsed < 0;
     });
   const hasInvalidAmount = invalidModeIds.length > 0;
 
-  // Calculate split payment total
+  // Calculate split payment total with exact 2-decimal precision
   const payments = paymentModes
     .map((mode) => {
       const id = getPaymentModeId(mode);
-      const amount = parseFloat(paymentInputs[id] || '');
+      const raw = paymentInputs[id] || '';
+      const amount = flt(parseFloat(raw.replace(',', '.')), 2);
       return !Number.isNaN(amount) && amount > 0 ? { mode_of_payment: id, amount } : null;
     })
     .filter((entry): entry is { mode_of_payment: string; amount: number } => Boolean(entry));
 
-  const paymentsTotal = payments.reduce((sum, p) => sum + p.amount, 0);
-  const shortfall = finalTotal - paymentsTotal;
+  const paymentsTotal = flt(
+    payments.reduce((sum, p) => sum + p.amount, 0),
+    2
+  );
+  const shortfall = flt(finalTotal - paymentsTotal, 2);
   const isShort = shortfall > 0.005;
-  const changeDue = paymentsTotal - finalTotal;
+  const changeDue = flt(paymentsTotal - finalTotal, 2);
   const hasChange = changeDue > 0.005;
-
-  const finalAdjustment = finalTotal - discountedTotal;
-  const roundedFinalAdjustment = Math.round(finalAdjustment * 100) / 100;
-  const showFinalAdjustment = Math.abs(roundedFinalAdjustment) > 0.001;
 
   // Autofill default payment mode when opening or when total updates before user splits across modes
   useEffect(() => {
@@ -196,10 +225,10 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
       enteredKeys.length === 0 ||
       (enteredKeys.length === 1 && enteredKeys[0] === DEFAULT_PAYMENT_MODE);
 
-    if (finalTotal > 0 && defaultMode && DEFAULT_PAYMENT_MODE && onlyDefaultOrEmpty) {
+    if (finalTotal >= 0 && defaultMode && DEFAULT_PAYMENT_MODE && onlyDefaultOrEmpty) {
       setPaymentInputs((prev) => ({
         ...prev,
-        [DEFAULT_PAYMENT_MODE]: String(finalTotal),
+        [DEFAULT_PAYMENT_MODE]: finalTotal > 0 ? finalTotal.toFixed(2) : '',
       }));
     }
   }, [finalTotal, paymentModes]);
@@ -226,17 +255,17 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
     const totalEntered = Object.entries(paymentInputs)
       .filter(([id]) => id !== currentId)
       .reduce((sum, [, val]) => {
-        const parsed = parseFloat(val);
+        const parsed = parseFloat((val || '').replace(',', '.'));
         return sum + (!Number.isNaN(parsed) && parsed > 0 ? parsed : 0);
       }, 0);
-    return Math.max(0, Math.round((finalTotal - totalEntered) * 100) / 100);
+    return flt(Math.max(0, finalTotal - totalEntered), 2);
   };
 
   const handlePaymentInputFocus = (id: string) => {
     setPaymentInputs((inputs) => {
       if (!inputs[id] || parseFloat(inputs[id]) === 0) {
         const remaining = getRemainingBalance(id);
-        return { ...inputs, [id]: remaining > 0 ? String(remaining) : '' };
+        return { ...inputs, [id]: remaining > 0 ? remaining.toFixed(2) : '' };
       }
       return inputs;
     });
@@ -249,7 +278,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
     }
     const emptyMode = paymentModes.find((mode) => {
       const id = getPaymentModeId(mode);
-      const val = parseFloat(paymentInputs[id] || '');
+      const val = parseFloat((paymentInputs[id] || '').replace(',', '.'));
       return Number.isNaN(val) || val <= 0;
     });
     const fallbackMode = emptyMode ?? paymentModes[0];
@@ -259,7 +288,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   };
 
   const isPayDisabled =
-    isProcessing || hasInvalidAmount || payments.length === 0 || isShort;
+    isProcessing || hasInvalidAmount || (finalTotal > 0 && payments.length === 0) || isShort;
 
   const handlePayment = async () => {
     if (isPayDisabled) {
@@ -271,7 +300,14 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
     setPaymentError(null);
     try {
       await call.post('ury.ury.doctype.ury_order.ury_order.make_invoice', {
-        additionalDiscount: appliedDiscount > 0 ? appliedDiscount : null,
+        additionalDiscount:
+          totalDiscount > 0 && appliedDiscountMode === 'percent'
+            ? appliedDiscountPercent
+            : null,
+        additionalDiscountAmount:
+          totalDiscount > 0 && appliedDiscountMode === 'amount'
+            ? totalDiscount
+            : null,
         cashier,
         customer,
         invoice,
@@ -345,7 +381,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
           {/* Discount Section (conditional) */}
           {storePosProfile?.enable_discount === 1 && (
             <div className="space-y-2.5 mb-6 pb-6 border-b border-gray-100">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor={discountInputId}
                   className="text-sm font-semibold text-gray-900 flex items-center gap-2 cursor-pointer"
@@ -353,26 +389,65 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                   <Percent className="w-4 h-4 text-gray-600" aria-hidden="true" />
                   {t('payment.apply_discount')}
                 </label>
-                {appliedDiscount > 0 && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    onClick={handleRemoveDiscount}
-                    disabled={isProcessing}
-                    className="text-xs text-gray-600 hover:text-gray-900"
+
+                <div className="flex items-center gap-2">
+                  <div
+                    role="group"
+                    aria-label={t('payment.discount_mode_label')}
+                    className="inline-flex rounded-lg bg-gray-100 p-0.5 border border-gray-200"
                   >
-                    {t('payment.remove_discount')}
-                  </Button>
-                )}
+                    <button
+                      type="button"
+                      aria-pressed={discountMode === 'amount'}
+                      disabled={isProcessing}
+                      onClick={() => handleModeSwitch('amount')}
+                      className={cn(
+                        'min-h-8 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                        discountMode === 'amount'
+                          ? 'bg-white text-gray-900 shadow-xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      )}
+                    >
+                      {t('payment.discount_mode_amount')}
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={discountMode === 'percent'}
+                      disabled={isProcessing}
+                      onClick={() => handleModeSwitch('percent')}
+                      className={cn(
+                        'min-h-8 px-2.5 py-1 rounded-md text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                        discountMode === 'percent'
+                          ? 'bg-white text-gray-900 shadow-xs'
+                          : 'text-gray-600 hover:text-gray-900'
+                      )}
+                    >
+                      {t('payment.discount_mode_percent')}
+                    </button>
+                  </div>
+
+                  {totalDiscount > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      onClick={handleRemoveDiscount}
+                      disabled={isProcessing}
+                      className="text-xs text-gray-600 hover:text-gray-900"
+                    >
+                      {t('payment.remove_discount')}
+                    </Button>
+                  )}
+                </div>
               </div>
+
               <div className="flex gap-2">
                 <Input
                   id={discountInputId}
                   ref={discountInputRef}
                   type="number"
                   min="0"
-                  max="100"
+                  max={discountMode === 'percent' ? '100' : String(subtotal)}
                   step="0.01"
                   inputMode="decimal"
                   value={discountValue}
@@ -386,7 +461,11 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                       handleApplyDiscount();
                     }
                   }}
-                  placeholder={t('payment.discount_placeholder')}
+                  placeholder={
+                    discountMode === 'percent'
+                      ? t('payment.discount_placeholder')
+                      : t('payment.discount_amount_placeholder')
+                  }
                   variant={discountError ? 'error' : 'default'}
                   aria-invalid={!!discountError || undefined}
                   aria-describedby={discountError ? discountErrorId : undefined}
@@ -578,19 +657,15 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
                     {formatCurrency(subtotal)}
                   </span>
                 </div>
-                {appliedDiscount > 0 && (
+                {totalDiscount > 0 && (
                   <div className="flex justify-between gap-2 text-emerald-700 font-medium">
-                    <span>{t('payment.discount')}</span>
-                    <span className="tabular-nums">-{formatCurrency(appliedDiscount)}</span>
-                  </div>
-                )}
-                {showFinalAdjustment && (
-                  <div className="flex justify-between gap-2 text-blue-700">
-                    <span>{t('payment.adjustment')}</span>
-                    <span className="tabular-nums">
-                      {roundedFinalAdjustment > 0 ? '+' : ''}
-                      {formatCurrency(roundedFinalAdjustment)}
+                    <span>
+                      {t('payment.discount')}
+                      {appliedDiscountMode === 'percent' && appliedDiscountPercent > 0
+                        ? ` (${appliedDiscountPercent}%)`
+                        : ''}
                     </span>
+                    <span className="tabular-nums">-{formatCurrency(totalDiscount)}</span>
                   </div>
                 )}
                 <div className="border-t border-gray-200 pt-3 mt-2">

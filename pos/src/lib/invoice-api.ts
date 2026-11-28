@@ -277,22 +277,16 @@ export interface MergeBillsResponse {
   name?: string;
 }
 
-// export function getCombinedOrderTotals(order: Pick<POSInvoice, 'grand_total' | 'rounded_total' | 'custom_merged_total'>) {
-//   const mergedTotal = order.custom_merged_total ?? 0;
-//   return {
-//     grandTotal: order.grand_total + mergedTotal,
-//     roundedTotal: order.rounded_total + mergedTotal,
-//   };
-// }
 export function getCombinedOrderTotals(
-  order: Pick<POSInvoice, 'rounded_total' | 'custom_merged_total'>
+  order: Pick<POSInvoice, 'grand_total' | 'rounded_total' | 'custom_merged_total'>
 ) {
-  const roundedTotal =
-    (order.rounded_total ?? 0) + Math.round(order.custom_merged_total ?? 0);
+  const baseTotal = order.grand_total ?? order.rounded_total ?? 0;
+  const mergedTotal = order.custom_merged_total ?? 0;
+  const exactTotal = Math.round((baseTotal + mergedTotal) * 100) / 100;
 
   return {
-    grandTotal: roundedTotal,
-    roundedTotal,
+    grandTotal: exactTotal,
+    roundedTotal: exactTotal,
   };
 }
 

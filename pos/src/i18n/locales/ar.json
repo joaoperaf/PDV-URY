@@ -96,7 +96,11 @@
         "invalid_amount": "لا يمكن أن يكون مبلغ الدفع سالبًا",
         "remove_discount": "إزالة",
         "no_methods_title": "لا توجد طرق دفع متاحة",
-        "success": "تم الدفع بنجاح: تم استلام {{amount}}"
+        "success": "تم الدفع بنجاح: تم استلام {{amount}}",
+        "discount_mode_label": "نوع الخصم",
+        "discount_mode_amount": "المبلغ",
+        "discount_mode_percent": "النسبة (%)",
+        "discount_amount_placeholder": "أدخل المبلغ (مثال: 5.00)"
     },
     "pos": {
         "not_opened_title": "نقطة البيع غير مفتوحة",
@@ -158,7 +162,8 @@
         "dine_in_restricted": "الطلبات المحلية غير متاحة للدور الخاص بك",
         "payment_failed": "تعذر إتمام عملية الدفع. يرجى المحاولة مرة أخرى.",
         "order_modified": "تم تعديل هذا الطلب. يرجى إعادة تحميل الصفحة لاسترداد آخر التعديلات.",
-        "order_sync_failed": "تعذرت مزامنة هذا الطلب. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى."
+        "order_sync_failed": "تعذرت مزامنة هذا الطلب. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.",
+        "discount_amount_exceeds_total": "لا يمكن أن يتجاوز مبلغ الخصم المجموع الفرعي للطلب"
     },
     "success": {
         "order_cancelled": "تم إلغاء الطلب بنجاح",

@@ -82,6 +82,20 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-28] — Pente Fino Completo de Funcionalidades (`docs/`) + Issue #31: Centavos Exatos e Desconto em `R$` / `%` no Pagamento (`/pos`)
+- **Status: IMPLEMENTADO E VALIDADO (aguardando validação do usuário para mergear na `version-2` e avançar para a Issue #32).**
+- Branch `fix/issue-31-payment-exact-cents-discount` (a partir da `version-2`).
+- **Pente Fino Geral & Roteiro de Prioridades (`docs/`):**
+  - Mapeadas todas as 45 funcionalidades da aplicação em 8 módulos nos arquivos `docs/PENTE_FINO_PDV_URY_EDITAVEL.pdf` (19 páginas com 91 campos AcroForm), `docs/PENTE_FINO_PDV_URY_INTERATIVO.html` e `docs/PENTE_FINO_PDV_URY.md`, além do roteiro visual `docs/ROTEIRO_ISSUES_PRIORIDADE.pdf` (e `.md`).
+  - Criadas as issues **#31 a #39** no GitHub (`joaoperaf/PDV-URY`) cobrindo regras financeiras, fluxo de venda em 1 tela no PDV, unificação de cardápio PDV + WhatsApp, varredura 100% PT-BR, limpeza de cadastros, Dashboard, KDS único, iFood no painel e relatórios.
+- **Correção de Centavos Exatos (`ury/ury/hooks/ury_pos_invoice.py`, `ury/ury_pos/api.py`, `ury/ury/doctype/ury_order/ury_order.py`, `pos/src/lib/invoice-api.ts`, `pos/src/pages/Orders.tsx`, `pos/src/components/PaymentDialog.tsx`):**
+  - Definido `doc.disable_rounded_total = 1` nos hooks `before_insert`/`validate` de `POS Invoice` e em `make_invoice`, impedindo que o ERPNext arredonde centavos (ex.: `R$ 34,90` para `R$ 35,00`).
+  - Removido `Math.round` / `Math.ceil` de `PaymentDialog.tsx`, `Orders.tsx` e `getCombinedOrderTotals` em `invoice-api.ts`, eliminando o ajuste artificial de arredondamento e exibindo valores exatos em 2 casas decimais.
+- **Desconto em `R$` e `%` + Correção de Payload (`PaymentDialog.tsx`, `ury_order.py`, `i18n/locales/*.json`, `ury/translations/*.csv`):**
+  - Adicionado seletor acessível (`role="group"`, `aria-pressed`) alternando entre **Valor (`R$`)** e **Percentual (`%`)** no `PaymentDialog`, aceitando vírgula ou ponto decimal e validando teto de `100%` ou subtotal do pedido.
+  - Corrigido o envio/tratamento em `make_invoice`: agora suporta separadamente `additionalDiscount` (`%`) e `additionalDiscountAmount` (`R$`) com validação de perfil e role no servidor (antes `PaymentDialog` enviava o valor calculado em `R$` no parâmetro percentual `additionalDiscount`), além de limpar descontos anteriores quando removido.
+  - Adicionados testes unitários em `TestMakeInvoiceExactCentsAndDiscount` (`ury/ury/doctype/ury_order/test_ury_order.py`).
+
 ### [2026-11-27] — Issues #5 + #16 + parte `/ury` da Issue #11 e responsividade no Dashboard Gerencial (`/ury`)
 - **Status: CONCLUÍDO (2026-11-27). Validado manualmente pelo usuário; PR #30 mergeado na `version-2` (`3a7976c`), issues #5 e #16 fechadas e repositório local de volta na `version-2` limpa.** (A issue #11 segue aberta apenas para `self-order`.)
 - Branch `feat/dashboard-analytics-ux` (a partir da `version-2`).

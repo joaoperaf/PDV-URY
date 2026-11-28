@@ -521,9 +521,10 @@ export default function Orders() {
                 const mergedBill = isMergedBill(order);
                 const isSelected = selectedOrder?.name === order.name;
                 const tableLabel = getOrderTableLabel(order);
+                const baseCardTotal = order.grand_total ?? order.rounded_total ?? 0;
                 const cardTotal = mergedBill
-                  ? order.rounded_total + Math.round(order.custom_merged_total ?? 0)
-                  : order.rounded_total;
+                  ? Math.round((baseCardTotal + (order.custom_merged_total ?? 0)) * 100) / 100
+                  : baseCardTotal;
 
                 return (
                   <Card
@@ -1017,10 +1018,10 @@ export default function Orders() {
                       <span className="text-xs font-medium text-gray-500">
                         {t('bill_merge.combined_total')}
                       </span>
-                      <span>{formatCurrency(selectedOrderTotals.roundedTotal)}</span>
+                      <span>{formatCurrency(selectedOrderTotals.grandTotal)}</span>
                     </span>
                   ) : (
-                    formatCurrency(selectedOrder.rounded_total)
+                    formatCurrency(selectedOrder.grand_total ?? selectedOrder.rounded_total)
                   )}
                 </span>
               </div>

@@ -646,3 +646,4 @@ opening reading(Unit),Leitura Inicial (Unid.)
 start_date must not be after end_date.,A data inicial não pode ser posterior à data final.
 user,Usuário
 verified_by,Verificado Por
+"Discount amount cannot exceed the order total.","O valor do desconto não pode ultrapassar o total do pedido.",

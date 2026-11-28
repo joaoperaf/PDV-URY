@@ -100,7 +100,11 @@
     "invalid_amount": "O valor da forma de pagamento não pode ser negativo",
     "remove_discount": "Remover",
     "no_methods_title": "Nenhuma forma de pagamento disponível",
-    "success": "Pagamento confirmado: {{amount}} recebido"
+    "success": "Pagamento confirmado: {{amount}} recebido",
+    "discount_mode_label": "Tipo de desconto",
+    "discount_mode_amount": "Valor (R$)",
+    "discount_mode_percent": "Percentual (%)",
+    "discount_amount_placeholder": "Informe R$ (ex.: 5,00)"
   },
   "payment_modes": {
     "cash": "Dinheiro",
@@ -277,7 +281,8 @@
       "session_elsewhere": "Você já possui uma sessão aberta em outro terminal.",
       "generic": "Não foi possível abrir a sessão de caixa. {{message}}",
       "load_failed": "Não foi possível verificar o status da sessão do PDV. Tente novamente."
-    }
+    },
+    "discount_amount_exceeds_total": "O desconto em R$ não pode ultrapassar o subtotal do pedido"
   },
   "success": {
     "order_cancelled": "Pedido cancelado com sucesso",

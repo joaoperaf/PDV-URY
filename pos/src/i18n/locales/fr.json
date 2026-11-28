@@ -91,7 +91,11 @@
     "invalid_amount": "Le montant du paiement ne peut pas être négatif",
     "remove_discount": "Retirer",
     "no_methods_title": "Aucun mode de paiement disponible",
-    "success": "Paiement réussi : {{amount}} reçu"
+    "success": "Paiement réussi : {{amount}} reçu",
+    "discount_mode_label": "Type de remise",
+    "discount_mode_amount": "Montant",
+    "discount_mode_percent": "Pourcentage (%)",
+    "discount_amount_placeholder": "Entrer le montant (ex. 5,00)"
   },
   "pos": {
     "not_opened_title": "PDV non ouvert",
@@ -233,7 +237,8 @@
       "session_elsewhere": "Vous avez déjà une session ouverte ailleurs.",
       "generic": "Impossible d'ouvrir la session PDV. {{message}}",
       "load_failed": "Impossible de vérifier l'état de la session PDV. Veuillez réessayer."
-    }
+    },
+    "discount_amount_exceeds_total": "Le montant de la remise ne peut pas dépasser le sous-total"
   },
   "success": {
     "order_cancelled": "Commande annulée avec succès",

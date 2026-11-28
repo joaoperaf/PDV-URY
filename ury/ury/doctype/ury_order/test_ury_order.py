@@ -1153,3 +1153,122 @@ class TestCaptainTransfer(FrappeTestCase):
 
         self.assertEqual(pos_invoice.waiter, "captain_b@example.com")
         pos_invoice.save.assert_called_once()
+
+
+class TestMakeInvoiceExactCentsAndDiscount(FrappeTestCase):
+    """Issue #31: make_invoice must preserve exact centavos (disable_rounded_total = 1)
+    and support both percentage (additionalDiscount) and fixed currency (additionalDiscountAmount)."""
+
+    def _build_invoice(self, grand_total=34.90):
+        inv = MagicMock()
+        inv.name = "INV-00099"
+        inv.grand_total = grand_total
+        inv.rounded_total = 35.0
+        inv.discount_amount = 0
+        inv.additional_discount_percentage = 0
+        inv.apply_discount_on = "Grand Total"
+        inv.custom_merged_pos_invoice = None
+        inv.restaurant_table = None
+        inv.payments = []
+
+        def calc_totals():
+            base = grand_total
+            if inv.additional_discount_percentage:
+                inv.discount_amount = round(base * inv.additional_discount_percentage / 100.0, 2)
+                inv.grand_total = round(base - inv.discount_amount, 2)
+            elif inv.discount_amount:
+                inv.grand_total = round(base - inv.discount_amount, 2)
+            else:
+                inv.grand_total = base
+            inv.rounded_total = inv.grand_total if inv.disable_rounded_total else round(inv.grand_total)
+
+        inv.calculate_taxes_and_totals.side_effect = calc_totals
+        inv.append.side_effect = lambda table, row: inv.payments.append(row)
+        inv.set.side_effect = lambda table, val: setattr(inv, table, list(val))
+        return inv
+
+    @patch("ury.ury.doctype.ury_order.ury_order.get_order_invoice")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_value")
+    def test_exact_cents_preserved_without_rounding(self, mock_get_value, mock_get_order_invoice):
+        from ury.ury.doctype.ury_order.ury_order import make_invoice
+
+        inv = self._build_invoice(34.90)
+        mock_get_value.return_value = "Delivery"
+        mock_get_order_invoice.return_value = inv
+
+        make_invoice(
+            customer="Cliente Teste",
+            payments=[{"mode_of_payment": "PIX", "amount": 34.90}],
+            cashier="admin@example.com",
+            pos_profile="Test POS",
+            owner="admin@example.com",
+            invoice="INV-00099",
+        )
+
+        self.assertEqual(inv.disable_rounded_total, 1)
+        self.assertEqual(inv.grand_total, 34.90)
+        self.assertEqual(inv.rounded_total, 34.90)
+        self.assertEqual(inv.payments, [{"mode_of_payment": "PIX", "amount": 34.90}])
+        inv.submit.assert_called_once()
+
+    @patch("ury.ury.doctype.ury_order.ury_order.get_order_invoice")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_value")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_doc")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_roles")
+    def test_fixed_amount_discount_in_reais(
+        self, mock_get_roles, mock_get_doc, mock_get_value, mock_get_order_invoice
+    ):
+        from ury.ury.doctype.ury_order.ury_order import make_invoice
+
+        inv = self._build_invoice(34.90)
+        mock_get_value.return_value = "Delivery"
+        mock_get_order_invoice.return_value = inv
+        mock_get_roles.return_value = ["URY Cashier"]
+        prof = MagicMock()
+        prof.get.side_effect = lambda k: 1 if k == "custom_enable_discount" else 0
+        mock_get_doc.return_value = prof
+
+        make_invoice(
+            customer="Cliente Teste",
+            payments=[{"mode_of_payment": "PIX", "amount": 30.00}],
+            cashier="admin@example.com",
+            pos_profile="Test POS",
+            owner="admin@example.com",
+            additionalDiscountAmount=4.90,
+            invoice="INV-00099",
+        )
+
+        self.assertEqual(inv.additional_discount_percentage, 0)
+        self.assertEqual(inv.discount_amount, 4.90)
+        self.assertEqual(inv.grand_total, 30.00)
+        self.assertEqual(inv.payments, [{"mode_of_payment": "PIX", "amount": 30.00}])
+        inv.submit.assert_called_once()
+
+    @patch("ury.ury.doctype.ury_order.ury_order.get_order_invoice")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_value")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_doc")
+    @patch("ury.ury.doctype.ury_order.ury_order.frappe.get_roles")
+    def test_amount_discount_exceeding_total_rejected(
+        self, mock_get_roles, mock_get_doc, mock_get_value, mock_get_order_invoice
+    ):
+        from ury.ury.doctype.ury_order.ury_order import make_invoice
+
+        inv = self._build_invoice(34.90)
+        mock_get_value.return_value = "Delivery"
+        mock_get_order_invoice.return_value = inv
+        mock_get_roles.return_value = ["URY Cashier"]
+        prof = MagicMock()
+        prof.get.side_effect = lambda k: 1 if k == "custom_enable_discount" else 0
+        mock_get_doc.return_value = prof
+
+        with self.assertRaises(frappe.ValidationError):
+            make_invoice(
+                customer="Cliente Teste",
+                payments=[{"mode_of_payment": "PIX", "amount": 0}],
+                cashier="admin@example.com",
+                pos_profile="Test POS",
+                owner="admin@example.com",
+                additionalDiscountAmount=40.00,
+                invoice="INV-00099",
+            )
+        inv.submit.assert_not_called()

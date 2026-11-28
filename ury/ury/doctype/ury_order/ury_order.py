@@ -1939,13 +1939,29 @@ def cancel_order(invoice_id, reason):
 
 # Roles permitted to authorize an additional discount when settling an order.
 DISCOUNT_ALLOWED_ROLES = frozenset(
-    {"URY Manager", "URY Cashier", "System Manager", "Administrator"}
+    {"URY Manager", "URY Admin", "URY Cashier", "System Manager", "Administrator"}
 )
 MAX_DISCOUNT_PERCENTAGE = 100
 
 
+def _authorize_discount_profile_and_role(pos_profile):
+    profile = frappe.get_doc("POS Profile", pos_profile)
+
+    if not profile.get("custom_enable_discount") and not profile.get("allow_discount_change"):
+        frappe.throw(
+            _("Discounts are not enabled for POS Profile {0}.").format(pos_profile),
+            frappe.PermissionError,
+        )
+
+    if not DISCOUNT_ALLOWED_ROLES.intersection(frappe.get_roles()):
+        frappe.throw(
+            _("You do not have permission to apply a discount on this order."),
+            frappe.PermissionError,
+        )
+
+
 def _validate_additional_discount(additional_discount, pos_profile):
-    """Server-side authorization for the discount applied in make_invoice.
+    """Server-side authorization for the percentage discount applied in make_invoice.
 
     The client-side gate (POS Profile "Enable Discount" checkbox) is only a
     UI convenience; this check is authoritative. Returns the sanitized
@@ -1963,16 +1979,16 @@ def _validate_additional_discount(additional_discount, pos_profile):
             frappe.ValidationError,
         )
 
-    if discount <= 0:
+    if discount < 0:
+        frappe.throw(
+            _("Invalid discount value: {0}").format(additional_discount),
+            frappe.ValidationError,
+        )
+
+    if discount == 0:
         return 0
 
-    profile = frappe.get_doc("POS Profile", pos_profile)
-
-    if not profile.custom_enable_discount:
-        frappe.throw(
-            _("Discounts are not enabled for POS Profile {0}.").format(pos_profile),
-            frappe.PermissionError,
-        )
+    _authorize_discount_profile_and_role(pos_profile)
 
     if discount > MAX_DISCOUNT_PERCENTAGE:
         frappe.throw(
@@ -1981,21 +1997,63 @@ def _validate_additional_discount(additional_discount, pos_profile):
             )
         )
 
-    if not DISCOUNT_ALLOWED_ROLES.intersection(frappe.get_roles()):
+    return flt(discount, 2)
+
+
+def _validate_additional_discount_amount(additional_discount_amount, pos_profile, max_amount=None):
+    """Server-side authorization for a fixed currency (R$) discount in make_invoice."""
+    if additional_discount_amount in (None, ""):
+        return 0
+
+    try:
+        discount_amt = flt(additional_discount_amount)
+    except (TypeError, ValueError):
         frappe.throw(
-            _("You do not have permission to apply a discount on this order."),
-            frappe.PermissionError,
+            _("Invalid discount value: {0}").format(additional_discount_amount),
+            frappe.ValidationError,
         )
 
-    return discount
+    if discount_amt < 0:
+        frappe.throw(
+            _("Invalid discount value: {0}").format(additional_discount_amount),
+            frappe.ValidationError,
+        )
+
+    if discount_amt == 0:
+        return 0
+
+    _authorize_discount_profile_and_role(pos_profile)
+
+    sanitized = flt(discount_amt, 2)
+    if max_amount is not None and sanitized - flt(max_amount, 2) > 0.005:
+        frappe.throw(
+            _("Discount amount cannot exceed the order total."),
+            frappe.ValidationError,
+        )
+
+    return sanitized
 
 
 # Method for URY POS
 @frappe.whitelist()
-def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDiscount=None, table=None, invoice=None):
-    additionalDiscount = _validate_additional_discount(additionalDiscount, pos_profile)
+def make_invoice(
+    customer,
+    payments,
+    cashier,
+    pos_profile,
+    owner,
+    additionalDiscount=None,
+    additionalDiscountAmount=None,
+    table=None,
+    invoice=None,
+):
+    if isinstance(payments, str):
+        payments = json.loads(payments)
 
-    order_type =  invoice_name = frappe.get_value("POS Invoice",invoice , "order_type")
+    discount_pct = _validate_additional_discount(additionalDiscount, pos_profile)
+    discount_amt = _validate_additional_discount_amount(additionalDiscountAmount, pos_profile)
+
+    order_type = frappe.get_value("POS Invoice", invoice, "order_type")
     invoice = get_order_invoice(table, invoice, order_type, "Payments")
 
     if table:
@@ -2004,67 +2062,70 @@ def make_invoice(customer, payments, cashier, pos_profile,owner, additionalDisco
 
     invoice.customer = customer
     invoice.pos_profile = pos_profile
-    
-    if additionalDiscount:
-        discount_val = frappe.utils.flt(additionalDiscount)
-        if discount_val < 0 or discount_val > 100:
-            frappe.throw(_("Discount percentage must be between 0 and 100"))
-        
-        pos_prof = frappe.get_cached_doc("POS Profile", pos_profile)
-        if not pos_prof.get("allow_discount_change") and not pos_prof.get("custom_enable_discount"):
-            frappe.throw(_("Discount is not allowed for this POS Profile"))
-        
-        allowed_roles = {"Administrator", "System Manager", "URY Admin", "URY Manager", "URY Cashier"}
-        user_roles = set(frappe.get_roles(frappe.session.user))
-        if not allowed_roles.intersection(user_roles):
-            frappe.throw(_("Not permitted to apply discounts"), frappe.PermissionError)
+    invoice.disable_rounded_total = 1
 
-        invoice.additional_discount_percentage = discount_val
-    else:
-        invoice.additional_discount_percentage = 0
-        
+    # Reset any previous draft discount first so base total is exact
+    invoice.additional_discount_percentage = 0
+    invoice.discount_amount = 0
     invoice.calculate_taxes_and_totals()
+    base_grand_total = flt(invoice.grand_total, 2)
+
+    if discount_amt > 0:
+        _validate_additional_discount_amount(
+            discount_amt, pos_profile, max_amount=base_grand_total
+        )
+        invoice.apply_discount_on = invoice.get("apply_discount_on") or "Grand Total"
+        invoice.additional_discount_percentage = 0
+        invoice.discount_amount = discount_amt
+        invoice.calculate_taxes_and_totals()
+    elif discount_pct > 0:
+        invoice.apply_discount_on = invoice.get("apply_discount_on") or "Grand Total"
+        invoice.additional_discount_percentage = discount_pct
+        invoice.discount_amount = 0
+        invoice.calculate_taxes_and_totals()
 
     invoice.set("payments", [])
 
     if invoice.custom_merged_pos_invoice:
         target = frappe.get_doc("POS Invoice", invoice.custom_merged_pos_invoice)
+        target.disable_rounded_total = 1
         target.calculate_taxes_and_totals()
-        
-        doc_req = invoice.rounded_total
-        target_req = target.rounded_total
-        
+
+        doc_req = flt(invoice.grand_total, 2)
+        target_req = flt(target.grand_total, 2)
+
         target.set("payments", [])
-        
+
         for d in payments:
-            amt = float(d["amount"])
+            amt = flt(d["amount"], 2)
             mode = d["mode_of_payment"]
-            
+
             if doc_req > 0:
-                give = min(amt, doc_req)
+                give = flt(min(amt, doc_req), 2)
                 invoice.append("payments", dict(mode_of_payment=mode, amount=give))
-                amt -= give
-                doc_req -= give
-                
+                amt = flt(amt - give, 2)
+                doc_req = flt(doc_req - give, 2)
+
             if target_req > 0 and amt > 0:
-                give = min(amt, target_req)
+                give = flt(min(amt, target_req), 2)
                 target.append("payments", dict(mode_of_payment=mode, amount=give))
-                amt -= give
-                target_req -= give
-                
+                amt = flt(amt - give, 2)
+                target_req = flt(target_req - give, 2)
+
         target.flags.ignore_payment_sync = True
-        
+
         frappe.flags.in_bill_merge_sync = True
         try:
             target.save(ignore_permissions=True)
         finally:
             frappe.flags.in_bill_merge_sync = False
-            
+
         invoice.flags.ignore_payment_sync = True
     else:
         for d in payments:
             invoice.append(
-                "payments", dict(mode_of_payment=d["mode_of_payment"], amount=d["amount"])
+                "payments",
+                dict(mode_of_payment=d["mode_of_payment"], amount=flt(d["amount"], 2)),
             )
 
     # invoice.owner = owner
