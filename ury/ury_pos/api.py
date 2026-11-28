@@ -801,8 +801,7 @@ def getPosProfile():
     owner = None
     posProfile = frappe.db.exists("POS Profile", {"branch": branchName})
     pos_profiles = frappe.get_doc("POS Profile", posProfile)
-    global_defaults = frappe.get_single('Global Defaults')
-    disable_rounded_total = global_defaults.disable_rounded_total
+    disable_rounded_total = 1
     
 
     if pos_profiles.branch == branchName:
@@ -1670,7 +1669,7 @@ def merge_bills(primary_invoice, secondary_invoice):
                     },
                 )
 
-            doc.custom_merged_total = source_invoice.rounded_total
+            doc.custom_merged_total = source_invoice.grand_total
 
             doc.flags.ignore_version = True
 

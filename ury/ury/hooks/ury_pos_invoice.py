@@ -5,12 +5,14 @@ from ury.ury.doctype.ury_order.ury_order import release_merge_cluster_tables
 
 
 def before_insert(doc, method):
+    doc.disable_rounded_total = 1
     pos_invoice_naming(doc, method)
     order_type_update(doc, method)
     restrict_existing_order(doc, method)
 
 
 def validate(doc, method):
+    doc.disable_rounded_total = 1
     validate_invoice(doc, method)
     validate_customer(doc, method)
     validate_price_list(doc, method)

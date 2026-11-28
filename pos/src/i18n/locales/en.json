@@ -100,7 +100,11 @@
     "invalid_amount": "Payment amount cannot be negative",
     "remove_discount": "Remove",
     "no_methods_title": "No payment methods available",
-    "success": "Payment successful: {{amount}} received"
+    "success": "Payment successful: {{amount}} received",
+    "discount_mode_label": "Discount type",
+    "discount_mode_amount": "Amount ($)",
+    "discount_mode_percent": "Percent (%)",
+    "discount_amount_placeholder": "Enter amount (e.g. 5.00)"
   },
   "payment_modes": {
     "cash": "Cash",
@@ -277,7 +281,8 @@
       "session_elsewhere": "You already have an open session elsewhere.",
       "generic": "Could not open the POS session. {{message}}",
       "load_failed": "Could not check the POS session status. Please try again."
-    }
+    },
+    "discount_amount_exceeds_total": "Discount amount cannot exceed the order subtotal"
   },
   "success": {
     "order_cancelled": "Order cancelled successfully",
