@@ -8,6 +8,7 @@ import { getCustomerGroups, getCustomerTerritories } from '../lib/customer-api';
 import { DEFAULT_ORDER_TYPE, OrderType } from '../data/order-types';
 import { getTableOrder, TableOrder } from '../lib/order-api';
 import { getPaymentModes } from '../lib/payment-api';
+import { t } from '../i18n';
 
 // Constants
 const MAX_QUANTITY = 99;
@@ -361,7 +362,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
           categoriesResult.status === 'rejected' ||
           paymentModesResult.status === 'rejected') {
         set({ 
-          error: 'Failed to initialize app. Please refresh the page.',
+          error: t('common.error_loading_pos'),
           isInitializing: false 
         });
         return;
@@ -370,7 +371,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       set({ isInitializing: false });
     } catch (error) {
       set({ 
-        error: 'Failed to initialize app. Please refresh the page.',
+        error: t('common.error_loading_pos'),
         isInitializing: false 
       });
     }
@@ -408,7 +409,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     } catch (error) {
       console.error('Error fetching POS profile:', error);
       set({ 
-        error: 'Failed to fetch POS profile',
+        error: t('errors.pos_profile_not_found'),
         profileLoading: false 
       });
     }

@@ -82,8 +82,23 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-28] — Issue #39: Varredura Final 100% PT-BR (PDV, Painel Gerencial, Cardápio Digital e Backend Python)
+- **Status: IMPLEMENTADO E VALIDADO EM AMBIENTE LOCAL (2026-11-28) — pronto para merge na `version-2`.**
+- Branch `feat/issue-39-full-ptbr-sweep` (a partir da `version-2`).
+- **Pacotes Compartilhados (`packages/ui/src/components/dialog.tsx`, `packages/core/src/print/qz.ts`):**
+  - Traduzido `aria-label` e `sr-only` de todos os modais compartilhados (`Close` -> `Fechar`) e mensagens de erro de certificado/inicialização do QZ Tray.
+- **Painel Gerencial `/ury` (`MenuPage.tsx`, `BranchPage.tsx`, `PosProfilePage.tsx`, `UserPage.tsx`, `ReportSettingsPage.tsx`, `useAuth.ts`):**
+  - Traduzidos 100% dos toasts, placeholders e alertas remanescentes em inglês nas telas de Cardápio, Filial, Perfil de PDV, Equipe e Configurações de Relatórios.
+  - Mapeados os cargos técnicos para rótulos claros em PT-BR nos badges e seletores de `UserPage.tsx` (`URY Manager` -> `Gerente`, `URY Cashier` -> `Caixa / Atendente`, `URY Captain` -> `Atendente / Cozinha`, `System Manager` -> `Administrador`) e categorias internas em `MenuPage.tsx` (`Main Course` -> `Hambúrgueres`, `Starters` -> `Porções & Entradas`, `Beverages` -> `Bebidas`).
+- **Frente de Caixa `/pos` e Cardápio Digital `/menu` (`AggregatorSelect.tsx`, `Header.tsx`, `SearchBar.tsx`, `Spotlight.tsx`, `OrderTypeSelect.tsx`, `print.ts`, `invoice-api.ts`, `customer-api.ts`, `realtime.ts`, `pos-store.ts`, `static-menu/menu.json`):**
+  - Eliminados placeholders, fallbacks e `throw new Error(...)` em inglês na camada de API e componentes do PDV, mantendo paridade de chaves em `pt-BR.json`, `en.json`, `fr.json` e `ar.json`.
+  - Corrigido `_lang=en` fixo em `pos/src/lib/print.ts` e `pos/src/lib/invoice-api.ts` para usar o idioma ativo (`pt-BR`), e padronizada a categoria `"Hambúrgueres"` em `static-menu/menu.json` e `ury/public/static-menu/menu.json`.
+- **Backend Python e Dicionários Frappe (`ury_pos/api.py`, `pos_extend.py`, `ury_kot_reprint.py`, `ury_kot_display.py`, `ury_print.py`, `ury_menu_course_validation.py`, `ury_order.py`, `ury_item.py`, `ury_pos_closing_entry.py`, `ury/translations/pt-BR.csv`, `pt.csv`):**
+  - Internacionalizados com `_()` todos os `frappe.throw` / `frappe.msgprint` remanescentes nas APIs ativas e hooks, e adicionadas as 38 traduções faltantes em `pt-BR.csv` e `pt.csv` (cobertura verificada via AST = `0` strings pendentes).
+- **Validação:** `py_compile`, `npx tsc --noEmit` (`0` erros), `yarn build` em `pos/` e `frontend/`, `git diff --check` limpo e verificação HTTP ao vivo em `http://localhost:8000`.
+
 ### [2026-11-28] — Issue #32: Venda Rápida em 1 Tela Só no PDV (`/pos`)
-- **Status: IMPLEMENTADO E VALIDADO EM AMBIENTE LOCAL (2026-11-28) — pronto para validação visual / merge na `version-2`.**
+- **Status: CONCLUÍDO (2026-11-28). PR #41 mergeado na `version-2` (`8ebc80b`) e Issue #32 encerrada.**
 - Branch `feat/issue-32-pos-fast-checkout` (a partir da `version-2`).
 - **Checkout Direto na Sacola (`OrderPanel.tsx`, `order-api.ts` — `PDV-08`):**
   - Substituído o botão único por duas ações lado a lado no rodapé da sacola: **Enviar p/ Cozinha** (cria/atualiza pedido em aberto para pagamento na entrega/retirada) e **Cobrar e Enviar** (sincroniza o pedido, limpa a sacola e abre imediatamente o `PaymentDialog` na própria tela `/pos/pos`, sem precisar navegar até `/pos/orders`).
@@ -342,8 +357,9 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 7. Próximos Passos Planejados
 - [x] **Roteiro Pente Fino — 1º (#31):** Centavos exatos + desconto em `R$` e `%` no pagamento (`/pos`) — concluído e mergeado (PR #40).
-- [x] **Roteiro Pente Fino — 2º (#32):** Venda rápida em 1 tela no PDV (*Cobrar e Enviar*, cliente balcão opcional, endereço/taxa no Delivery, ponto da carne, abertura só em dinheiro e chips de cancelamento) — implementado e validado na branch `feat/issue-32-pos-fast-checkout`.
-- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#39` (Varredura final 100% PT-BR) -> `#33` (Cardápio Único PDV + WhatsApp `/menu`) -> `#35` (Loja, Perfil de PDV e Equipe enxutos) -> `#34` (Dashboard direto ao ponto) -> `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
+- [x] **Roteiro Pente Fino — 2º (#32):** Venda rápida em 1 tela no PDV (*Cobrar e Enviar*, cliente balcão opcional, endereço/taxa no Delivery, ponto da carne, abertura só em dinheiro e chips de cancelamento) — concluído e mergeado (PR #41).
+- [x] **Roteiro Pente Fino — 3º (#39):** Varredura final 100% PT-BR em pacotes compartilhados, PDV, Painel `/ury`, `/menu` e Backend Python — implementado e validado na branch `feat/issue-39-full-ptbr-sweep`.
+- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#33` (Cardápio Único PDV + WhatsApp `/menu`) -> `#35` (Loja, Perfil de PDV e Equipe enxutos) -> `#34` (Dashboard direto ao ponto) -> `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).

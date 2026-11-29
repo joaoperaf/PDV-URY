@@ -155,11 +155,11 @@ export const PosProfilePage: React.FC = () => {
           payments: addForm.payments.filter(p => p.mode_of_payment).map(p => ({ mode_of_payment: p.mode_of_payment, default: p.default }))
         }
       });
-      showToast.success('POS Profile created successfully');
+      showToast.success('Perfil de PDV criado com sucesso');
       setIsAddDrawerOpen(false);
       fetchProfiles();
     } catch (err: any) {
-      showToast.error(err.message || 'Failed to create POS Profile');
+      showToast.error(err.message || 'Falha ao criar Perfil de PDV');
     } finally {
       setSaving(false);
     }
@@ -267,7 +267,7 @@ export const PosProfilePage: React.FC = () => {
     const currentNorm = getNormalizedProfileData(profileForm);
 
     if (JSON.stringify(originalNorm) === JSON.stringify(currentNorm)) {
-      showToast.warning('No changes in document');
+      showToast.warning('Nenhuma alteração no documento');
       return;
     }
 
@@ -311,11 +311,11 @@ export const PosProfilePage: React.FC = () => {
         });
       }
 
-      showToast.success('POS Profile saved successfully');
+      showToast.success('Perfil de PDV salvo com sucesso');
       fetchProfiles();
       setIsEditMode(false); // Return to read-only View Mode after successful save
     } catch (err: any) {
-      showToast.error(err.message || 'Failed to save POS Profile');
+      showToast.error(err.message || 'Falha ao salvar Perfil de PDV');
       // Remains in Edit Mode if save fails
     } finally {
       setSaving(false);
@@ -446,7 +446,7 @@ export const PosProfilePage: React.FC = () => {
                         disabled={!isEditMode}
                         value={profileForm.selling_price_list || ''}
                         onChange={(e) => setProfileForm(p => ({ ...p, selling_price_list: e.target.value }))}
-                        placeholder="Standard Selling"
+                        placeholder="Tabela de Preços Padrão"
                       />
                     </div>
                     <div>
@@ -844,7 +844,7 @@ export const PosProfilePage: React.FC = () => {
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block font-semibold text-gray-700 mb-1.5">Lista de Preços</label>
-              <Input value={addForm.selling_price_list} onChange={e => setAddForm({...addForm, selling_price_list: e.target.value})} placeholder="Standard Selling" />
+              <Input value={addForm.selling_price_list} onChange={e => setAddForm({...addForm, selling_price_list: e.target.value})} placeholder="Tabela de Preços Padrão" />
             </div>
             <div>
               <label className="block font-semibold text-gray-700 mb-1.5">Formato de Impressão</label>

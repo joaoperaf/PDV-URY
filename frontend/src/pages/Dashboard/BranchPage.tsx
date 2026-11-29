@@ -221,7 +221,7 @@ export const BranchPage: React.FC = () => {
   const handleAddBranch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!addForm.branchName || !addForm.branchName.trim()) {
-      showToast.error('Branch Name is required');
+      showToast.error('O nome da filial é obrigatório');
       return;
     }
     setSaving(true);
@@ -251,7 +251,7 @@ export const BranchPage: React.FC = () => {
       }
 
       if (!currentUser) {
-        showToast.error('Could not determine a valid user for Branch creation');
+        showToast.error('Não foi possível identificar um usuário válido para criar a filial');
         setSaving(false);
         return;
       }
@@ -263,19 +263,19 @@ export const BranchPage: React.FC = () => {
           user: [{ user: currentUser }]
         }
       });
-      const roomName = `Main Dining - ${addForm.branchName}`;
+      const roomName = `Atendimento - ${addForm.branchName}`;
       await call('frappe.client.insert', {
         doc: {
           doctype: 'URY Room',
           name: roomName,
-          room_name: 'Main Dining',
+          room_name: 'Atendimento',
           branch: addForm.branchName
         }
       });
       await call('frappe.client.insert', {
         doc: {
           doctype: 'URY Restaurant',
-          name: addForm.branchName + ' Restaurant',
+          name: addForm.branchName,
           company: addForm.company,
           branch: addForm.branchName,
           invoice_series_prefix: addForm.invoicePrefix,
@@ -285,12 +285,12 @@ export const BranchPage: React.FC = () => {
           default_room: roomName
         }
       });
-      showToast.success('Branch created successfully');
+      showToast.success('Filial cadastrada com sucesso');
       setIsAddDrawerOpen(false);
       fetchBranchList();
       fetchLinkedData();
     } catch (err: any) {
-      showToast.error(err.message || 'Failed to create Branch');
+      showToast.error(err.message || 'Falha ao criar a filial');
     } finally {
       setSaving(false);
     }
@@ -301,7 +301,7 @@ export const BranchPage: React.FC = () => {
 
     // Validate invoice series prefix
     if (!restaurantForm.invoice_series_prefix || !restaurantForm.invoice_series_prefix.trim()) {
-      showToast.error('Invoice Series Prefix is required');
+      showToast.error('O prefixo de série das faturas é obrigatório');
       return;
     }
 
@@ -356,7 +356,7 @@ export const BranchPage: React.FC = () => {
     };
 
     if (JSON.stringify(original) === JSON.stringify(current)) {
-      showToast.warning('No changes in document');
+      showToast.warning('Nenhuma alteração no documento');
       return;
     }
 
@@ -416,12 +416,12 @@ export const BranchPage: React.FC = () => {
           doc: updatedDoc
         });
       }
-      showToast.success('Branch saved successfully');
+      showToast.success('Configurações da filial salvas com sucesso');
       await fetchDetails(currentBranchName);
       await fetchBranchList();
       setIsEditMode(false); // Return to read-only View Mode after successful save
     } catch (err: any) {
-      showToast.error(err.message || 'Failed to update branch settings');
+      showToast.error(err.message || 'Falha ao atualizar as configurações da filial');
     } finally {
       setSaving(false);
     }
@@ -749,7 +749,7 @@ export const BranchPage: React.FC = () => {
                           {(restaurantForm.order_type_menu || []).map((row: any, idx: number) => (
                             <tr key={idx}>
                               <td className="px-4 py-2">
-                                <Input disabled={!isEditMode} className="w-full text-xs" placeholder="Ex: Dine In" value={row.order_type || ''} onChange={e => {
+                                <Input disabled={!isEditMode} className="w-full text-xs" placeholder="Ex: Entrega" value={row.order_type || ''} onChange={e => {
                                   const newRows = [...restaurantForm.order_type_menu];
                                   newRows[idx].order_type = e.target.value;
                                   setRestaurantForm({...restaurantForm, order_type_menu: newRows});

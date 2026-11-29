@@ -31,7 +31,9 @@
     "close_shift": "Clôturer la session",
     "switch_to_desk": "Accéder au bureau",
     "clear_cache": "Vider le cache",
-    "logout": "Déconnexion"
+    "logout": "Déconnexion",
+    "default_user": "Opérateur",
+    "spotlight_hint": "Utilisez ↑↓ pour naviguer, Entrée pour sélectionner"
   },
   "menu": {
     "special_items": "Plats spéciaux"
@@ -257,7 +259,8 @@
       "load_failed": "Impossible de vérifier l'état de la session PDV. Veuillez réessayer."
     },
     "discount_amount_exceeds_total": "Le montant de la remise ne peut pas dépasser le sous-total",
-    "enter_delivery_address": "Veuillez saisir l'adresse de livraison"
+    "enter_delivery_address": "Veuillez saisir l'adresse de livraison",
+    "realtime_site_not_set": "Nom du site non défini. Impossible d'initialiser le temps réel."
   },
   "success": {
     "order_cancelled": "Commande annulée avec succès",
@@ -522,5 +525,9 @@
     "remove_confirm": "Supprimer",
     "unsaved_title": "Modifications non enregistrées",
     "unsaved_description": "Cette commande contient des modifications non enregistrées."
+  },
+  "aggregator": {
+    "loading": "Chargement des canaux...",
+    "select_placeholder": "Sélectionner un agrégateur"
   }
 }

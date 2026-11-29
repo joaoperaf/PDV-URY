@@ -11,7 +11,7 @@ export function initPrinting(opts: { signKey: string }) {
 function ensureSignKey(): string {
   if (!injectedSignKey) {
     throw new Error(
-      'QZ printing has not been initialized. Call initPrinting({ signKey: ... }) before using printWithQz.'
+      'Impressão QZ não inicializada. Chame initPrinting({ signKey: ... }) antes de usar printWithQz.'
     );
   }
   return injectedSignKey;
@@ -21,7 +21,7 @@ export async function loadQzPrinter(host: string): Promise<void> {
   qz.security.setCertificatePromise((resolve: (data: string) => void, reject: (err?: string) => void) => {
     axios.get('/assets/ury/files/cert.pem')
       .then(({ data }) => resolve(data))
-      .catch((err) => reject('Error fetching certificate: ' + String(err)));
+      .catch((err) => reject('Erro ao carregar certificado de impressão: ' + String(err)));
   });
   if (!qz.websocket.isActive()) {
     await qz.websocket.connect({ host, usingSecure: false });
