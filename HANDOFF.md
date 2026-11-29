@@ -83,7 +83,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-11-28] — Issue #39: Varredura Final 100% PT-BR (PDV, Painel Gerencial, Cardápio Digital e Backend Python)
-- **Status: IMPLEMENTADO E VALIDADO EM AMBIENTE LOCAL (2026-11-28) — pronto para merge na `version-2`.**
+- **Status: CONCLUÍDO (2026-11-28). PR #42 mergeado na `version-2` (`da3a084`) e Issue #39 encerrada.**
 - Branch `feat/issue-39-full-ptbr-sweep` (a partir da `version-2`).
 - **Pacotes Compartilhados (`packages/ui/src/components/dialog.tsx`, `packages/core/src/print/qz.ts`):**
   - Traduzido `aria-label` e `sr-only` de todos os modais compartilhados (`Close` -> `Fechar`) e mensagens de erro de certificado/inicialização do QZ Tray.
@@ -358,7 +358,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 7. Próximos Passos Planejados
 - [x] **Roteiro Pente Fino — 1º (#31):** Centavos exatos + desconto em `R$` e `%` no pagamento (`/pos`) — concluído e mergeado (PR #40).
 - [x] **Roteiro Pente Fino — 2º (#32):** Venda rápida em 1 tela no PDV (*Cobrar e Enviar*, cliente balcão opcional, endereço/taxa no Delivery, ponto da carne, abertura só em dinheiro e chips de cancelamento) — concluído e mergeado (PR #41).
-- [x] **Roteiro Pente Fino — 3º (#39):** Varredura final 100% PT-BR em pacotes compartilhados, PDV, Painel `/ury`, `/menu` e Backend Python — implementado e validado na branch `feat/issue-39-full-ptbr-sweep`.
+- [x] **Roteiro Pente Fino — 3º (#39):** Varredura final 100% PT-BR em pacotes compartilhados, PDV, Painel `/ury`, `/menu` e Backend Python — concluído e mergeado (PR #42).
 - [ ] **Roteiro Pente Fino — Próximas prioridades:** `#33` (Cardápio Único PDV + WhatsApp `/menu`) -> `#35` (Loja, Perfil de PDV e Equipe enxutos) -> `#34` (Dashboard direto ao ponto) -> `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).

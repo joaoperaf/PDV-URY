@@ -6,13 +6,13 @@
 
 ## 🔴 Prioridade 1 (P1) — Operação Diária Crítica (Fazer Primeiro)
 
-- [ ] **1º · Issue [#31](https://github.com/joaoperaf/PDV-URY/issues/31) — Pagamento com Centavos Exatos e Desconto em R$ (`/pos`)**
+- [x] **1º · Issue [#31](https://github.com/joaoperaf/PDV-URY/issues/31) — Pagamento com Centavos Exatos e Desconto em R$ (`/pos`)** *(Concluída — PR #40)*
   - **O que resolve:** Para de arredondar centavos para cima/baixo (ex.: `R$ 34,90` continua `R$ 34,90`) e libera desconto tanto em `R$` quanto em `%`.
 
-- [ ] **2º · Issue [#32](https://github.com/joaoperaf/PDV-URY/issues/32) — Venda Rápida em 1 Tela Só no PDV (`/pos`)**
+- [x] **2º · Issue [#32](https://github.com/joaoperaf/PDV-URY/issues/32) — Venda Rápida em 1 Tela Só no PDV (`/pos`)** *(Concluída — PR #41)*
   - **O que resolve:** Coloca o botão **"Cobrar e Enviar"** direto na sacola (sem precisar mudar de aba), libera venda de Balcão sem obrigar telefone, cria campos de **Endereço + Taxa de Entrega** no Delivery, adiciona **Ponto da Carne** no PDV e pede troco inicial só em Dinheiro.
 
-- [ ] **3º · Issue [#39](https://github.com/joaoperaf/PDV-URY/issues/39) — Varredura Final 100% PT-BR (PDV, Painel e Backend)**
+- [x] **3º · Issue [#39](https://github.com/joaoperaf/PDV-URY/issues/39) — Varredura Final 100% PT-BR (PDV, Painel e Backend)** *(Concluída — PR #42)*
   - **O que resolve:** Traduz todos os avisos, abas (`Tab 1` → `Pedido 1`), modais (`Remove Cart`), cargos e erros de API que ainda sobraram em inglês.
 
 - [ ] **4º · Issue [#33](https://github.com/joaoperaf/PDV-URY/issues/33) — Cardápio Único Sincronizado (`/ury/menu` + WhatsApp `/menu`)**
