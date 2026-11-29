@@ -647,3 +647,8 @@ start_date must not be after end_date.,A data inicial não pode ser posterior à
 user,Usuário
 verified_by,Verificado Por
 "Discount amount cannot exceed the order total.","O valor do desconto não pode ultrapassar o total do pedido.",
+Invalid delivery fee value: {0},Valor de taxa de entrega inválido: {0},
+Delivery fee cannot be negative.,A taxa de entrega não pode ser negativa.,
+No income account configured on POS Profile or Company for Delivery Fee.,Nenhuma conta de receita configurada no Perfil de PDV ou na Empresa para a Taxa de Entrega.,
+Customer created successfully,Cliente cadastrado com sucesso,
+Not permitted to create customers,Sem permissão para cadastrar clientes,

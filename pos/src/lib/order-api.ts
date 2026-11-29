@@ -42,6 +42,11 @@ export interface POSInvoice {
   no_of_pax?: number;
   custom_comments?: string | null;
   modified?: string;
+  pos_profile?: string;
+  cashier?: string;
+  owner?: string;
+  additional_discount_percentage?: number;
+  discount_amount?: number;
 }
 
 export interface TableOrder {
@@ -88,6 +93,8 @@ export interface SyncOrderRequest {
   last_modified_time?: string;
   comments?: string | null;
   room?: string;
+  delivery_address?: string;
+  delivery_fee?: number;
 }
 
 /**

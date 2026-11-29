@@ -1272,3 +1272,70 @@ class TestMakeInvoiceExactCentsAndDiscount(FrappeTestCase):
                 invoice="INV-00099",
             )
         inv.submit.assert_not_called()
+
+
+class TestFastCheckoutWalkinAndDelivery(FrappeTestCase):
+    """Issue #32: walk-in customer fallback on Take Away, structured delivery address
+    composition, and Actual delivery fee charge row on POS Invoice."""
+
+    def test_compose_order_comments_deduplicates_address_line(self):
+        from ury.ury.doctype.ury_order.ury_order import _compose_order_comments
+
+        first = _compose_order_comments("Sem cebola", "Rua das Flores, 123 - Pituba")
+        self.assertEqual(
+            first,
+            "📍 Endereço: Rua das Flores, 123 - Pituba\nSem cebola",
+        )
+        # Re-composing on order update replaces the old address without duplicating it
+        updated = _compose_order_comments(first, "Av. Oceânica, 500 - Barra")
+        self.assertEqual(
+            updated,
+            "📍 Endereço: Av. Oceânica, 500 - Barra\nSem cebola",
+        )
+
+    def test_apply_delivery_fee_tax_adds_and_updates_without_duplicates(self):
+        from ury.ury.doctype.ury_order.ury_order import (
+            DELIVERY_FEE_TAX_DESCRIPTION,
+            _apply_delivery_fee_tax,
+        )
+
+        inv = MagicMock()
+        inv.company = "Pericles Burger"
+        inv.taxes = [{"description": "ISS", "tax_amount": 1.50}]
+        inv.items = [{"income_account": "Receita de Vendas - PB"}]
+        inv.get.side_effect = lambda k, default=None: getattr(inv, k, default)
+        inv.set.side_effect = lambda k, val: setattr(inv, k, list(val))
+        inv.append.side_effect = lambda k, row: getattr(inv, k).append(row)
+
+        prof = MagicMock()
+        prof.get.side_effect = lambda k, default=None: (
+            "Main - PB" if k == "cost_center" else default
+        )
+
+        _apply_delivery_fee_tax(inv, prof, "Delivery", 7.50)
+        self.assertEqual(len(inv.taxes), 2)
+        self.assertEqual(inv.taxes[1]["description"], DELIVERY_FEE_TAX_DESCRIPTION)
+        self.assertEqual(inv.taxes[1]["tax_amount"], 7.50)
+        self.assertEqual(inv.taxes[1]["charge_type"], "Actual")
+
+        # Updating delivery fee replaces the previous delivery fee row cleanly
+        _apply_delivery_fee_tax(inv, prof, "Delivery", 9.90)
+        self.assertEqual(len(inv.taxes), 2)
+        self.assertEqual(inv.taxes[1]["tax_amount"], 9.90)
+
+        # Switching to Take Away removes the delivery fee row
+        _apply_delivery_fee_tax(inv, prof, "Take Away", 9.90)
+        self.assertEqual(len(inv.taxes), 1)
+        self.assertEqual(inv.taxes[0]["description"], "ISS")
+
+    def test_apply_delivery_fee_rejects_negative_amount(self):
+        from ury.ury.doctype.ury_order.ury_order import _apply_delivery_fee_tax
+
+        inv = MagicMock()
+        inv.taxes = []
+        inv.get.side_effect = lambda k, default=None: getattr(inv, k, default)
+        inv.set.side_effect = lambda k, val: setattr(inv, k, list(val))
+        prof = MagicMock()
+
+        with self.assertRaises(frappe.ValidationError):
+            _apply_delivery_fee_tax(inv, prof, "Delivery", -5.0)

@@ -82,6 +82,22 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-28] — Issue #32: Venda Rápida em 1 Tela Só no PDV (`/pos`)
+- **Status: IMPLEMENTADO E VALIDADO EM AMBIENTE LOCAL (2026-11-28) — pronto para validação visual / merge na `version-2`.**
+- Branch `feat/issue-32-pos-fast-checkout` (a partir da `version-2`).
+- **Checkout Direto na Sacola (`OrderPanel.tsx`, `order-api.ts` — `PDV-08`):**
+  - Substituído o botão único por duas ações lado a lado no rodapé da sacola: **Enviar p/ Cozinha** (cria/atualiza pedido em aberto para pagamento na entrega/retirada) e **Cobrar e Enviar** (sincroniza o pedido, limpa a sacola e abre imediatamente o `PaymentDialog` na própria tela `/pos/pos`, sem precisar navegar até `/pos/orders`).
+- **Canais Enxutos, Cliente Balcão Opcional e Delivery Estruturado (`order-types.ts`, `CustomerPicker.tsx`, `CustomerSelect.tsx`, `OrderPanel.tsx`, `pos-store.ts`, `ury_order.py`, `ury_pos/api.py` — `PDV-06`, `PDV-07`):**
+  - Consolidados os canais em **Entrega**, **Retirada / Balcão** e **iFood / App** (preservando os itens do carrinho ao alternar entre *Entrega* e *Retirada / Balcão*).
+  - Em **Retirada / Balcão**, o cliente passa a ser opcional: quando omitido, `sync_order` resolve/cria automaticamente o cadastro padrão `Cliente Balcão` no ERPNext; além disso, `create_customer` aceita telefone opcional e campo `address`.
+  - Em **Entrega**, exibidos campos dedicados de **Endereço de Entrega** (autopreenchido e persistido em `Customer.customer_details` / `primary_address` e gravado em `custom_comments` para KDS e cupom) e **Taxa de Entrega (R$)** com atalhos rápidos (`Grátis`, `R$ 5`, `R$ 8`, `R$ 10`), lançada como encargo `Actual` (`Taxa de Entrega`) em `POS Invoice.taxes` somando exatamente ao `grand_total`.
+- **Grade Limpa, Personalização de Hambúrguer, Abertura de Caixa, Abas e Cancelamento (`POS.tsx`, `Sidebar.tsx`, `ProductDialog.tsx`, `POSOpeningPaymentTable.tsx`, `OrderTabs.tsx`, `Orders.tsx`, `i18n/locales/*.json` — `PDV-01`, `PDV-03`, `PDV-04`, `PDV-05`, `PED-01`, `PED-03`):**
+  - Removida a barra superior extra de `POS.tsx`, integrando *Destaques do Dia* diretamente na `Sidebar.tsx` e na faixa mobile de categorias.
+  - Reformulado `ProductDialog.tsx` em modal enxuto (`max-w-xl`) com seleção rápida de **Ponto da Carne** (*Mal passado*, *Ao ponto*, *Bem passado*), chips de observações frequentes (*Sem cebola*, *Sem picles*, *Sem molho*, *Sem salada*, *Pão selado*, *Cortar ao meio*) e seletor de quantidade por adicional.
+  - Simplificada a abertura de caixa (`POSOpeningPaymentTable.tsx`) para exibir apenas **Troco Inicial em Dinheiro na Gaveta (R$)** (mantendo modos digitais zerados automaticamente no payload).
+  - Renomeadas abas para `Pedido 1`, `Pedido 2` com confirmação de descarte 100% em PT-BR (`OrderTabs.tsx`), aba `Draft` renomeada para **Em Aberto / A Receber** e adicionados chips rápidos de motivo de cancelamento em `Orders.tsx` (*Cliente desistiu*, *Pedido duplicado*, *Erro de lançamento*, *Falta de insumo*), além de exibir endereço/observações e notas de itens nos detalhes do pedido.
+- **Validação:** `py_compile`, testes unitários adicionados em `TestFastCheckoutWalkinAndDelivery` (`test_ury_order.py`), `npx tsc --noEmit` (`0` erros), `yarn build` em `pos/`, `git diff --check` limpo e teste E2E ao vivo em `http://localhost:8000` validando venda balcão (`Cliente Balcão`) e pedido Delivery com endereço + `Taxa de Entrega` de `R$ 7,50`.
+
 ### [2026-11-28] — Pente Fino Completo de Funcionalidades (`docs/`) + Issue #31: Centavos Exatos e Desconto em `R$` / `%` no Pagamento (`/pos`)
 - **Status: CONCLUÍDO (2026-11-28). PR #40 mergeado na `version-2` (`d215bcc`) e Issue #31 encerrada.**
 - Branch `fix/issue-31-payment-exact-cents-discount` (a partir da `version-2`).
@@ -325,6 +341,9 @@ Como o sistema rodará localmente neste notebook via Docker:
 ---
 
 ## 7. Próximos Passos Planejados
+- [x] **Roteiro Pente Fino — 1º (#31):** Centavos exatos + desconto em `R$` e `%` no pagamento (`/pos`) — concluído e mergeado (PR #40).
+- [x] **Roteiro Pente Fino — 2º (#32):** Venda rápida em 1 tela no PDV (*Cobrar e Enviar*, cliente balcão opcional, endereço/taxa no Delivery, ponto da carne, abertura só em dinheiro e chips de cancelamento) — implementado e validado na branch `feat/issue-32-pos-fast-checkout`.
+- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#39` (Varredura final 100% PT-BR) -> `#33` (Cardápio Único PDV + WhatsApp `/menu`) -> `#35` (Loja, Perfil de PDV e Equipe enxutos) -> `#34` (Dashboard direto ao ponto) -> `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).

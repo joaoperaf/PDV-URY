@@ -61,7 +61,15 @@
         "edit_item": "تعديل العنصر",
         "add_comment": "إضافة تعليق",
         "edit_comment": "تعديل التعليق",
-        "pax": "عدد الأشخاص"
+        "pax": "عدد الأشخاص",
+        "send_to_kitchen": "إرسال للمطبخ",
+        "charge_and_send": "تحصيل وإرسال",
+        "notes_short": "ملاحظات",
+        "delivery_address": "عنوان التوصيل",
+        "delivery_address_placeholder": "الشارع، الرقم، الحي...",
+        "delivery_fee": "رسوم التوصيل",
+        "delivery_fee_placeholder": "الرسوم",
+        "free_delivery": "مجاني"
     },
     "order": {
         "select_to_view": "حدد طلبًا لعرض التفاصيل",
@@ -73,7 +81,11 @@
         "print": "طباعة",
         "payment": "الدفع",
         "error_loading_details": "تعذر تحميل تفاصيل الطلب",
-        "qty_label": "الكمية: {{qty}}"
+        "qty_label": "الكمية: {{qty}}",
+        "cancel_reason_customer_gave_up": "تراجع العميل",
+        "cancel_reason_duplicate": "طلب مكرر",
+        "cancel_reason_entry_error": "خطأ في الإدخال",
+        "cancel_reason_out_of_stock": "نفاد المكونات"
     },
     "payment": {
         "title": "الدفع",
@@ -128,7 +140,11 @@
         "select_territory": "حدد المنطقة",
         "adding": "جاري إضافة العميل...",
         "add_button": "إضافة العميل",
-        "failed_create": "فشل في إنشاء العميل. يرجى المحاولة مرة أخرى."
+        "failed_create": "فشل في إنشاء العميل. يرجى المحاولة مرة أخرى.",
+        "walkin_placeholder": "عميل الكاونتر (اختياري — بحث أو +)",
+        "optional": "اختياري",
+        "address_label": "عنوان التوصيل",
+        "address_placeholder": "الشارع، الرقم، الحي..."
     },
     "comment": {
         "title": "تعليقات الطلب",
@@ -163,7 +179,8 @@
         "payment_failed": "تعذر إتمام عملية الدفع. يرجى المحاولة مرة أخرى.",
         "order_modified": "تم تعديل هذا الطلب. يرجى إعادة تحميل الصفحة لاسترداد آخر التعديلات.",
         "order_sync_failed": "تعذرت مزامنة هذا الطلب. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.",
-        "discount_amount_exceeds_total": "لا يمكن أن يتجاوز مبلغ الخصم المجموع الفرعي للطلب"
+        "discount_amount_exceeds_total": "لا يمكن أن يتجاوز مبلغ الخصم المجموع الفرعي للطلب",
+        "enter_delivery_address": "يرجى إدخال عنوان التوصيل قبل المتابعة"
     },
     "success": {
         "order_cancelled": "تم إلغاء الطلب بنجاح",
@@ -309,7 +326,18 @@
         "no_addons": "لا توجد إضافات",
         "total": "الإجمالي",
         "update_order": "تحديث الطلب",
-        "add_to_order": "إضافة إلى الطلب"
+        "add_to_order": "إضافة إلى الطلب",
+        "doneness_title": "درجة استواء اللحم",
+        "doneness_rare": "نصف استواء",
+        "doneness_medium": "متوسط الاستواء",
+        "doneness_well_done": "كامل الاستواء",
+        "quick_no_onion": "بدون بصل",
+        "quick_no_pickles": "بدون مخلل",
+        "quick_no_sauce": "بدون صوص",
+        "quick_no_salad": "بدون سلطة",
+        "quick_toasted_bun": "خبز محمص",
+        "quick_cut_in_half": "مقسوم نصفين",
+        "addon_for_prefix": "إضافة لـ"
     },
     "order_types": {
         "dine_in": "طلب محلي",
@@ -325,5 +353,18 @@
         "paid": "مدفوع",
         "consolidated": "مجمع",
         "return": "مرتجع"
+    },
+    "tabs": {
+        "new_order": "طلب جديد",
+        "close_order": "إغلاق الطلب",
+        "remove_title": "تجاهل الطلب؟",
+        "remove_description": "يحتوي هذا الطلب على عناصر. هل تريد تجاهله؟",
+        "remove_confirm": "تجاهل",
+        "unsaved_title": "تغييرات غير محفوظة",
+        "unsaved_description": "يحتوي هذا الطلب على تغييرات غير محفوظة."
+    },
+    "pos_opening": {
+        "cash_drawer_label": "الرصيد النقدي الافتتاحي في الدرج",
+        "digital_modes_zero_hint": "البطاقات والمدفوعات الرقمية تبدأ بصفر تلقائياً"
     }
 }

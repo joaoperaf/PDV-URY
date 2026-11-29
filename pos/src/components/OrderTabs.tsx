@@ -1,57 +1,38 @@
 import { Plus, X, FilePlus2 as FilePlusCorner, FilePenLine } from 'lucide-react';
-import { usePOSStore } from '../store/pos-store';
-import { cn, Button } from '@ury/ui';
-import { useRef, useEffect } from 'react';
-import { useState } from 'react';
-import { generateCartHash } from '../store/pos-store';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@ury/ui';
+import { usePOSStore, generateCartHash } from '../store/pos-store';
+import {
+  cn,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@ury/ui';
+import { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
-
-
-const TabFlare = ({ position }: { position: 'left' | 'right' }) => (
-  <svg 
-    width="10" 
-    height="10" 
-    viewBox="0 0 10 10" 
-    className={cn(
-      "absolute bottom-[-1px] z-10", 
-      position === 'left' ? "-left-[10px]" : "-right-[10px]"
-    )}
-  >
-    {position === 'left' ? (
-      <>
-        <path d="M 10 0 A 10 10 0 0 1 0 10 L 10 10 Z" className="fill-primary-50" />
-        <path d="M 10 0 A 10 10 0 0 1 0 10" fill="none" className="stroke-primary-600" strokeWidth="1" />
-      </>
-    ) : (
-      <>
-        <path d="M 0 0 A 10 10 0 0 0 10 10 L 0 10 Z" className="fill-primary-50" />
-        <path d="M 0 0 A 10 10 0 0 0 10 10" fill="none" className="stroke-primary-600" strokeWidth="1" />
-      </>
-    )}
-  </svg>
-);
 
 const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
   const store = usePOSStore();
   const { tabOrder, activeTabId, switchTab, addTab, closeTab, heldTabs, orderId } = store;
-  
+
   const [confirmCloseTabId, setConfirmCloseTabId] = useState<string | null>(null);
   const [closeActionType, setCloseActionType] = useState<'discard' | 'unsaved'>('discard');
-  
+
   const [draggedTabIndex, setDraggedTabIndex] = useState<number | null>(null);
   const [dragOverTabIndex, setDragOverTabIndex] = useState<number | null>(null);
 
   const handleCloseClick = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     if (disabled) return;
-    
+
     let state = usePOSStore.getState();
     if (state.activeTabId !== tabId) {
       switchTab(tabId);
       state = usePOSStore.getState();
     }
-    
+
     if (state.activeOrders.length === 0) {
       closeTab(tabId);
     } else if (!state.isUpdatingOrder) {
@@ -67,7 +48,7 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
       }
     }
   };
-  
+
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const activeTabRef = useRef<HTMLDivElement>(null);
 
@@ -76,21 +57,18 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
       activeTabRef.current.scrollIntoView({
         behavior: 'smooth',
         block: 'nearest',
-        inline: 'center'
+        inline: 'center',
       });
     }
   }, [activeTabId, tabOrder.length]);
 
   return (
-    <div 
-      ref={scrollContainerRef}
-      className="flex overflow-x-auto mb-3"
-    >
-      <div className="flex items-center p-1.5 bg-white rounded-xl min-w-max gap-1">
+    <div ref={scrollContainerRef} className="flex overflow-x-auto">
+      <div className="flex items-center p-1 bg-gray-100/80 rounded-lg min-w-max gap-1 w-full">
         {tabOrder.map((tab, index) => {
           const isActive = activeTabId === tab.id;
           const isDraft = isActive ? !!orderId : !!heldTabs[tab.id]?.orderId;
-          
+
           return (
             <div
               key={tab.id}
@@ -99,7 +77,6 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
               onDragStart={(e) => {
                 setDraggedTabIndex(index);
                 e.dataTransfer.effectAllowed = 'move';
-                // Set data so Firefox allows dragging
                 e.dataTransfer.setData('text/plain', tab.id);
               }}
               onDragOver={(e) => {
@@ -127,69 +104,65 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
                 setDragOverTabIndex(null);
               }}
               className={cn(
-                'group flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-all duration-200 flex-shrink-0 relative',
+                'group flex items-center gap-1 px-2.5 py-1 text-xs font-medium whitespace-nowrap transition-all rounded-md flex-shrink-0',
                 isActive
-                  ? 'text-primary-700 bg-primary-50 border-t border-x border-primary-600 rounded-t-lg z-10'
-                  : 'text-gray-600 bg-transparent hover:text-gray-900 hover:bg-gray-200/50 border border-transparent rounded-lg',
+                  ? 'text-primary-800 bg-white shadow-sm border border-gray-200'
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-white/60',
                 disabled && 'opacity-50 cursor-not-allowed',
                 !disabled && 'cursor-grab active:cursor-grabbing',
                 draggedTabIndex === index && 'opacity-40 scale-95',
-                dragOverTabIndex === index && draggedTabIndex !== index && (
-                  draggedTabIndex !== null && draggedTabIndex > index
-                    ? 'shadow-[-3px_0_0_0_#0ea5e9]' // subtle left highlight
-                    : 'shadow-[3px_0_0_0_#0ea5e9]'  // subtle right highlight
-                )
+                dragOverTabIndex === index &&
+                  draggedTabIndex !== index &&
+                  (draggedTabIndex !== null && draggedTabIndex > index
+                    ? 'shadow-[-2px_0_0_0_#0ea5e9]'
+                    : 'shadow-[2px_0_0_0_#0ea5e9]')
               )}
             >
-              {isActive && (
-                <>
-                  <TabFlare position="left" />
-                  <TabFlare position="right" />
-                  {/* Invisible bottom border line connecting the flares inside the active tab */}
-                  <div className="absolute -bottom-[1px] left-0 right-0 h-[1.5px] bg-primary-50 z-20"></div>
-                </>
-              )}
-              
               {isDraft ? (
-                <FilePenLine className="w-4 h-4 text-yellow-500" />
+                <FilePenLine className="w-3.5 h-3.5 text-amber-500 shrink-0" />
               ) : (
-                <FilePlusCorner className="w-4 h-4 text-green-500" />
+                <FilePlusCorner className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
               )}
-              
+
               <button
+                type="button"
                 onClick={() => !disabled && switchTab(tab.id)}
                 disabled={disabled}
                 className="focus:outline-none"
               >
                 {tab.name}
               </button>
-              
+
               <button
+                type="button"
                 onClick={(e) => handleCloseClick(e, tab.id)}
                 disabled={disabled}
                 className={cn(
-                  'ml-0.5 rounded-full p-0.5 transition-colors focus:outline-none z-20 relative',
+                  'ml-0.5 rounded-full p-0.5 transition-colors focus:outline-none',
                   isActive
-                    ? 'text-primary-500 hover:text-primary-700 hover:bg-primary-100'
+                    ? 'text-gray-500 hover:text-gray-800 hover:bg-gray-100'
                     : 'text-gray-400 hover:text-gray-700 hover:bg-gray-200'
                 )}
-                title="Close order"
+                title={t('tabs.close_order')}
+                aria-label={t('tabs.close_order')}
               >
                 <X className="w-3 h-3" />
               </button>
             </div>
           );
         })}
-        
+
         <Button
+          type="button"
           variant="ghost"
           size="icon"
-          className="h-8 w-8 flex-shrink-0 text-gray-500 hover:text-primary-600 rounded-lg hover:bg-gray-200/50 ml-1"
+          className="h-7 w-7 flex-shrink-0 text-gray-600 hover:text-primary-600 rounded-md hover:bg-white ms-auto"
           onClick={() => !disabled && addTab()}
           disabled={disabled}
-          title="Add new order"
+          title={t('tabs.new_order')}
+          aria-label={t('tabs.new_order')}
         >
-          <Plus className="w-4 h-4" />
+          <Plus className="w-3.5 h-3.5" />
         </Button>
       </div>
 
@@ -197,12 +170,12 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
         <DialogContent size="sm" showCloseButton onClose={() => setConfirmCloseTabId(null)}>
           <DialogHeader>
             <DialogTitle>
-              {closeActionType === 'discard' ? 'Remove Cart' : 'Unsaved Changes'}
+              {closeActionType === 'discard' ? t('tabs.remove_title') : t('tabs.unsaved_title')}
             </DialogTitle>
             <DialogDescription>
               {closeActionType === 'discard'
-                ? 'This cart contains items. Do you want to remove it?'
-                : 'This cart has unsaved changes. Please verify.'}
+                ? t('tabs.remove_description')
+                : t('tabs.unsaved_description')}
             </DialogDescription>
           </DialogHeader>
 
@@ -221,7 +194,7 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
                     }
                   }}
                 >
-                  Remove
+                  {t('tabs.remove_confirm')}
                 </Button>
               </>
             ) : (
@@ -235,6 +208,5 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
     </div>
   );
 };
-
 
 export default OrderTabs;

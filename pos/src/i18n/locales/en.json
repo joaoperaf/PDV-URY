@@ -63,7 +63,15 @@
     "edit_item": "Edit item",
     "add_comment": "Add comment",
     "edit_comment": "Edit comment",
-    "pax": "Pax"
+    "pax": "Pax",
+    "send_to_kitchen": "Send to Kitchen",
+    "charge_and_send": "Charge & Send",
+    "notes_short": "Notes",
+    "delivery_address": "Delivery Address",
+    "delivery_address_placeholder": "Street, number, apartment / landmark...",
+    "delivery_fee": "Delivery Fee",
+    "delivery_fee_placeholder": "Fee",
+    "free_delivery": "Free"
   },
   "order": {
     "select_to_view": "Select an order to view details",
@@ -77,7 +85,11 @@
     "order_actions": "Order actions",
     "cancel_reason": "Cancellation reason",
     "error_loading_details": "Could not load order details",
-    "qty_label": "Qty: {{qty}}"
+    "qty_label": "Qty: {{qty}}",
+    "cancel_reason_customer_gave_up": "Customer cancelled",
+    "cancel_reason_duplicate": "Duplicate order",
+    "cancel_reason_entry_error": "Entry mistake",
+    "cancel_reason_out_of_stock": "Out of stock"
   },
   "payment": {
     "title": "Payment",
@@ -174,7 +186,9 @@
     "opening_balance_help": "Opening Balance is the starting cash/payment amount you're declaring for this shift. It's used to reconcile against sales when you close out.",
     "zero_balance_warning": "You're opening with ₹0 across all payment modes. Tap \"Confirm & Open\" again to continue anyway.",
     "confirm_zero_balance": "Confirm & Open",
-    "session_opened_success": "POS session opened"
+    "session_opened_success": "POS session opened",
+    "cash_drawer_label": "Initial Cash in Drawer",
+    "digital_modes_zero_hint": "Card, digital & aggregator modes start at zero automatically"
   },
   "pos_closing": {
     "title": "Close POS",
@@ -235,7 +249,11 @@
     "select_territory": "Select territory",
     "adding": "Adding Customer...",
     "add_button": "Add Customer",
-    "failed_create": "Failed to create customer. Please try again."
+    "failed_create": "Failed to create customer. Please try again.",
+    "walkin_placeholder": "Walk-in Customer (optional — search or +)",
+    "optional": "optional",
+    "address_label": "Delivery Address",
+    "address_placeholder": "Street, number, neighborhood, landmark..."
   },
   "comment": {
     "title": "Order Comments",
@@ -282,7 +300,8 @@
       "generic": "Could not open the POS session. {{message}}",
       "load_failed": "Could not check the POS session status. Please try again."
     },
-    "discount_amount_exceeds_total": "Discount amount cannot exceed the order subtotal"
+    "discount_amount_exceeds_total": "Discount amount cannot exceed the order subtotal",
+    "enter_delivery_address": "Please enter the delivery address before proceeding"
   },
   "success": {
     "order_cancelled": "Order cancelled successfully",
@@ -511,7 +530,18 @@
     "no_addons": "No add ons",
     "total": "Total",
     "update_order": "Update Order",
-    "add_to_order": "Add to Order"
+    "add_to_order": "Add to Order",
+    "doneness_title": "Burger Doneness",
+    "doneness_rare": "Rare",
+    "doneness_medium": "Medium",
+    "doneness_well_done": "Well done",
+    "quick_no_onion": "No onion",
+    "quick_no_pickles": "No pickles",
+    "quick_no_sauce": "No sauce",
+    "quick_no_salad": "No lettuce/tomato",
+    "quick_toasted_bun": "Extra toasted bun",
+    "quick_cut_in_half": "Cut in half",
+    "addon_for_prefix": "Add-on for"
   },
   "order_types": {
     "dine_in": "Dine In",
@@ -529,5 +559,14 @@
     "return": "Return",
     "dispatched": "Dispatched",
     "cancelled": "Cancelled"
+  },
+  "tabs": {
+    "new_order": "New order",
+    "close_order": "Close order tab",
+    "remove_title": "Discard Order?",
+    "remove_description": "This tab contains items. Do you want to discard it?",
+    "remove_confirm": "Discard",
+    "unsaved_title": "Unsaved Changes",
+    "unsaved_description": "This order has unsaved changes. Please save or revert before closing."
   }
 }
