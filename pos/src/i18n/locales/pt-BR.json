@@ -33,7 +33,9 @@
     "close_shift": "Fechar Caixa",
     "switch_to_desk": "Ir para Retaguarda",
     "clear_cache": "Limpar Cache",
-    "logout": "Sair"
+    "logout": "Sair",
+    "default_user": "Operador",
+    "spotlight_hint": "Use ↑↓ para navegar, Enter para selecionar"
   },
   "menu": {
     "special_items": "Destaques do Dia",
@@ -301,7 +303,8 @@
       "load_failed": "Não foi possível verificar o status da sessão do PDV. Tente novamente."
     },
     "discount_amount_exceeds_total": "O desconto em R$ não pode ultrapassar o subtotal do pedido",
-    "enter_delivery_address": "Informe o endereço de entrega antes de finalizar"
+    "enter_delivery_address": "Informe o endereço de entrega antes de finalizar",
+    "realtime_site_not_set": "Nome do site não definido. Não foi possível iniciar a conexão em tempo real."
   },
   "success": {
     "order_cancelled": "Pedido cancelado com sucesso",
@@ -568,5 +571,9 @@
     "remove_confirm": "Descartar",
     "unsaved_title": "Alterações não salvas",
     "unsaved_description": "Este pedido possui alterações não salvas. Salve ou reverta antes de fechar a aba."
+  },
+  "aggregator": {
+    "loading": "Carregando canais...",
+    "select_placeholder": "Selecionar canal / app"
   }
 }

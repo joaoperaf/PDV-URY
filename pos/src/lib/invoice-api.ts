@@ -1,7 +1,8 @@
 import { DOCTYPES } from '../data/doctypes';
-import { call, db } from '@ury/core';
+import { call, db, parseFrappeError } from '@ury/core';
 import { OrderStatusType, OrderType } from '../data/order-types';
 import type { Filter } from 'frappe-js-sdk/lib/db/types';
+import { getActiveLanguage, t } from '../i18n';
 
 export interface POSInvoice {
   name: string;
@@ -106,7 +107,7 @@ export async function getPOSInvoices({
     };
   } catch (error) {
     console.error('Error fetching POS invoices:', error);
-    throw new Error('Failed to fetch POS invoices');
+    throw new Error(parseFrappeError(error, t('errors.failed_fetch_invoices')));
   }
 }
 
@@ -125,7 +126,7 @@ export async function getPOSInvoiceItems(invoiceId: string) {
     };
   } catch (error) {
     console.error('Error fetching POS invoice items:', error);
-    throw new Error('Failed to fetch POS invoice items');
+    throw new Error(parseFrappeError(error, t('errors.failed_fetch_order')));
   }
 }
 
@@ -140,7 +141,7 @@ export async function updateInvoiceStatus(
     });
   } catch (error) {
     console.error('Error updating invoice status:', error);
-    throw new Error('Failed to update invoice status');
+    throw new Error(parseFrappeError(error, t('errors.failed_process_order')));
   }
 }
 
@@ -220,7 +221,7 @@ export async function getInvoicePrintHtml(invoiceId: string, printFormat: string
         doc: 'POS Invoice',
         name: invoiceId,
         print_format: printFormat,
-        _lang: 'en',
+        _lang: getActiveLanguage() || 'pt-BR',
         no_letterhead: 1,
         letterhead: "No Letterhead",
         settings: {}
@@ -229,7 +230,7 @@ export async function getInvoicePrintHtml(invoiceId: string, printFormat: string
     return response.message.html;
   } catch (error) {
     console.error('Error fetching invoice print HTML:', error);
-    throw new Error('Failed to fetch invoice print HTML');
+    throw new Error(parseFrappeError(error, t('errors.failed_print')));
   }
 }
 
@@ -328,11 +329,11 @@ const MERGE_CANDIDATE_FIELDS = [
 function getBranchFromSession(): string {
   const raw = sessionStorage.getItem('posProfile');
   if (!raw) {
-    throw new Error('POS profile not loaded');
+    throw new Error(t('errors.pos_profile_not_loaded'));
   }
   const profile = JSON.parse(raw) as { branch?: string };
   if (!profile.branch) {
-    throw new Error('Branch not found in POS profile');
+    throw new Error(t('errors.pos_profile_not_found'));
   }
   return profile.branch;
 }
@@ -425,7 +426,7 @@ export async function mergeBills(
   );
   const result = response.message;
   if (result.status === 'error') {
-    throw new Error(result.message || 'Failed to merge bills');
+    throw new Error(result.message || t('bill_merge.merge_failed'));
   }
   return result;
 } 

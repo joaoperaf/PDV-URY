@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { usePOSStore } from '../store/pos-store';
 import { Select, SelectItem } from '@ury/ui';
 import { getAggregators, type Aggregator } from '../lib/aggregator-api';
+import { t } from '../i18n';
 
 interface AggregatorSelectProps {
   disabled?: boolean;
@@ -43,7 +44,7 @@ export function AggregatorSelect({ disabled }: AggregatorSelectProps) {
         value={selectedAggregator?.customer || ''}
         onValueChange={handleAggregatorChange}
         disabled={disabled || loading}
-        placeholder={loading ? 'Loading aggregators...' : 'Select an aggregator'}
+        placeholder={loading ? t('aggregator.loading') : t('aggregator.select_placeholder')}
       >
         {aggregators.map((aggregator) => (
           <SelectItem 

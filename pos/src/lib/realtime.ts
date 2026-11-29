@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
+import { t } from '../i18n';
 
 export type RealtimeSocketState = 'connecting' | 'connected' | 'disconnected' | 'error';
 
@@ -37,7 +38,7 @@ async function fetchSiteConfig(): Promise<SiteRealtimeConfig> {
 async function createSocket(): Promise<Socket> {
   const { siteName: site, socketioPort } = await fetchSiteConfig();
   if (!site) {
-    throw new Error('Site name is not set. Socket cannot be initialized.');
+    throw new Error(t('errors.realtime_site_not_set'));
   }
 
   const host = window.location.hostname;

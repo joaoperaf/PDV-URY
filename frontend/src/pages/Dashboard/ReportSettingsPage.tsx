@@ -193,7 +193,7 @@ export const ReportSettingsPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to fetch report settings:', err);
-      showToast.error('Failed to load report settings');
+      showToast.error('Não foi possível carregar as configurações de relatórios');
     } finally {
       setLoading(false);
     }
@@ -211,48 +211,48 @@ export const ReportSettingsPage: React.FC = () => {
   const addDirectFixed = () => {
     setDirectFixedExpenses([
       ...directFixedExpenses,
-      { id: Date.now().toString(), expense: 'New Direct Expense', amount: 0 },
+      { id: Date.now().toString(), expense: 'Nova Despesa Direta', amount: 0 },
     ]);
   };
 
   const addIndirectFixed = () => {
     setIndirectFixedExpenses([
       ...indirectFixedExpenses,
-      { id: Date.now().toString(), expense: 'New Indirect Expense', amount: 0 },
+      { id: Date.now().toString(), expense: 'Nova Despesa Indireta', amount: 0 },
     ]);
   };
 
   const addPercentageExpense = () => {
     setPercentageExpenses([
       ...percentageExpenses,
-      { id: Date.now().toString(), expense: 'New Fee', percent: 1.0, percentage_type: 'Gross Sales' },
+      { id: Date.now().toString(), expense: 'Nova Taxa (%)', percent: 1.0, percentage_type: 'Gross Sales' },
     ]);
   };
 
   const addEmployeeCost = () => {
     setEmployeeCosts([
       ...employeeCosts,
-      { id: Date.now().toString(), expense: 'New Employee Cost', amount: 0 },
+      { id: Date.now().toString(), expense: 'Novo Custo de Equipe', amount: 0 },
     ]);
   };
 
   const addMonthlyExpense = () => {
     setMonthlyFixedExpenses([
       ...monthlyFixedExpenses,
-      { id: Date.now().toString(), expense: 'New Monthly Expense', amount: 0 },
+      { id: Date.now().toString(), expense: 'Nova Despesa Mensal', amount: 0 },
     ]);
   };
 
   const addConsumable = () => {
     setConsumables([
       ...consumables,
-      { id: Date.now().toString(), material: 'New Consumable Item', cost_per_unit: 0 },
+      { id: Date.now().toString(), material: 'Novo Insumo / Embalagem', cost_per_unit: 0 },
     ]);
   };
 
   const handleSave = async () => {
     if (!branchToFetch) {
-      showToast.error('No branch selected');
+      showToast.error('Nenhuma filial selecionada');
       return;
     }
 
@@ -324,7 +324,7 @@ export const ReportSettingsPage: React.FC = () => {
       };
 
       if (JSON.stringify(original) === JSON.stringify(current)) {
-        showToast.warning('No changes in document');
+        showToast.warning('Nenhuma alteração no documento');
         return;
       }
     }
@@ -395,10 +395,10 @@ export const ReportSettingsPage: React.FC = () => {
         await call('frappe.client.insert', { doc: docToSave });
       }
 
-      showToast.success('Report settings saved successfully');
+      showToast.success('Configurações de relatórios salvas com sucesso');
       await fetchReportSettings();
     } catch (err: any) {
-      showToast.error(err.message || 'Failed to save report settings');
+      showToast.error(err.message || 'Falha ao salvar as configurações de relatórios');
     } finally {
       setSaving(false);
     }

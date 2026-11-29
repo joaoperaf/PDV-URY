@@ -67,11 +67,33 @@ export const UserPage: React.FC = () => {
     fetchRoles();
   }, [activeBranchId]);
 
+  const ROLE_LABELS_PTBR: Record<string, string> = {
+    'System Manager': 'Administrador',
+    Administrator: 'Administrador',
+    'URY Manager': 'Gerente',
+    'URY Admin': 'Gerente / Admin',
+    'URY Cashier': 'Caixa / Atendente',
+    'URY Captain': 'Atendente / Cozinha',
+    'URY Waiter': 'Garçom',
+    'URY Kitchen': 'Cozinha (KDS)',
+    'POS User': 'Operador de PDV',
+    'Sales User': 'Atendimento / Vendas',
+    'Accounts User': 'Financeiro',
+    'Stock User': 'Estoque',
+  };
+
+  const formatRoleLabel = (roleName?: string): string => {
+    if (!roleName) return 'Usuário';
+    return ROLE_LABELS_PTBR[roleName] || roleName;
+  };
+
   const getDisplayRole = (user: UserRecord): string => {
     if (user.roles && Array.isArray(user.roles) && user.roles.length > 0) {
-      return user.roles[0].role;
+      const preferred =
+        user.roles.find((r) => ROLE_LABELS_PTBR[r.role]) || user.roles[0];
+      return formatRoleLabel(preferred.role);
     }
-    return 'User';
+    return 'Usuário';
   };
 
   const openAddDrawer = () => {
@@ -323,18 +345,23 @@ export const UserPage: React.FC = () => {
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Perfil (Role)</label>
+            <label className="block font-semibold text-gray-700 mb-1.5">Perfil de Acesso</label>
             <SearchableSelect
               id="role"
               value={newUser.role}
               onChange={(_, value) => setNewUser({ ...newUser, role: value })}
               options={
                 allRoles.length > 0 
-                  ? allRoles.map(r => ({ value: r.name, label: r.name }))
+                  ? allRoles.map(r => ({
+                      value: r.name,
+                      label: ROLE_LABELS_PTBR[r.name]
+                        ? `${ROLE_LABELS_PTBR[r.name]} (${r.name})`
+                        : r.name,
+                    }))
                   : [
-                      { value: 'URY Cashier', label: 'Operador de Caixa (URY Cashier)' },
-                      { value: 'URY Waiter', label: 'Garçom (URY Waiter)' },
-                      { value: 'URY Manager', label: 'Gerente (URY Manager)' },
+                      { value: 'URY Cashier', label: 'Caixa / Atendente' },
+                      { value: 'URY Captain', label: 'Atendente / Cozinha' },
+                      { value: 'URY Manager', label: 'Gerente' },
                     ]
               }
             />

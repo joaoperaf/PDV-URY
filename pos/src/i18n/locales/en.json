@@ -33,7 +33,9 @@
     "close_shift": "Close Shift",
     "switch_to_desk": "Switch To Desk",
     "clear_cache": "Clear Cache",
-    "logout": "Logout"
+    "logout": "Logout",
+    "default_user": "User",
+    "spotlight_hint": "Use ↑↓ to navigate, Enter to select"
   },
   "menu": {
     "special_items": "Special Items",
@@ -301,7 +303,8 @@
       "load_failed": "Could not check the POS session status. Please try again."
     },
     "discount_amount_exceeds_total": "Discount amount cannot exceed the order subtotal",
-    "enter_delivery_address": "Please enter the delivery address before proceeding"
+    "enter_delivery_address": "Please enter the delivery address before proceeding",
+    "realtime_site_not_set": "Site name is not set. Socket cannot be initialized."
   },
   "success": {
     "order_cancelled": "Order cancelled successfully",
@@ -568,5 +571,9 @@
     "remove_confirm": "Discard",
     "unsaved_title": "Unsaved Changes",
     "unsaved_description": "This order has unsaved changes. Please save or revert before closing."
+  },
+  "aggregator": {
+    "loading": "Loading aggregators...",
+    "select_placeholder": "Select an aggregator"
   }
 }

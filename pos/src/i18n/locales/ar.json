@@ -37,7 +37,9 @@
         "search_placeholder_menu": "ابحث في القائمة",
         "switch_to_desk": "التبديل إلى المكتب",
         "clear_cache": "مسح ذاكرة التخزين المؤقت",
-        "logout": "تسجيل الخروج"
+        "logout": "تسجيل الخروج",
+        "default_user": "المستخدم",
+        "spotlight_hint": "استخدم ↑↓ للتنقل، Enter للاختيار"
     },
     "menu": {
         "special_items": "أصناف مميزة"
@@ -180,7 +182,8 @@
         "order_modified": "تم تعديل هذا الطلب. يرجى إعادة تحميل الصفحة لاسترداد آخر التعديلات.",
         "order_sync_failed": "تعذرت مزامنة هذا الطلب. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.",
         "discount_amount_exceeds_total": "لا يمكن أن يتجاوز مبلغ الخصم المجموع الفرعي للطلب",
-        "enter_delivery_address": "يرجى إدخال عنوان التوصيل قبل المتابعة"
+        "enter_delivery_address": "يرجى إدخال عنوان التوصيل قبل المتابعة",
+        "realtime_site_not_set": "اسم الموقع غير محدد. تعذر تهيئة الاتصال المباشر."
     },
     "success": {
         "order_cancelled": "تم إلغاء الطلب بنجاح",
@@ -366,5 +369,9 @@
     "pos_opening": {
         "cash_drawer_label": "الرصيد النقدي الافتتاحي في الدرج",
         "digital_modes_zero_hint": "البطاقات والمدفوعات الرقمية تبدأ بصفر تلقائياً"
+    },
+    "aggregator": {
+        "loading": "جاري تحميل المنصات...",
+        "select_placeholder": "اختر منصة التوصيل"
     }
 }

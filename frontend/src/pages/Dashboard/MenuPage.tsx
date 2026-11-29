@@ -307,7 +307,7 @@ export const MenuPage: React.FC = () => {
           if (url) {
             resolve(url);
           } else {
-            reject(new Error('Upload response did not contain a valid file URL'));
+            reject(new Error('A resposta do envio não retornou uma URL válida de imagem'));
           }
         } catch (err: any) {
           reject(err);
@@ -322,7 +322,7 @@ export const MenuPage: React.FC = () => {
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      showToast.error('Image size must be under 5MB');
+      showToast.error('A imagem deve ter no máximo 5 MB');
       return;
     }
 
@@ -334,10 +334,10 @@ export const MenuPage: React.FC = () => {
         image: fileUrl,
         image_name: file.name,
       }));
-      showToast.success('Image uploaded successfully');
+      showToast.success('Imagem enviada com sucesso');
     } catch (err: any) {
       console.error('Failed to upload image', err);
-      showToast.error(`Failed to upload image: ${err.message || 'Server error'}`);
+      showToast.error(`Falha ao enviar imagem: ${err.message || 'Erro no servidor'}`);
       e.target.value = '';
     } finally {
       setUploadingImage(false);
@@ -383,7 +383,7 @@ export const MenuPage: React.FC = () => {
     // Ensure image is a valid URL and not raw base64 data
     const sanitizedImage = newItem.image ? newItem.image.trim() : '';
     if (sanitizedImage.startsWith('data:') || sanitizedImage.startsWith('blob:')) {
-      showToast.error('Invalid image data. Please upload the image again.');
+      showToast.error('Dados de imagem inválidos. Envie a imagem novamente.');
       return;
     }
 
@@ -412,7 +412,7 @@ export const MenuPage: React.FC = () => {
         const menuDoc = res.message || res;
         const rowIndex = menuDoc.items.findIndex((row: any) => row.name === editingItem.name);
         if (rowIndex === -1) {
-          showToast.error('Could not find the item to update');
+          showToast.error('Não foi possível encontrar o item para atualizar');
           return;
         }
         menuDoc.items[rowIndex].item_name = newItem.item_name;
@@ -492,13 +492,13 @@ export const MenuPage: React.FC = () => {
         creatingItemForRowIndex === null ? fetchMenuItems(selectedMenu) : Promise.resolve(),
       ]);
 
-      showToast.success('Item saved');
+      showToast.success('Item salvo com sucesso');
       if (creatingItemForRowIndex === null) {
         closeDrawer();
       }
     } catch (err) {
       console.error('Failed to save Item', err);
-      showToast.error('Failed to save item');
+      showToast.error('Falha ao salvar o item');
     } finally {
       setSavingItem(false);
     }
@@ -507,13 +507,13 @@ export const MenuPage: React.FC = () => {
   const handleSaveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newMenu.menu_name || !newMenu.branch) {
-      showToast.error('Menu Name and Branch are required fields');
+      showToast.error('Nome do Cardápio e Filial são campos obrigatórios');
       return;
     }
 
     const validRows = newMenuRows.filter(r => r.item);
     if (validRows.length === 0) {
-      showToast.error('Please add at least one item to the menu');
+      showToast.error('Adicione pelo menos um item ao cardápio');
       return;
     }
 
@@ -541,18 +541,18 @@ export const MenuPage: React.FC = () => {
       });
       await fetchMenus();
       setSelectedMenu(createdMenuName);
-      showToast.success('Menu saved');
+      showToast.success('Cardápio salvo com sucesso');
       closeDrawer();
     } catch (err) {
       console.error('Failed to create URY Menu', err);
-      showToast.error('Failed to save menu');
+      showToast.error('Falha ao salvar o cardápio');
     } finally {
       setSavingMenu(false);
     }
   };
 
   const handleBulkUploadParsed = async (parsedRows: { name: string; course: string; price: number }[]) => {
-    showToast.info('Processing uploaded items...');
+    showToast.info('Processando itens importados...');
     const resolvedRows: MenuItemRow[] = [];
     let updatedAllItems = [...allItems];
     let createdCount = 0;
@@ -634,13 +634,13 @@ export const MenuPage: React.FC = () => {
       setNewMenuRows([...cleanedInitialRows, ...resolvedRows]);
       
       if (createdCount > 0) {
-        showToast.success(`Successfully processed ${parsedRows.length} items (${createdCount} new items created).`);
+        showToast.success(`${parsedRows.length} itens processados com sucesso (${createdCount} novos criados).`);
       } else {
-        showToast.success(`Successfully processed ${parsedRows.length} items.`);
+        showToast.success(`${parsedRows.length} itens processados com sucesso.`);
       }
     } catch (err) {
       console.error('Error processing bulk upload', err);
-      showToast.error('Failed to process some uploaded items');
+      showToast.error('Falha ao processar alguns itens importados');
     }
   };
 
@@ -658,7 +658,7 @@ export const MenuPage: React.FC = () => {
         },
       });
       await fetchCourses();
-      showToast.success('Course saved');
+      showToast.success('Categoria salva com sucesso');
       if (returnToAddItemFromCourse) {
         setNewItem(prev => ({ ...prev, course: createdCourse }));
         setReturnToAddItemFromCourse(false);
@@ -668,10 +668,24 @@ export const MenuPage: React.FC = () => {
       }
     } catch (err) {
       console.error('Failed to create Course', err);
-      showToast.error('Failed to save course');
+      showToast.error('Falha ao salvar a categoria');
     } finally {
       setSavingCourse(false);
     }
+  };
+
+  const COURSE_LABELS_PTBR: Record<string, string> = {
+    'main course': 'Hambúrgueres',
+    'main courses': 'Hambúrgueres',
+    'main course(s)': 'Hambúrgueres',
+    starters: 'Porções & Entradas',
+    beverages: 'Bebidas',
+    desserts: 'Sobremesas',
+  };
+
+  const formatCourseLabel = (course?: string | null): string => {
+    if (!course) return '';
+    return COURSE_LABELS_PTBR[course.trim().toLowerCase()] || course;
   };
 
   const filteredItems = items.filter((item) => {
@@ -719,10 +733,10 @@ export const MenuPage: React.FC = () => {
               id="category-filter"
               value={categoryFilter}
               options={[
-                { value: 'all', label: 'Todas as Etapas' },
-                ...categories.map((c) => ({ value: c, label: c }))
+                { value: 'all', label: 'Todas as Categorias' },
+                ...categories.map((c) => ({ value: c, label: formatCourseLabel(c) }))
               ]}
-              placeholder="Selecionar Etapa..."
+              placeholder="Selecionar Categoria..."
               onChange={(_, val) => setCategoryFilter(val)}
             />
           </div>
@@ -833,7 +847,7 @@ export const MenuPage: React.FC = () => {
                   {item.item_name}
                 </h3>
                 <div className="h-5 mt-1">
-                  <p className="text-xs text-gray-500 truncate" title={item.course || ''}>{item.course || ' '}</p>
+                  <p className="text-xs text-gray-500 truncate" title={formatCourseLabel(item.course)}>{formatCourseLabel(item.course) || ' '}</p>
                 </div>
                 <div className="mt-auto pt-2 flex items-center justify-between">
                   <span className="text-sm font-semibold text-gray-900 tabular-nums">
@@ -887,7 +901,7 @@ export const MenuPage: React.FC = () => {
                   </td>
                   <td className="px-6 py-4">
                     <Badge variant="outline" className="border-gray-200 bg-gray-50 text-gray-600 text-xs font-medium">
-                      {item.course || 'Nenhuma'}
+                      {formatCourseLabel(item.course) || 'Nenhuma'}
                     </Badge>
                   </td>
                   <td className="px-6 py-4 font-bold text-primary">{formatCurrency(item.rate || 0)}</td>
@@ -1017,8 +1031,8 @@ export const MenuPage: React.FC = () => {
               }}
               options={[
                 { value: '', label: 'Nenhuma' },
-                ...availableCourses.map(c => ({ value: c.name, label: c.name })),
-                { value: 'CREATE_NEW_COURSE', label: '+ Criar Nova Etapa' }
+                ...availableCourses.map(c => ({ value: c.name, label: formatCourseLabel(c.name) })),
+                { value: 'CREATE_NEW_COURSE', label: '+ Criar Nova Categoria' }
               ]}
             />
           </div>
@@ -1298,13 +1312,14 @@ export const MenuPage: React.FC = () => {
               type="button"
               onClick={() => setPreviewImageUrl(null)}
               className="absolute top-3 right-3 p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full transition-colors shadow-md z-10 cursor-pointer"
-              title="Close preview"
+              title="Fechar pré-visualização"
+              aria-label="Fechar pré-visualização"
             >
               <X className="w-5 h-5" />
             </button>
             <img
               src={previewImageUrl}
-              alt="Image Preview"
+              alt="Pré-visualização da imagem"
               className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl select-none"
             />
           </div>
