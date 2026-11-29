@@ -1,5 +1,6 @@
 import json
 import re
+from urllib.parse import quote
 
 import frappe
 import frappe.sessions
@@ -15,8 +16,12 @@ CLOSING_SCRIPT_TAG_PATTERN = re.compile(r"</script\>")
 
 def get_context(context):
 	if frappe.session.user == "Guest":
-		frappe.local.flags.redirect_location = "/login"
-		raise frappe.Redirect
+		target_path = getattr(getattr(frappe, "request", None), "full_path", None) or "/ury/dashboard"
+		target_path = target_path.rstrip("?")
+		if not target_path.startswith("/"):
+			target_path = "/ury/dashboard"
+		frappe.local.flags.redirect_location = f"/login?redirect-to={quote(target_path, safe='')}"
+		raise frappe.Redirect(302)
 
 	csrf_token = frappe.sessions.get_csrf_token()
 	# Manually commit the CSRF token here

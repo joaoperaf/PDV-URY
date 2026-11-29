@@ -36,8 +36,12 @@ erpnext
 ury
 EOF
 
-echo "==> [PDV-URY] Instalando pacote Python do URY em modo editavel (pip install -e)..."
-/home/frappe/frappe-bench/env/bin/pip install --quiet --no-deps -e /home/frappe/frappe-bench/apps/ury
+if ! /home/frappe/frappe-bench/env/bin/python -c "import ury" >/dev/null 2>&1; then
+  echo "==> [PDV-URY] Instalando pacote Python do URY em modo editavel (pip install -e)..."
+  /home/frappe/frappe-bench/env/bin/pip install --quiet --no-deps -e /home/frappe/frappe-bench/apps/ury
+else
+  echo "==> [PDV-URY] Pacote Python do URY ja vinculado em modo editavel."
+fi
 
 echo "==> [PDV-URY] Vinculando assets estaticos..."
 cp -rn /home/frappe/frappe-bench/assets/* /home/frappe/frappe-bench/sites/assets/ 2>/dev/null || true
@@ -54,12 +58,16 @@ if [ ! -f "sites/${SITE_NAME}/site_config.json" ]; then
     --install-app erpnext \
     --install-app ury \
     --set-default
+  touch "sites/${SITE_NAME}/.ury_installed"
   echo "==> [PDV-URY] Site '${SITE_NAME}' criado e URY instalado com sucesso!"
-else
+elif [ ! -f "sites/${SITE_NAME}/.ury_installed" ]; then
   echo "==> [PDV-URY] Site '${SITE_NAME}' ja existe. Verificando se o app 'ury' esta instalado..."
   if ! bench --site "${SITE_NAME}" list-apps | grep -q "^ury"; then
     bench --site "${SITE_NAME}" install-app ury
   fi
+  touch "sites/${SITE_NAME}/.ury_installed"
+else
+  echo "==> [PDV-URY] Site '${SITE_NAME}' pronto."
 fi
 
 echo "${SITE_NAME}" > sites/currentsite.txt

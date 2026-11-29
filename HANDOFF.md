@@ -82,6 +82,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-29] — Inicialização Segura por Atalho na Área de Trabalho e Otimização de Boot (`scripts/abrir-pdv.sh`, `docker/entrypoint-ury.sh`, `ury/www/ury.py`)
+- **Status: CONCLUÍDO E VALIDADO EM BOOT REAL (2026-11-29).**
+- **Subida Rápida em Reboots (`docker/entrypoint-ury.sh`):** evita reinstalar `pip install -e` e reexecutar `bench list-apps` em todo boot quando `import ury` e o marcador `.ury_installed` já existem, reduzindo o tempo de aquecimento no HD secundário (`/mnt/hd`) sem alterar o comportamento em instalações novas.
+- **Script de Inicialização Resiliente (`scripts/abrir-pdv.sh`):** aguarda montagem de `/mnt/hd` e disponibilidade do daemon Docker em boot frio, verifica os 4 containers essenciais (`mariadb`, `redis-cache`, `redis-queue`, `frappe`), sobe via `docker compose up -d` se necessário, aguarda HTTP 200 até 90s antes de abrir o navegador e suporta `--warmup-only` (configurado em `~/.config/autostart/pdv-ury-warmup.desktop`).
+- **Atalho da Área de Trabalho (`PDV-URY.desktop`) e Redirect Pós-Login (`ury/www/ury.py`):** atalho atualizado com a logo oficial do Péricles Burger, clique principal apontando direto para `/ury/dashboard` e ações de clique direito para `/pos`, `/pos/kitchen`, `/menu` (WhatsApp) e pasta do projeto; corrigido `ury/www/ury.py` de `301 /login` para `302 /login?redirect-to=...` para não cachear redirect permanente no navegador e levar direto ao `/ury/dashboard` após o login.
+
 ### [2026-11-28] — Issue #39: Varredura Final 100% PT-BR (PDV, Painel Gerencial, Cardápio Digital e Backend Python)
 - **Status: CONCLUÍDO (2026-11-28). PR #42 mergeado na `version-2` (`da3a084`) e Issue #39 encerrada.**
 - Branch `feat/issue-39-full-ptbr-sweep` (a partir da `version-2`).
