@@ -1,8 +1,13 @@
 import { useState, useEffect } from 'react';
-import { UserPlus, Phone, Loader, ChevronDown } from 'lucide-react';
+import { UserPlus, Phone, MapPin, Loader, ChevronDown } from 'lucide-react';
 import { Button, Dialog, DialogContent, Input } from '@ury/ui';
 
-import { addCustomer, type CreateCustomerData, searchCustomers } from '../lib/customer-api';
+import {
+  addCustomer,
+  type CreateCustomerData,
+  type CustomerSearchResult,
+  searchCustomers,
+} from '../lib/customer-api';
 import { usePOSStore, type Customer } from '../store/pos-store';
 import { t } from '../i18n';
 
@@ -10,6 +15,8 @@ export interface CustomerPickerProps {
   value: Customer | null;
   onChange: (customer: Customer | null) => void;
   disabled?: boolean;
+  isWalkInAllowed?: boolean;
+  isDelivery?: boolean;
 }
 
 function NewCustomerForm({
@@ -20,6 +27,7 @@ function NewCustomerForm({
   setIsCreatingCustomer: setParentIsCreatingCustomer,
   prefillName = '',
   prefillPhone = '',
+  isDelivery = false,
 }: {
   onClose: () => void;
   onSuccess?: () => void;
@@ -28,16 +36,13 @@ function NewCustomerForm({
   setIsCreatingCustomer?: React.Dispatch<React.SetStateAction<boolean>>;
   prefillName?: string;
   prefillPhone?: string;
+  isDelivery?: boolean;
 }) {
   const { customerGroups, territories, fetchCustomerGroups, fetchTerritories } = usePOSStore();
   const [newCustomerName, setNewCustomerName] = useState('');
   const [newCustomerPhone, setNewCustomerPhone] = useState('');
-  const [newCustomerGroup, setNewCustomerGroup] = useState('');
-  const [newCustomerTerritory, setNewCustomerTerritory] = useState('');
-  const [, setFormError] = useState(false);
+  const [newCustomerAddress, setNewCustomerAddress] = useState('');
   const [apiError, setApiError] = useState('');
-  const [, setLoadingGroups] = useState(false);
-  const [, setLoadingTerritories] = useState(false);
   const [localIsCreatingCustomer, setLocalIsCreatingCustomer] = useState(false);
   const isCreatingCustomer = parentIsCreatingCustomer ?? localIsCreatingCustomer;
   const setIsCreatingCustomer = setParentIsCreatingCustomer ?? setLocalIsCreatingCustomer;
@@ -49,45 +54,45 @@ function NewCustomerForm({
 
   useEffect(() => {
     if (!customerGroups.length) {
-      setLoadingGroups(true);
-      fetchCustomerGroups().finally(() => setLoadingGroups(false));
+      fetchCustomerGroups().catch(() => {});
     }
     if (!territories.length) {
-      setLoadingTerritories(true);
-      fetchTerritories().finally(() => setLoadingTerritories(false));
+      fetchTerritories().catch(() => {});
     }
   }, [customerGroups.length, territories.length, fetchCustomerGroups, fetchTerritories]);
 
   async function handleAddCustomerSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!newCustomerName || !newCustomerPhone) {
-      setFormError(true);
+    if (!newCustomerName.trim()) {
+      setApiError(t('customer.name_required'));
+      return;
+    }
+    if (isDelivery && !newCustomerPhone.trim()) {
+      setApiError(t('customer.phone_required'));
       return;
     }
 
-    setFormError(false);
     setApiError('');
     setIsCreatingCustomer(true);
 
     try {
       const customerData: CreateCustomerData = {
         customer_name: newCustomerName.trim(),
-        mobile_number: newCustomerPhone.trim(),
+        mobile_number: newCustomerPhone.trim() || undefined,
+        address: newCustomerAddress.trim() || undefined,
       };
-      if (newCustomerGroup) customerData.customer_group = newCustomerGroup;
-      if (newCustomerTerritory) customerData.territory = newCustomerTerritory;
 
       const response = await addCustomer(customerData);
       const created = response.data;
       onCustomerCreated({
         id: created.name ?? created.customer_name,
         name: created.customer_name,
-        phone: created.mobile_number,
+        phone: created.mobile_number || '',
+        address: created.address || newCustomerAddress.trim() || '',
       });
       setNewCustomerName('');
       setNewCustomerPhone('');
-      setNewCustomerGroup('');
-      setNewCustomerTerritory('');
+      setNewCustomerAddress('');
       onSuccess?.();
       onClose();
     } catch (error: unknown) {
@@ -115,11 +120,17 @@ function NewCustomerForm({
           onChange={(e) => setNewCustomerName(e.target.value)}
           required
           disabled={isCreatingCustomer}
+          autoFocus
         />
       </div>
       <div>
         <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="new-customer-phone">
-          {t('customer.phone_label')} <span className="text-red-500">*</span>
+          {t('customer.phone_label')}{' '}
+          {isDelivery ? (
+            <span className="text-red-500">*</span>
+          ) : (
+            <span className="text-xs font-normal text-gray-400">({t('customer.optional')})</span>
+          )}
         </label>
         <div className="relative">
           <Input
@@ -127,11 +138,32 @@ function NewCustomerForm({
             type="tel"
             value={newCustomerPhone}
             onChange={(e) => setNewCustomerPhone(e.target.value)}
-            required
+            required={isDelivery}
             disabled={isCreatingCustomer}
             className="pl-10"
+            placeholder="(71) 99999-9999"
           />
           <Phone className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" />
+        </div>
+      </div>
+      <div>
+        <label className="mb-1 block text-sm font-medium text-gray-700" htmlFor="new-customer-address">
+          {t('customer.address_label')}{' '}
+          {!isDelivery && (
+            <span className="text-xs font-normal text-gray-400">({t('customer.optional')})</span>
+          )}
+        </label>
+        <div className="relative">
+          <Input
+            id="new-customer-address"
+            type="text"
+            value={newCustomerAddress}
+            onChange={(e) => setNewCustomerAddress(e.target.value)}
+            disabled={isCreatingCustomer}
+            className="pl-10"
+            placeholder={t('customer.address_placeholder')}
+          />
+          <MapPin className="absolute left-3 top-2.5 h-5 w-5 text-gray-400" />
         </div>
       </div>
       <div className="flex gap-3 mt-6">
@@ -153,13 +185,19 @@ function NewCustomerForm({
   );
 }
 
-export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProps) {
+export function CustomerPicker({
+  value,
+  onChange,
+  disabled,
+  isWalkInAllowed = false,
+  isDelivery = false,
+}: CustomerPickerProps) {
   const [showNewCustomerForm, setShowNewCustomerForm] = useState(false);
   const [isCreatingCustomer, setIsCreatingCustomer] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
-  const [searchResults, setSearchResults] = useState<Array<{ name: string; content?: string }>>([]);
+  const [searchResults, setSearchResults] = useState<CustomerSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [prefillName, setPrefillName] = useState('');
@@ -183,15 +221,35 @@ export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProp
           setSearchError(t('customer.failed_search'));
           setIsSearching(false);
         });
-    }, 300);
+    }, 250);
     return () => clearTimeout(handler);
   }, [searchTerm, isOpen]);
 
-  const parseCustomer = (customer: { name: string; content?: string }): Customer => ({
+  const parseCustomer = (customer: CustomerSearchResult): Customer => ({
     id: customer.name,
-    name: customer.content?.match(/Customer Name : ([^|]+)/)?.[1]?.trim() || customer.name,
-    phone: customer.content?.match(/Mobile Number : ([^|]+)/)?.[1]?.trim() || '',
+    name:
+      customer.customer_name ||
+      customer.content?.match(/Customer Name : ([^|]+)/)?.[1]?.trim() ||
+      customer.name,
+    phone:
+      customer.mobile_number ||
+      customer.content?.match(/Mobile Number : ([^|]+)/)?.[1]?.trim() ||
+      '',
+    address: customer.address || '',
   });
+
+  const openQuickCreate = () => {
+    const trimmed = searchTerm.trim();
+    if (/^\d+$/.test(trimmed)) {
+      setPrefillPhone(trimmed);
+      setPrefillName('');
+    } else {
+      setPrefillName(trimmed);
+      setPrefillPhone('');
+    }
+    setShowNewCustomerForm(true);
+    setIsOpen(false);
+  };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (!isOpen && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -207,8 +265,7 @@ export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProp
       e.preventDefault();
     } else if (e.key === 'Enter' && isOpen) {
       if (highlightedIndex === searchResults.length) {
-        setShowNewCustomerForm(true);
-        setIsOpen(false);
+        openQuickCreate();
       } else if (searchResults[highlightedIndex]) {
         onChange(parseCustomer(searchResults[highlightedIndex]));
         setSearchTerm('');
@@ -219,96 +276,121 @@ export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProp
     }
   };
 
+  const displayPhone =
+    value?.phone && value.phone !== '0000000000' ? value.phone : '';
+
   return (
     <div className="relative">
       {value ? (
-        <div className="flex items-center justify-between rounded-lg bg-blue-50 p-3">
-          <div>
-            <p className="font-medium text-blue-900">{value.name}</p>
-            <p className="text-sm text-blue-700">{value.phone}</p>
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-blue-50 px-3 py-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-sm text-blue-900 truncate">{value.name}</p>
+            {displayPhone && (
+              <p className="text-xs text-blue-700 truncate">{displayPhone}</p>
+            )}
           </div>
           <Button
             onClick={() => onChange(null)}
             disabled={disabled}
             variant="ghost"
             size="sm"
-            className="text-blue-700 hover:text-blue-800"
+            className="text-blue-700 hover:text-blue-800 shrink-0 h-8 px-2"
           >
             {t('common.change')}
           </Button>
         </div>
       ) : (
-        <div className="relative">
-          <input
-            type="text"
-            value={searchTerm}
+        <div className="flex items-center gap-1.5">
+          <div className="relative flex-1">
+            <input
+              type="text"
+              value={searchTerm}
+              disabled={disabled}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setIsOpen(true);
+                setHighlightedIndex(0);
+              }}
+              onFocus={() => setIsOpen(true)}
+              onBlur={() => setTimeout(() => setIsOpen(false), 120)}
+              onKeyDown={handleKeyDown}
+              placeholder={
+                isWalkInAllowed
+                  ? t('customer.walkin_placeholder')
+                  : t('customer.search_placeholder')
+              }
+              className="h-9 w-full rounded-lg border border-gray-200 ps-3 pe-8 py-1.5 text-sm font-medium text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+              autoComplete="off"
+            />
+            <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            {isOpen && (
+              <div className="absolute z-50 mt-1.5 max-h-72 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
+                {isSearching && (
+                  <div className="flex items-center justify-center p-3 text-sm text-gray-500">
+                    <Loader className="mr-2 h-4 w-4 animate-spin" /> {t('common.searching')}
+                  </div>
+                )}
+                {searchError && (
+                  <div className="p-3 text-center text-sm text-red-500">{searchError}</div>
+                )}
+                {searchResults.map((customer, idx) => {
+                  const parsed = parseCustomer(customer);
+                  const cleanPhone =
+                    parsed.phone && parsed.phone !== '0000000000' ? parsed.phone : '';
+                  return (
+                    <button
+                      key={customer.name}
+                      type="button"
+                      className={`w-full px-3 py-2 text-left text-sm ${
+                        idx === highlightedIndex
+                          ? 'bg-primary-50 text-primary-700'
+                          : 'hover:bg-gray-50'
+                      }`}
+                      onMouseDown={() => {
+                        onChange(parsed);
+                        setSearchTerm('');
+                        setIsOpen(false);
+                      }}
+                    >
+                      <div className="font-medium truncate">{parsed.name}</div>
+                      {(cleanPhone || parsed.address) && (
+                        <div className="text-xs text-gray-500 truncate">
+                          {[cleanPhone, parsed.address].filter(Boolean).join(' • ')}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 border-t border-gray-100 px-3 py-2 text-sm font-medium text-primary-600 hover:bg-gray-50"
+                  onMouseDown={openQuickCreate}
+                >
+                  <UserPlus className="h-4 w-4" /> {t('customer.add_new')}
+                </button>
+              </div>
+            )}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
             disabled={disabled}
-            onChange={(e) => {
-              setSearchTerm(e.target.value);
-              setIsOpen(true);
-              setHighlightedIndex(0);
-            }}
-            onFocus={() => setIsOpen(true)}
-            onBlur={() => setTimeout(() => setIsOpen(false), 100)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('customer.search_placeholder')}
-            className="h-10 w-full rounded-lg border border-gray-200 px-4 py-2 text-sm font-medium text-gray-700 shadow-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-            autoComplete="off"
-          />
-          <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          {isOpen && (
-            <div className="absolute z-50 mt-2 max-h-80 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white shadow-lg">
-              {isSearching && (
-                <div className="flex items-center justify-center p-4 text-sm text-gray-500">
-                  <Loader className="mr-2 h-4 w-4 animate-spin" /> {t('common.searching')}
-                </div>
-              )}
-              {searchError && <div className="p-4 text-center text-sm text-red-500">{searchError}</div>}
-              {searchResults.map((customer, idx) => {
-                const parsed = parseCustomer(customer);
-                return (
-                  <button
-                    key={customer.name}
-                    type="button"
-                    className={`w-full px-4 py-2 text-left text-sm ${
-                      idx === highlightedIndex ? 'bg-primary-50 text-primary-700' : 'hover:bg-gray-50'
-                    }`}
-                    onMouseDown={() => {
-                      onChange(parsed);
-                      setSearchTerm('');
-                      setIsOpen(false);
-                    }}
-                  >
-                    <div className="font-medium">{parsed.name}</div>
-                    <div className="text-xs text-gray-500">{parsed.phone}</div>
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 px-4 py-2 text-sm font-medium text-primary-600 hover:bg-gray-50"
-                onMouseDown={() => {
-                  if (/^\d+$/.test(searchTerm.trim())) {
-                    setPrefillPhone(searchTerm.trim());
-                    setPrefillName('');
-                  } else {
-                    setPrefillName(searchTerm.trim());
-                    setPrefillPhone('');
-                  }
-                  setShowNewCustomerForm(true);
-                  setIsOpen(false);
-                }}
-              >
-                <UserPlus className="h-4 w-4" /> {t('customer.add_new')}
-              </button>
-            </div>
-          )}
+            onClick={openQuickCreate}
+            title={t('customer.add_new')}
+            aria-label={t('customer.add_new')}
+            className="h-9 w-9 shrink-0 text-primary-600 border-gray-200 hover:bg-primary-50"
+          >
+            <UserPlus className="h-4 w-4" />
+          </Button>
         </div>
       )}
       {showNewCustomerForm && (
         <Dialog open={showNewCustomerForm} onOpenChange={setShowNewCustomerForm}>
-          <DialogContent className="max-h-[80vh] w-full max-w-md overflow-y-auto p-4">
-            <h3 className="mb-4 text-lg font-semibold text-gray-900">{t('customer.add_customer_title')}</h3>
+          <DialogContent className="max-h-[85vh] w-full max-w-md overflow-y-auto p-5">
+            <h3 className="mb-4 text-lg font-semibold text-gray-900">
+              {t('customer.add_customer_title')}
+            </h3>
             <NewCustomerForm
               onClose={() => setShowNewCustomerForm(false)}
               onCustomerCreated={onChange}
@@ -316,6 +398,7 @@ export function CustomerPicker({ value, onChange, disabled }: CustomerPickerProp
               setIsCreatingCustomer={setIsCreatingCustomer}
               prefillName={prefillName}
               prefillPhone={prefillPhone}
+              isDelivery={isDelivery}
             />
           </DialogContent>
         </Dialog>

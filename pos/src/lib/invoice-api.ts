@@ -15,6 +15,7 @@ export interface POSInvoice {
   total_taxes_and_charges: number;
   customer: string;
   customer_name?: string;
+  custom_comments?: string | null;
   status: 'Draft' | 'Unbilled' | 'Recently Paid' | 'Paid' | 'Consolidated' | 'Return' | 'Cancelled';
   cancel_reason?: string | null;
   operational_status?: 'Dispatched' | null;
@@ -54,6 +55,7 @@ export interface POSInvoiceItem {
   qty: number;
   rate: number;
   amount: number;
+  comment?: string | null;
 }
 
 export interface POSInvoiceTax {
@@ -259,6 +261,7 @@ export interface MergeBillCandidate {
   name: string;
   customer: string;
   customer_name?: string;
+  custom_comments?: string | null;
   grand_total: number;
   rounded_total: number;
   posting_date: string;

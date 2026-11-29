@@ -1,4 +1,4 @@
-import { Globe, Phone, ShoppingBag, Truck } from "lucide-react";
+import { Globe, ShoppingBag, Truck } from "lucide-react";
 
 export type OrderType = "Dine In" | "Take Away" | "Delivery" | "Phone In" | "Aggregators";
 
@@ -15,19 +15,14 @@ export const ORDER_TYPES: OrderTypes[] = [
         icon: Truck
     },
     {
-        label: "Aggregators",
-        value: "Aggregators",
-        icon: Globe
-    },
-    {
         label: "Take Away",
         value: "Take Away",
         icon: ShoppingBag
     },
     {
-        label: "Phone In",
-        value: "Phone In",
-        icon: Phone
+        label: "Aggregators",
+        value: "Aggregators",
+        icon: Globe
     }
 ]
 

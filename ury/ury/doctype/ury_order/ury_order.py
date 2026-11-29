@@ -1283,17 +1283,142 @@ def get_captain_context():
     }
 
 
+WALKIN_CUSTOMER_NAME = "Cliente Balcão"
+DELIVERY_FEE_TAX_DESCRIPTION = "Taxa de Entrega"
+DELIVERY_ADDRESS_PREFIX = "📍 Endereço:"
+
+
+def _get_or_create_walkin_customer():
+    """Return the default walk-in Customer for fast counter/takeaway sales."""
+    if frappe.db.exists("Customer", WALKIN_CUSTOMER_NAME):
+        return WALKIN_CUSTOMER_NAME
+
+    existing = frappe.db.get_value(
+        "Customer",
+        {"customer_name": WALKIN_CUSTOMER_NAME, "disabled": 0},
+        "name",
+    )
+    if existing:
+        return existing
+
+    territory = (
+        "All Territories"
+        if frappe.db.exists("Territory", "All Territories")
+        else (frappe.db.get_value("Territory", {}, "name") or "All Territories")
+    )
+    customer_group = (
+        "Individual"
+        if frappe.db.exists("Customer Group", "Individual")
+        else (frappe.db.get_value("Customer Group", {}, "name") or "Individual")
+    )
+
+    doc = frappe.get_doc(
+        {
+            "doctype": "Customer",
+            "customer_name": WALKIN_CUSTOMER_NAME,
+            "customer_type": "Individual",
+            "customer_group": customer_group,
+            "territory": territory,
+            "mobile_number": "0000000000",
+        }
+    )
+    doc.insert(ignore_permissions=True)
+    return doc.name
+
+
+def _compose_order_comments(comments=None, delivery_address=None):
+    """Combine structured delivery address with order notes without duplicating lines."""
+    raw_lines = [
+        line.strip()
+        for line in (comments or "").splitlines()
+        if line.strip() and not line.strip().startswith(DELIVERY_ADDRESS_PREFIX)
+    ]
+    clean_notes = "\n".join(raw_lines)
+    clean_address = (delivery_address or "").strip()
+
+    if clean_address and clean_notes:
+        return f"{DELIVERY_ADDRESS_PREFIX} {clean_address}\n{clean_notes}"
+    if clean_address:
+        return f"{DELIVERY_ADDRESS_PREFIX} {clean_address}"
+    return clean_notes
+
+
+def _apply_delivery_fee_tax(invoice, posprofile, order_type=None, delivery_fee=None):
+    """Attach or update an 'Actual' Sales Taxes and Charges row for Delivery Fee."""
+    retained_taxes = [
+        row
+        for row in (invoice.get("taxes") or [])
+        if (row.get("description") or "").strip() != DELIVERY_FEE_TAX_DESCRIPTION
+    ]
+    invoice.set("taxes", retained_taxes)
+
+    if delivery_fee in (None, ""):
+        return
+
+    try:
+        fee = flt(delivery_fee, 2)
+    except (TypeError, ValueError):
+        frappe.throw(
+            _("Invalid delivery fee value: {0}").format(delivery_fee),
+            frappe.ValidationError,
+        )
+
+    if fee < 0:
+        frappe.throw(_("Delivery fee cannot be negative."), frappe.ValidationError)
+
+    if fee == 0 or order_type != "Delivery":
+        return
+
+    account_head = posprofile.get("income_account")
+    if not account_head:
+        for item_row in invoice.get("items") or []:
+            if item_row.get("income_account"):
+                account_head = item_row.get("income_account")
+                break
+    if not account_head and invoice.get("company"):
+        account_head = frappe.db.get_value(
+            "Company", invoice.company, "default_income_account"
+        ) or frappe.db.get_value(
+            "Account",
+            {"company": invoice.company, "root_type": "Income", "is_group": 0},
+            "name",
+        )
+
+    cost_center = posprofile.get("cost_center") or (
+        frappe.db.get_value("Company", invoice.company, "cost_center")
+        if invoice.get("company")
+        else None
+    )
+
+    if not account_head:
+        frappe.throw(
+            _("No income account configured on POS Profile or Company for Delivery Fee."),
+            frappe.ValidationError,
+        )
+
+    tax_row = {
+        "charge_type": "Actual",
+        "account_head": account_head,
+        "description": DELIVERY_FEE_TAX_DESCRIPTION,
+        "tax_amount": fee,
+    }
+    if cost_center:
+        tax_row["cost_center"] = cost_center
+
+    invoice.append("taxes", tax_row)
+
+
 @frappe.whitelist()
 def sync_order(
     items,
     cashier,
     owner,
     mode_of_payment,
-    customer,
-    no_of_pax,
-    last_invoice,
-    waiter,
-    pos_profile,
+    customer=None,
+    no_of_pax=1,
+    last_invoice=None,
+    waiter=None,
+    pos_profile=None,
     last_modified_time=None,
     table=None,
     invoice=None,
@@ -1301,7 +1426,9 @@ def sync_order(
     order_type=None,
     aggregator_id=None,
     room=None,
-    merged_tables=None
+    merged_tables=None,
+    delivery_address=None,
+    delivery_fee=None,
 ):
     
     user_role = frappe.get_roles()
@@ -1434,13 +1561,18 @@ def sync_order(
             )
             return {"status": "Failure"}
 
-    if not customer:
-        frappe.throw("Please enter valid customer details")
-    else:
-        invoice.customer = customer
-
     if order_type:
         invoice.order_type = order_type
+
+    effective_order_type = invoice.order_type or order_type
+
+    if not customer:
+        if effective_order_type == "Take Away":
+            customer = _get_or_create_walkin_customer()
+        else:
+            frappe.throw(_("Please enter valid customer details"))
+
+    invoice.customer = customer
 
     # role_restricted_for_table_order blocks the Dine-In/table-order path
     # entirely for this role, regardless of ownership/elevated access.
@@ -1453,9 +1585,29 @@ def sync_order(
         )
 
     customerdoc = frappe.get_doc("Customer", customer)
+    invoice.customer_name = customerdoc.customer_name or customer
     invoice.mobile_number = customerdoc.mobile_number
-    if comments:
-        invoice.custom_comments = comments
+
+    clean_delivery_address = (delivery_address or "").strip()
+    if (
+        effective_order_type == "Delivery"
+        and clean_delivery_address
+        and customerdoc.customer_name != WALKIN_CUSTOMER_NAME
+    ):
+        addr_updates = {"customer_details": clean_delivery_address}
+        if not customerdoc.get("customer_primary_address"):
+            addr_updates["primary_address"] = clean_delivery_address
+        frappe.db.set_value(
+            "Customer", customerdoc.name, addr_updates, update_modified=False
+        )
+
+    effective_comments = _compose_order_comments(
+        comments,
+        clean_delivery_address if effective_order_type == "Delivery" else None,
+    )
+    if comments is not None or delivery_address is not None or effective_comments:
+        invoice.custom_comments = effective_comments
+    invoice.disable_rounded_total = 1
     invoice.no_of_pax = no_of_pax
     invoice.pos_profile = pos_profile
     
@@ -1567,18 +1719,26 @@ def sync_order(
     for item_dict in priced_items:
         invoice.append("items", item_dict)
 
+    _apply_delivery_fee_tax(invoice, posprofile, effective_order_type, delivery_fee)
+
     try:
         invoice.save()
     except Exception as e:
-        frappe.throw(f"Error while updating order: {e}")   
-
+        frappe.throw(f"Error while updating order: {e}")
 
     try:
-        kot_execute(invoice.name, customer, table, items, past_item, comments)
+        kot_execute(
+            invoice.name,
+            customer,
+            table,
+            items,
+            past_item,
+            effective_comments or comments,
+        )
 
     except Exception as e:
         # If an exception occurs (e.g., "kot" app not found), it will be caught here without affect the code execution.
-        error_msg = f"KOT Creation Failes {str(e)}"            
+        error_msg = f"KOT Creation Failes {str(e)}"
         frappe.log_error(error_msg, "KOT Error")
 
     # table status

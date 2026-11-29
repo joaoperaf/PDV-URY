@@ -527,7 +527,7 @@ def getPosInvoice(status, limit, limit_start):
             SELECT 
                 name, invoice_printed, grand_total, restaurant_table, custom_merged_tables,
                 cashier, waiter, net_total, posting_time, 
-                total_taxes_and_charges, customer, status, mobile_number, 
+                total_taxes_and_charges, customer, customer_name, custom_comments, status, mobile_number,
                 posting_date, rounded_total, order_type,
                 CASE WHEN EXISTS (
                     SELECT 1 FROM `tabURY KOT` kot
@@ -556,7 +556,7 @@ def getPosInvoice(status, limit, limit_start):
             SELECT 
                 name, invoice_printed, grand_total, restaurant_table, custom_merged_tables,
                 cashier, waiter, net_total, posting_time, 
-                total_taxes_and_charges, customer, status, mobile_number, 
+                total_taxes_and_charges, customer, customer_name, custom_comments, status, mobile_number,
                 posting_date, rounded_total, order_type,
                 CASE WHEN EXISTS (
                     SELECT 1 FROM `tabURY KOT` kot
@@ -584,7 +584,7 @@ def getPosInvoice(status, limit, limit_start):
             SELECT 
                 name, invoice_printed, grand_total, restaurant_table, custom_merged_tables,
                 cashier, waiter, net_total, posting_time, 
-                total_taxes_and_charges, customer, status, mobile_number,
+                total_taxes_and_charges, customer, customer_name, custom_comments, status, mobile_number,
                 posting_date, rounded_total, order_type, additional_discount_percentage,
                 discount_amount,
                 CASE WHEN EXISTS (
@@ -610,7 +610,7 @@ def getPosInvoice(status, limit, limit_start):
             SELECT
                 name, invoice_printed, grand_total, restaurant_table, custom_merged_tables,
                 cashier, waiter, net_total, posting_time,
-                total_taxes_and_charges, customer, status, mobile_number,
+                total_taxes_and_charges, customer, customer_name, custom_comments, status, mobile_number,
                 posting_date, rounded_total, order_type, cancel_reason,
                 additional_discount_percentage, discount_amount,
                 custom_split_group, custom_split_from,
@@ -631,7 +631,7 @@ def getPosInvoice(status, limit, limit_start):
             SELECT 
                 name, invoice_printed, grand_total, restaurant_table, custom_merged_tables,
                 cashier, waiter, net_total, posting_time, 
-                total_taxes_and_charges, customer, status, mobile_number,
+                total_taxes_and_charges, customer, customer_name, custom_comments, status, mobile_number,
                 posting_date, rounded_total, order_type, additional_discount_percentage,
                 discount_amount,
                 CASE WHEN EXISTS (
@@ -697,6 +697,8 @@ def searchPosInvoice(query,status):
         fields=[
             "name",
             "customer",
+            "customer_name",
+            "custom_comments",
             "grand_total",
             "posting_date",
             "posting_time",
@@ -932,6 +934,7 @@ def getPosInvoiceItems(invoice):
                 "qty": items.qty,
                 "rate": items.rate,
                 "amount": items.amount,
+                "comment": items.get("comment") or "",
             }
         )
     taxDetail = orderdItems.taxes
@@ -1063,18 +1066,27 @@ def getAggregatorMOP(aggregator):
 
 
 @frappe.whitelist()
-def create_customer(customer_name, mobile_number=None, customer_group="Individual", territory="All Territories"):
+def create_customer(
+    customer_name,
+    mobile_number=None,
+    customer_group="Individual",
+    territory="All Territories",
+    address=None,
+):
     if not frappe.has_permission("Customer", "create"):
-        frappe.throw("Not permitted to create customers", frappe.PermissionError)
-        
+        frappe.throw(_("Not permitted to create customers"), frappe.PermissionError)
+
+    customer_name = (customer_name or "").strip()
+    mobile_number = (mobile_number or "").strip()
+    clean_address = (address or "").strip()
+
     if not customer_name:
-        frappe.throw("Customer name is required")
-    if not mobile_number:
-        frappe.throw("Mobile Number is required")
-    try:
-        validate_phone_number(mobile_number, throw=True)
-    except Exception:
-        frappe.throw("Invalid mobile number format")
+        frappe.throw(_("Customer name is required"))
+    if mobile_number:
+        try:
+            validate_phone_number(mobile_number, throw=True)
+        except Exception:
+            frappe.throw(_("Invalid mobile number format"))
 
     if not frappe.db.exists("Territory", territory):
         territory = frappe.db.get_value("Territory", {}, "name") or "All Territories"
@@ -1083,30 +1095,38 @@ def create_customer(customer_name, mobile_number=None, customer_group="Individua
 
     """Create a new customer"""
     try:
-        customer = frappe.get_doc({
+        customer_doc_data = {
             "doctype": "Customer",
             "customer_name": customer_name,
-            "mobile_number": mobile_number,
             "customer_group": customer_group,
-            "territory": territory
-        })
+            "territory": territory,
+        }
+        if mobile_number:
+            customer_doc_data["mobile_number"] = mobile_number
+        if clean_address:
+            customer_doc_data["customer_details"] = clean_address
+            customer_doc_data["primary_address"] = clean_address
+
+        customer = frappe.get_doc(customer_doc_data)
         customer.insert()
         frappe.db.commit()
 
         return {
             "status": "success",
-            "message": "Customer created successfully",
-            "customer_name": customer_name,
-            "mobile_number": mobile_number,
+            "message": _("Customer created successfully"),
+            "name": customer.name,
+            "customer_name": customer.customer_name,
+            "mobile_number": customer.mobile_number or "",
+            "address": customer.customer_details or customer.primary_address or "",
             "customer_group": customer_group,
-            "territory": territory
+            "territory": territory,
         }
 
     except Exception as e:
         frappe.log_error(message=frappe.get_traceback(), title="Customer Creation Failed")
         return {
             "status": "error",
-            "message": str(e)
+            "message": str(e),
         }
 
 @frappe.whitelist()

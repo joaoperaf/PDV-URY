@@ -63,7 +63,15 @@
     "edit_item": "Editar item",
     "add_comment": "Adicionar observação",
     "edit_comment": "Editar observação",
-    "pax": "Pessoas"
+    "pax": "Pessoas",
+    "send_to_kitchen": "Enviar p/ Cozinha",
+    "charge_and_send": "Cobrar e Enviar",
+    "notes_short": "Obs.",
+    "delivery_address": "Endereço de Entrega",
+    "delivery_address_placeholder": "Rua, número, bairro / complemento...",
+    "delivery_fee": "Taxa de Entrega",
+    "delivery_fee_placeholder": "Taxa R$",
+    "free_delivery": "Grátis"
   },
   "order": {
     "select_to_view": "Selecione um pedido para ver os detalhes",
@@ -77,7 +85,11 @@
     "order_actions": "Ações do pedido",
     "cancel_reason": "Motivo do cancelamento",
     "error_loading_details": "Não foi possível carregar os detalhes do pedido",
-    "qty_label": "Qtd.: {{qty}}"
+    "qty_label": "Qtd.: {{qty}}",
+    "cancel_reason_customer_gave_up": "Cliente desistiu",
+    "cancel_reason_duplicate": "Pedido duplicado",
+    "cancel_reason_entry_error": "Erro de lançamento",
+    "cancel_reason_out_of_stock": "Falta de insumo"
   },
   "payment": {
     "title": "Pagamento",
@@ -171,10 +183,12 @@
     "retry": "Tentar Novamente",
     "error_loading": "Falha ao carregar dados de abertura. Tente novamente.",
     "error_opening": "Falha ao abrir sessão do PDV. Tente novamente.",
-    "opening_balance_help": "O Saldo de Abertura é o valor inicial em dinheiro/fundo de troco que você está declarando para este turno. Ele será usado na conferência ao fechar o caixa.",
-    "zero_balance_warning": "Você está abrindo o caixa com R$ 0,00 em todas as formas de pagamento. Toque em \"Confirmar e Abrir\" novamente para continuar.",
+    "opening_balance_help": "Informe apenas o valor físico em espécie colocado na gaveta para troco neste turno.",
+    "zero_balance_warning": "Você está abrindo o caixa sem fundo de troco (R$ 0,00 em dinheiro). Toque em \"Confirmar e Abrir\" novamente para continuar.",
     "confirm_zero_balance": "Confirmar e Abrir",
-    "session_opened_success": "Sessão de caixa aberta com sucesso"
+    "session_opened_success": "Sessão de caixa aberta com sucesso",
+    "cash_drawer_label": "Troco Inicial em Dinheiro na Gaveta (R$)",
+    "digital_modes_zero_hint": "PIX, Cartão e iFood iniciam zerados automaticamente"
   },
   "pos_closing": {
     "title": "Fechar Caixa",
@@ -235,7 +249,11 @@
     "select_territory": "Selecione a região",
     "adding": "Cadastrando Cliente...",
     "add_button": "Cadastrar Cliente",
-    "failed_create": "Falha ao cadastrar cliente. Tente novamente."
+    "failed_create": "Falha ao cadastrar cliente. Tente novamente.",
+    "walkin_placeholder": "Cliente Balcão (opcional — buscar ou +)",
+    "optional": "opcional",
+    "address_label": "Endereço de Entrega",
+    "address_placeholder": "Rua, número, bairro, ponto de referência..."
   },
   "comment": {
     "title": "Observações do Pedido",
@@ -282,7 +300,8 @@
       "generic": "Não foi possível abrir a sessão de caixa. {{message}}",
       "load_failed": "Não foi possível verificar o status da sessão do PDV. Tente novamente."
     },
-    "discount_amount_exceeds_total": "O desconto em R$ não pode ultrapassar o subtotal do pedido"
+    "discount_amount_exceeds_total": "O desconto em R$ não pode ultrapassar o subtotal do pedido",
+    "enter_delivery_address": "Informe o endereço de entrega antes de finalizar"
   },
   "success": {
     "order_cancelled": "Pedido cancelado com sucesso",
@@ -511,17 +530,28 @@
     "no_addons": "Sem adicionais disponíveis",
     "total": "Total",
     "update_order": "Atualizar Pedido",
-    "add_to_order": "Adicionar ao Pedido"
+    "add_to_order": "Adicionar ao Pedido",
+    "doneness_title": "Ponto da Carne",
+    "doneness_rare": "Mal passado",
+    "doneness_medium": "Ao ponto",
+    "doneness_well_done": "Bem passado",
+    "quick_no_onion": "Sem cebola",
+    "quick_no_pickles": "Sem picles",
+    "quick_no_sauce": "Sem molho",
+    "quick_no_salad": "Sem salada",
+    "quick_toasted_bun": "Pão selado",
+    "quick_cut_in_half": "Cortar ao meio",
+    "addon_for_prefix": "Adicional p/"
   },
   "order_types": {
     "dine_in": "Consumo no Local",
-    "take_away": "Para Viagem",
-    "delivery": "Delivery",
+    "take_away": "Retirada / Balcão",
+    "delivery": "Entrega",
     "phone_in": "Pedido por Telefone",
-    "aggregators": "Apps de Delivery"
+    "aggregators": "iFood / App"
   },
   "order_status_types": {
-    "draft": "Em Aberto",
+    "draft": "Em Aberto / A Receber",
     "unbilled": "Não Faturado",
     "recently_paid": "Pagos Recentemente",
     "paid": "Pago",
@@ -529,5 +559,14 @@
     "return": "Devolução / Estorno",
     "dispatched": "Despachado",
     "cancelled": "Cancelado"
+  },
+  "tabs": {
+    "new_order": "Novo pedido",
+    "close_order": "Fechar aba do pedido",
+    "remove_title": "Descartar pedido?",
+    "remove_description": "Esta aba contém itens. Deseja descartar o pedido em andamento?",
+    "remove_confirm": "Descartar",
+    "unsaved_title": "Alterações não salvas",
+    "unsaved_description": "Este pedido possui alterações não salvas. Salve ou reverta antes de fechar a aba."
   }
 }

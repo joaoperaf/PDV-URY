@@ -55,7 +55,15 @@
     "edit_item": "Modifier l'article",
     "add_comment": "Ajouter un commentaire",
     "edit_comment": "Modifier le commentaire",
-    "pax": "Couverts"
+    "pax": "Couverts",
+    "send_to_kitchen": "Envoyer en cuisine",
+    "charge_and_send": "Encaisser et envoyer",
+    "notes_short": "Notes",
+    "delivery_address": "Adresse de livraison",
+    "delivery_address_placeholder": "Rue, numéro, complément...",
+    "delivery_fee": "Frais de livraison",
+    "delivery_fee_placeholder": "Frais",
+    "free_delivery": "Gratuit"
   },
   "order": {
     "select_to_view": "Sélectionnez une commande pour voir les détails",
@@ -68,7 +76,11 @@
     "payment": "Paiement",
     "order_actions": "Actions sur la commande",
     "error_loading_details": "Impossible de charger les détails de la commande",
-    "qty_label": "Qté : {{qty}}"
+    "qty_label": "Qté : {{qty}}",
+    "cancel_reason_customer_gave_up": "Annulation client",
+    "cancel_reason_duplicate": "Commande en double",
+    "cancel_reason_entry_error": "Erreur de saisie",
+    "cancel_reason_out_of_stock": "Rupture d'ingrédient"
   },
   "payment": {
     "title": "Paiement",
@@ -157,7 +169,9 @@
     "opening_balance_help": "Le solde d'ouverture est le montant de départ en espèces/paiement que vous déclarez pour cette équipe. Il sert à rapprocher les ventes à la fermeture.",
     "zero_balance_warning": "Vous ouvrez avec 0 ₹ sur tous les modes de paiement. Appuyez à nouveau sur « Confirmer et ouvrir » pour continuer quand même.",
     "confirm_zero_balance": "Confirmer et ouvrir",
-    "session_opened_success": "Session PDV ouverte"
+    "session_opened_success": "Session PDV ouverte",
+    "cash_drawer_label": "Fond de caisse initial (Espèces)",
+    "digital_modes_zero_hint": "Carte et paiements numériques démarrent à zéro"
   },
   "pos_closing": {
     "help_expected": "Le montant attendu par le systeme pour ce mode de paiement, base sur les factures du jour.",
@@ -191,7 +205,11 @@
     "select_territory": "Sélectionner un territoire",
     "adding": "Ajout du client...",
     "add_button": "Ajouter le client",
-    "failed_create": "Échec de la création du client. Veuillez réessayer."
+    "failed_create": "Échec de la création du client. Veuillez réessayer.",
+    "walkin_placeholder": "Client comptoir (optionnel — chercher ou +)",
+    "optional": "optionnel",
+    "address_label": "Adresse de livraison",
+    "address_placeholder": "Rue, numéro, quartier..."
   },
   "comment": {
     "title": "Commentaires de la commande",
@@ -238,7 +256,8 @@
       "generic": "Impossible d'ouvrir la session PDV. {{message}}",
       "load_failed": "Impossible de vérifier l'état de la session PDV. Veuillez réessayer."
     },
-    "discount_amount_exceeds_total": "Le montant de la remise ne peut pas dépasser le sous-total"
+    "discount_amount_exceeds_total": "Le montant de la remise ne peut pas dépasser le sous-total",
+    "enter_delivery_address": "Veuillez saisir l'adresse de livraison"
   },
   "success": {
     "order_cancelled": "Commande annulée avec succès",
@@ -467,7 +486,18 @@
     "no_addons": "Aucun supplément",
     "total": "Total",
     "update_order": "Mettre à jour la commande",
-    "add_to_order": "Ajouter à la commande"
+    "add_to_order": "Ajouter à la commande",
+    "doneness_title": "Cuisson de la viande",
+    "doneness_rare": "Saignant",
+    "doneness_medium": "À point",
+    "doneness_well_done": "Bien cuit",
+    "quick_no_onion": "Sans oignon",
+    "quick_no_pickles": "Sans cornichons",
+    "quick_no_sauce": "Sans sauce",
+    "quick_no_salad": "Sans salade",
+    "quick_toasted_bun": "Pain toasté",
+    "quick_cut_in_half": "Couper en deux",
+    "addon_for_prefix": "Supplément pour"
   },
   "order_types": {
     "dine_in": "Sur place",
@@ -483,5 +513,14 @@
     "paid": "Payé",
     "consolidated": "Consolidé",
     "return": "Retour"
+  },
+  "tabs": {
+    "new_order": "Nouvelle commande",
+    "close_order": "Fermer la commande",
+    "remove_title": "Supprimer le panier ?",
+    "remove_description": "Ce panier contient des articles. Voulez-vous le supprimer ?",
+    "remove_confirm": "Supprimer",
+    "unsaved_title": "Modifications non enregistrées",
+    "unsaved_description": "Cette commande contient des modifications non enregistrées."
   }
 }

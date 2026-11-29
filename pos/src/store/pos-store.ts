@@ -43,6 +43,7 @@ export interface Customer {
   id: string;
   name: string;
   phone: string;
+  address?: string;
 }
 
 export interface OrderItem extends MenuItem {
@@ -100,6 +101,8 @@ interface OrderTabState {
   orderId: string | null;
   isUpdatingOrder: boolean;
   orderComment: string;
+  deliveryAddress: string;
+  deliveryFee: string;
   originalCartHash: string;
 }
 
@@ -134,6 +137,8 @@ interface POSState {
   tableOrder: TableOrder | null;
   isInitializing: boolean;
   orderComment: string;
+  deliveryAddress: string;
+  deliveryFee: string;
   originalCartHash: string;
   tabOrder: { id: string, name: string }[];
   activeTabId: string;
@@ -187,6 +192,8 @@ interface POSStore extends POSState {
   resetOrderState: () => void;
   setSelectedAggregator: (aggregator: Aggregator | null) => void;
   setOrderComment: (comment: string) => void;
+  setDeliveryAddress: (address: string) => void;
+  setDeliveryFee: (fee: string) => void;
   addTab: () => void;
   switchTab: (tabId: string) => void;
   closeTab: (tabId: string) => void;
@@ -197,6 +204,10 @@ interface POSStore extends POSState {
     table: string | null;
     room: string | null;
     items: OrderItem[];
+    comments?: string;
+    deliveryAddress?: string;
+    deliveryFee?: string;
+    lastModifiedTime?: string | null;
   }) => void;
   reorderTabs: (sourceIndex: number, destinationIndex: number) => void;
   setNoOfPax: (pax: number) => void;
@@ -245,6 +256,8 @@ export const generateCartHash = (state: Partial<POSState>) => {
     items,
     customer: state.selectedCustomer?.id ?? null,
     comment: state.orderComment ?? '',
+    deliveryAddress: state.deliveryAddress ?? '',
+    deliveryFee: state.deliveryFee ?? '',
   });
 };
 
@@ -256,10 +269,10 @@ const getInitialTabsState = () => {
       if (data && data.tabOrder && data.tabOrder.length > 0) {
         const correctedTabOrder = data.tabOrder.map((tab: any) => ({
           ...tab,
-          name: typeof tab.name === 'string' ? tab.name.replace(/^Order /, 'Tab ') : tab.name
+          name: typeof tab.name === 'string' ? tab.name.replace(/^(Order|Tab) /, 'Pedido ') : tab.name
         }));
         const activeState = data.activeTabState || {};
-        if (activeState.selectedOrderType === 'Dine In') {
+        if (activeState.selectedOrderType === 'Dine In' || activeState.selectedOrderType === 'Phone In') {
           activeState.selectedOrderType = DEFAULT_ORDER_TYPE;
           activeState.selectedTable = null;
         }
@@ -268,6 +281,8 @@ const getInitialTabsState = () => {
           activeTabId: data.activeTabId,
           nextTabNumber: data.nextTabNumber,
           heldTabs: data.heldTabs || {},
+          deliveryAddress: '',
+          deliveryFee: '',
           ...activeState
         };
       }
@@ -278,7 +293,7 @@ const getInitialTabsState = () => {
   
   const initialId = uuidv4();
   return {
-    tabOrder: [{ id: initialId, name: 'Tab 1' }],
+    tabOrder: [{ id: initialId, name: 'Pedido 1' }],
     activeTabId: initialId,
     nextTabNumber: 2,
     heldTabs: {},
@@ -291,6 +306,8 @@ const getInitialTabsState = () => {
     orderId: null,
     isUpdatingOrder: false,
     orderComment: '',
+    deliveryAddress: '',
+    deliveryFee: '',
     originalCartHash: '',
   };
 };
@@ -580,7 +597,11 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   setSelectedCategory: (category) => set({ selectedCategory: category }),
   setSearchQuery: (query) => set({ searchQuery: query }),
-  setSelectedCustomer: (customer) => set({ selectedCustomer: customer }),
+  setSelectedCustomer: (customer) =>
+    set({
+      selectedCustomer: customer,
+      deliveryAddress: customer?.address ?? '',
+    }),
   setSelectedTable: (table: string | null, room: string | null, doNotLoadOrder: boolean = false) => {
     set({ selectedTable: table, selectedRoom: room });
     if (table ) {
@@ -595,27 +616,23 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   },
   setSelectedOrderType: (type) => {
     const { fetchMenuItems, isUpdatingOrder, posProfile, selectedOrderType } = get();
-    
-    set({ 
-          selectedOrderType: type,
-          orderId: null
-    });
-    const isCurrentTypeToggleable = selectedOrderType === 'Take Away' || selectedOrderType === 'Delivery';
-    const isNewTypeToggleable = type === 'Take Away' || type === 'Delivery';
+    const isCurrentDirect = selectedOrderType === 'Take Away' || selectedOrderType === 'Delivery';
+    const isNewDirect = type === 'Take Away' || type === 'Delivery';
 
-    if (isUpdatingOrder && posProfile?.edit_order_type && isCurrentTypeToggleable && isNewTypeToggleable) {
-      set({ 
-        selectedOrderType: type,
-      });
+    if (!isUpdatingOrder && isCurrentDirect && isNewDirect) {
+      // Preserve cart items when toggling between Entrega and Retirada/Balcão on a new order
+      set({ selectedOrderType: type });
+    } else if (isUpdatingOrder && posProfile?.edit_order_type && isCurrentDirect && isNewDirect) {
+      set({ selectedOrderType: type });
     } else {
-      set({ 
+      set({
         activeOrders: [],
         selectedOrderType: type,
         isUpdatingOrder: false,
-        orderId: null
+        orderId: null,
       });
     }
-    
+
     if (type !== 'Aggregators') {
       fetchMenuItems();
     }
@@ -624,6 +641,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   setSelectedItem: (item) => set({ selectedItem: item }),
   setSelectedAggregator: (aggregator) => set({ selectedAggregator: aggregator }),
   setOrderComment: (comment: string) => set({ orderComment: comment }),
+  setDeliveryAddress: (address: string) => set({ deliveryAddress: address }),
+  setDeliveryFee: (fee: string) => set({ deliveryFee: fee }),
   setNoOfPax: (pax: number) => set({ noOfPax: pax }),
   setShowVoluntaryClosing: (show: boolean) => set({ showVoluntaryClosing: show }),
 
@@ -850,6 +869,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: targetTabState.orderId,
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
+        deliveryAddress: targetTabState.deliveryAddress ?? '',
+        deliveryFee: targetTabState.deliveryFee ?? '',
         originalCartHash: targetTabState.originalCartHash,
         selectedItem: null,
         orderLoading: false,
@@ -859,7 +880,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       const newTabId = uuidv4();
       
       set({
-        tabOrder: [{ id: newTabId, name: 'Tab 1' }],
+        tabOrder: [{ id: newTabId, name: 'Pedido 1' }],
         activeTabId: newTabId,
         heldTabs: {},
         nextTabNumber: 2,
@@ -872,6 +893,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: null,
         isUpdatingOrder: false,
         orderComment: '',
+        deliveryAddress: '',
+        deliveryFee: '',
         originalCartHash: '',
         selectedItem: null,
         orderLoading: false,
@@ -894,11 +917,13 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderId: state.orderId,
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
+      deliveryAddress: state.deliveryAddress,
+      deliveryFee: state.deliveryFee,
       originalCartHash: state.originalCartHash,
     };
     
     const newTabId = uuidv4();
-    const newTabName = `Tab ${state.nextTabNumber}`;
+    const newTabName = `Pedido ${state.nextTabNumber}`;
     
     set({
       activeTabId: newTabId,
@@ -914,6 +939,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderId: null,
       isUpdatingOrder: false,
       orderComment: '',
+      deliveryAddress: '',
+      deliveryFee: '',
       originalCartHash: '',
       noOfPax: 1,
       lastModifiedTime: null,
@@ -951,6 +978,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderId: state.orderId,
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
+      deliveryAddress: state.deliveryAddress,
+      deliveryFee: state.deliveryFee,
       originalCartHash: state.originalCartHash,
     };
 
@@ -969,7 +998,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderId: targetTabState.orderId,
       isUpdatingOrder: targetTabState.isUpdatingOrder,
       orderComment: targetTabState.orderComment,
-        originalCartHash: targetTabState.originalCartHash,
+      deliveryAddress: targetTabState.deliveryAddress ?? '',
+      deliveryFee: targetTabState.deliveryFee ?? '',
+      originalCartHash: targetTabState.originalCartHash,
     });
   },
 
@@ -981,10 +1012,10 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     delete newHeldTabs[tabId];
 
     if (newTabOrder.length === 0) {
-      // No tabs remain — create a fresh Tab 1
+      // No tabs remain — create a fresh Pedido 1
       const newTabId = uuidv4();
       set({
-        tabOrder: [{ id: newTabId, name: 'Tab 1' }],
+        tabOrder: [{ id: newTabId, name: 'Pedido 1' }],
         activeTabId: newTabId,
         heldTabs: {},
         nextTabNumber: 2,
@@ -997,6 +1028,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: null,
         isUpdatingOrder: false,
         orderComment: '',
+        deliveryAddress: '',
+        deliveryFee: '',
         originalCartHash: '',
         selectedItem: null,
         orderLoading: false,
@@ -1026,6 +1059,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: targetTabState.orderId,
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
+        deliveryAddress: targetTabState.deliveryAddress ?? '',
+        deliveryFee: targetTabState.deliveryFee ?? '',
         originalCartHash: targetTabState.originalCartHash,
         selectedItem: null,
         orderLoading: false,
@@ -1063,7 +1098,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: state.orderId,
         isUpdatingOrder: state.isUpdatingOrder,
         orderComment: state.orderComment,
-      originalCartHash: state.originalCartHash,
+        deliveryAddress: state.deliveryAddress,
+        deliveryFee: state.deliveryFee,
+        originalCartHash: state.originalCartHash,
       };
       const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
       const targetTabState = newHeldTabs[existingTabId];
@@ -1079,6 +1116,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderId: targetTabState.orderId,
         isUpdatingOrder: targetTabState.isUpdatingOrder,
         orderComment: targetTabState.orderComment,
+        deliveryAddress: targetTabState.deliveryAddress ?? '',
+        deliveryFee: targetTabState.deliveryFee ?? '',
         originalCartHash: targetTabState.originalCartHash,
       });
       return;
@@ -1095,12 +1134,17 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderId: state.orderId,
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
+      deliveryAddress: state.deliveryAddress,
+      deliveryFee: state.deliveryFee,
       originalCartHash: state.originalCartHash,
     };
 
     // Create a new tab for the draft order
     const newTabId = uuidv4();
-    const newTabName = `Tab ${state.nextTabNumber}`;
+    const newTabName = `Pedido ${state.nextTabNumber}`;
+    const draftComments = draft.comments ?? '';
+    const draftAddress = draft.deliveryAddress ?? draft.customer?.address ?? '';
+    const draftFee = draft.deliveryFee ?? '';
 
     set({
       activeTabId: newTabId,
@@ -1116,8 +1160,17 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       selectedAggregator: null,
       orderId: draft.orderId,
       isUpdatingOrder: true,
-      orderComment: '',
-      originalCartHash: generateCartHash({ activeOrders: draft.items, selectedCustomer: draft.customer, orderComment: '' }),
+      orderComment: draftComments,
+      deliveryAddress: draftAddress,
+      deliveryFee: draftFee,
+      lastModifiedTime: draft.lastModifiedTime ?? null,
+      originalCartHash: generateCartHash({
+        activeOrders: draft.items,
+        selectedCustomer: draft.customer,
+        orderComment: draftComments,
+        deliveryAddress: draftAddress,
+        deliveryFee: draftFee,
+      }),
       selectedItem: null,
       error: null,
     });
@@ -1152,6 +1205,8 @@ usePOSStore.subscribe((state) => {
       orderId: state.orderId,
       isUpdatingOrder: state.isUpdatingOrder,
       orderComment: state.orderComment,
+      deliveryAddress: state.deliveryAddress,
+      deliveryFee: state.deliveryFee,
       originalCartHash: state.originalCartHash,
     }
   };

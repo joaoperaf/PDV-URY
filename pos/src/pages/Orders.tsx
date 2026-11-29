@@ -314,19 +314,51 @@ export default function Orders() {
         description: item.description || '',
         special_dish: 0,
         tax_rate: 0,
+        comment: item.comment || '',
       }));
+
+      const rawComments = String(order.custom_comments || '');
+      let extractedAddress = '';
+      const remainingNotes: string[] = [];
+      for (const line of rawComments.split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed) continue;
+        if (trimmed.startsWith('📍 Endereço:')) {
+          extractedAddress = trimmed.replace(/^📍 Endereço:\s*/, '').trim();
+        } else {
+          remainingNotes.push(trimmed);
+        }
+      }
+
+      const deliveryFeeRow = (order.taxes || []).find(
+        (tax: any) => String(tax.description || '').trim() === 'Taxa de Entrega'
+      );
+      const extractedFee =
+        deliveryFeeRow && Number(deliveryFeeRow.tax_amount) > 0
+          ? String(Number(deliveryFeeRow.tax_amount))
+          : '';
+
+      const isWalkIn =
+        order.customer === 'Cliente Balcão' || order.customer_name === 'Cliente Balcão';
 
       posStore.openDraftOrderInNewTab({
         orderId: order.name,
         orderType: order.order_type,
-        customer: {
-          id: order.customer,
-          name: order.customer_name,
-          phone: order.mobile_number,
-        },
+        customer: isWalkIn
+          ? null
+          : {
+              id: order.customer,
+              name: order.customer_name || order.customer,
+              phone: order.mobile_number || '',
+              address: extractedAddress,
+            },
         table: order.restaurant_table || null,
         room: order.custom_restaurant_room || null,
         items,
+        comments: remainingNotes.join('\n'),
+        deliveryAddress: extractedAddress,
+        deliveryFee: extractedFee,
+        lastModifiedTime: order.modified || null,
       });
 
       navigate('/pos');
@@ -851,7 +883,33 @@ export default function Orders() {
                   <DialogTitle>{t('order.cancel_order')}</DialogTitle>
                   <DialogDescription>{t('errors.enter_cancel_reason')}</DialogDescription>
                 </DialogHeader>
-                <div className="px-6 mb-3">
+                <div className="px-6 mb-3 space-y-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {[
+                      t('order.cancel_reason_customer_gave_up'),
+                      t('order.cancel_reason_duplicate'),
+                      t('order.cancel_reason_entry_error'),
+                      t('order.cancel_reason_out_of_stock'),
+                    ].map((reasonLabel) => {
+                      const active = cancelReason.trim() === reasonLabel;
+                      return (
+                        <button
+                          key={reasonLabel}
+                          type="button"
+                          disabled={cancelLoading}
+                          onClick={() => setCancelReason(reasonLabel)}
+                          className={cn(
+                            'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
+                            active
+                              ? 'border-red-500 bg-red-50 text-red-700'
+                              : 'border-gray-200 bg-gray-50 text-gray-700 hover:bg-gray-100'
+                          )}
+                        >
+                          {reasonLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <Textarea
                     aria-label={t('order.cancel_reason')}
                     placeholder={t('order.enter_cancel_reason')}
@@ -901,7 +959,7 @@ export default function Orders() {
                   <div className="flex items-center gap-2 text-sm min-w-0">
                     <User className="w-4 h-4 shrink-0 text-gray-500" aria-hidden="true" />
                     <span className="text-gray-900 font-medium truncate">
-                      {selectedOrder.customer}
+                      {selectedOrder.customer_name || selectedOrder.customer}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 text-xs text-gray-600 tabular-nums">
@@ -938,6 +996,12 @@ export default function Orders() {
                 </div>
               )}
 
+              {selectedOrder.custom_comments && selectedOrder.custom_comments.trim() && (
+                <div className="rounded-lg border border-blue-100 bg-blue-50/70 p-3 text-xs text-blue-900 whitespace-pre-line">
+                  {selectedOrder.custom_comments.trim()}
+                </div>
+              )}
+
               {/* Order Items */}
               <div>
                 <h3 className="text-base font-semibold text-gray-900 mb-3">
@@ -948,6 +1012,9 @@ export default function Orders() {
                     <div key={index} className="flex justify-between items-start gap-3 py-2.5">
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-gray-900">{item.item_name}</p>
+                        {item.comment && item.comment.trim() && (
+                          <p className="text-xs text-amber-700 mt-0.5">{item.comment.trim()}</p>
+                        )}
                         <p className="text-xs text-gray-500 tabular-nums">
                           {t('order.qty_label', { qty: String(item.qty) })}
                         </p>

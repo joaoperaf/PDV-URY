@@ -1,10 +1,8 @@
-import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
-import { X, Plus, Minus } from 'lucide-react';
+import React, { useState, useEffect, ChangeEvent } from 'react';
+import { X, Plus, Minus, Flame, Check } from 'lucide-react';
 import { OrderItem, usePOSStore } from '../store/pos-store';
-import { cn } from '@ury/ui';
-import { formatCurrency } from '@ury/core';
-import { Button, Dialog, DialogContent, Input } from '@ury/ui';
-import { db } from '@ury/core';
+import { cn, Button, Dialog, DialogContent, Input } from '@ury/ui';
+import { formatCurrency, db, flt } from '@ury/core';
 import { t } from '../i18n';
 
 interface Variant {
@@ -17,7 +15,7 @@ interface Addon {
   id: string;
   name: string;
   price: number;
-  category: 'sides' | 'drinks' | 'desserts';
+  category?: 'sides' | 'drinks' | 'desserts';
 }
 
 interface ProductDialogProps {
@@ -29,46 +27,128 @@ interface ProductDialogProps {
   itemToReplace?: OrderItem;
 }
 
+const DONENESS_KEYS = ['rare', 'medium', 'well_done'] as const;
+const QUICK_NOTE_KEYS = [
+  'no_onion',
+  'no_pickles',
+  'no_sauce',
+  'no_salad',
+  'toasted_bun',
+  'cut_in_half',
+] as const;
+
+function isBeverageOrDessert(course?: string, name?: string): boolean {
+  const hay = `${course || ''} ${name || ''}`.toLowerCase();
+  return (
+    hay.includes('beverage') ||
+    hay.includes('bebida') ||
+    hay.includes('drink') ||
+    hay.includes('refrigerante') ||
+    hay.includes('suco') ||
+    hay.includes('cerveja') ||
+    hay.includes('água') ||
+    hay.includes('agua') ||
+    hay.includes('coffee') ||
+    hay.includes('café') ||
+    hay.includes('sobremesa') ||
+    hay.includes('dessert')
+  );
+}
+
 const ProductDialog: React.FC<ProductDialogProps> = ({
   onClose,
   editMode = false,
-  initialVariant,
   initialAddons = [],
   initialQuantity,
-  itemToReplace
+  itemToReplace,
 }) => {
-  const { 
-    selectedItem, 
-    addToOrder, 
-    removeFromOrder, 
-    setSelectedItem, 
-    getItemQuantityFromCart,
-    activeOrders,
-    menuItems
+  const {
+    selectedItem,
+    addToOrder,
+    removeFromOrder,
+    setSelectedItem,
+    menuItems,
   } = usePOSStore();
-  
 
-  // State for the full item doc (used for all dialog content)
   const [itemDoc, setItemDoc] = useState<any | null>(null);
-  const [, setIsItemLoading] = useState(false);
-  const [, setItemError] = useState<string | null>(null);
+  const [isItemLoading, setIsItemLoading] = useState(false);
 
-  // Fetch Item doc when dialog opens or selectedItem changes
+  const donenessOptions = DONENESS_KEYS.map((key) => ({
+    key,
+    label: t(`product_dialog.doneness_${key}`),
+  }));
+
+  const quickNoteOptions = QUICK_NOTE_KEYS.map((key) => ({
+    key,
+    label: t(`product_dialog.quick_${key}`),
+  }));
+
+  const [selectedDoneness, setSelectedDoneness] = useState<string>('');
+  const [selectedQuickNotes, setSelectedQuickNotes] = useState<string[]>([]);
+  const [addonQuantities, setAddonQuantities] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const addon of initialAddons) {
+      map[addon.id] = (map[addon.id] || 0) + 1;
+    }
+    return map;
+  });
+  const [quantity, setQuantity] = useState<string>(
+    editMode ? initialQuantity?.toString() || '1' : '1'
+  );
+  const [comments, setComments] = useState<string>('');
+
+  // Parse existing comment tokens when opening in editMode
+  useEffect(() => {
+    if (!selectedItem) return;
+
+    if (editMode && itemToReplace?.comment) {
+      const donenessLabels = donenessOptions.map((d) => d.label);
+      const quickLabels = quickNoteOptions.map((q) => q.label);
+      const parts = itemToReplace.comment
+        .split('|')
+        .map((p) => p.trim())
+        .filter(Boolean);
+
+      let foundDoneness = '';
+      const foundQuick: string[] = [];
+      const freeParts: string[] = [];
+
+      for (const part of parts) {
+        if (!foundDoneness && donenessLabels.includes(part)) {
+          foundDoneness = part;
+        } else if (quickLabels.includes(part)) {
+          foundQuick.push(part);
+        } else if (!part.startsWith('+')) {
+          freeParts.push(part);
+        }
+      }
+
+      setSelectedDoneness(foundDoneness);
+      setSelectedQuickNotes(foundQuick);
+      setComments(freeParts.join(' | '));
+    } else if (!editMode) {
+      setQuantity('1');
+      setSelectedDoneness('');
+      setSelectedQuickNotes([]);
+      setAddonQuantities({});
+      setComments('');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedItem?.item, editMode]);
+
+  // Single fetch for Item doc (variants & add-ons)
   useEffect(() => {
     if (!selectedItem) {
       setItemDoc(null);
-      setItemError(null);
       setIsItemLoading(false);
       return;
     }
     setIsItemLoading(true);
-    setItemError(null);
     db.getDoc('Item', selectedItem.item)
       .then((doc: any) => {
         setItemDoc(doc);
       })
       .catch(() => {
-        setItemError('Failed to fetch item details');
         setItemDoc(null);
       })
       .finally(() => {
@@ -76,8 +156,11 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
       });
   }, [selectedItem]);
 
-  
-  const addonDetails = Array.isArray(itemDoc?.custom_pos_add_on_items)
+  if (!selectedItem) return null;
+
+  const addonDetails: Array<{ id: string; name: string; price: number }> = Array.isArray(
+    itemDoc?.custom_pos_add_on_items
+  )
     ? itemDoc.custom_pos_add_on_items
         .map((entry: any) => {
           const menuAddon = menuItems.find((menuItem: any) => menuItem.item === entry.item);
@@ -85,18 +168,20 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             ? {
                 id: menuAddon.item,
                 name: menuAddon.item_name,
-                price: Number(menuAddon.price)
+                price: Number(menuAddon.price),
               }
             : {
                 id: entry.item,
                 name: entry.item,
-                price: 0
+                price: 0,
               };
         })
         .filter(Boolean)
     : [];
 
-  const variantDetails = Array.isArray(itemDoc?.custom_pos_item_variants)
+  const variantDetails: Array<{ id: string; name: string; price: number }> = Array.isArray(
+    itemDoc?.custom_pos_item_variants
+  )
     ? itemDoc.custom_pos_item_variants
         .map((entry: any) => {
           const menuVariant = menuItems.find((menuItem: any) => menuItem.item === entry.item);
@@ -104,202 +189,68 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             ? {
                 id: menuVariant.item,
                 name: menuVariant.item_name,
-                price: Number(menuVariant.price)
+                price: Number(menuVariant.price),
               }
             : {
                 id: entry.item,
                 name: entry.item,
-                price: 0
+                price: 0,
               };
         })
         .filter(Boolean)
     : [];
 
-  const [selectedAddons, setSelectedAddons] = useState<Array<{ id: string; name: string; price: number }>>(initialAddons);
-  const [quantity, setQuantity] = useState<string>(editMode ? initialQuantity?.toString() || '0' : '0');
-  const [comments, setComments] = useState<string>(itemToReplace?.comment || '');
-  const dialogRef = useRef<HTMLDivElement>(null);
+  const showBurgerOptions = !isBeverageOrDessert(
+    selectedItem.course_label || selectedItem.course,
+    selectedItem.item_name || selectedItem.name
+  );
 
-  // Find existing item in cart based on current selections and comments
-  const existingCartItem = selectedItem ? activeOrders.find(
-    order => order.id === selectedItem.id &&
-    (!order.selectedVariant || order.selectedVariant.id === initialVariant?.id) &&
-    (!order.selectedAddons || (order.selectedAddons.length === selectedAddons.length && 
-      order.selectedAddons.every(addon => 
-        selectedAddons.some(selAddon => selAddon.id === addon.id)
-      ))) &&
-    ((!order.comment && !comments) || (order.comment?.trim() === comments?.trim()))
-  ) : null;
-
-  // Initialize quantity and comments for new additions
-  useEffect(() => {
-    if (!editMode && selectedItem) {
-      setQuantity('1');
-      setComments('');
-    }
-  }, [selectedItem, editMode]);
-
-  const [, setAddonItemCodes] = useState<string[]>([]);
-  const [isAddonLoading, setIsAddonLoading] = useState(false);
-  const [addonError, setAddonError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!selectedItem) {
-      setAddonItemCodes([]);
-      setAddonError(null);
-      setIsAddonLoading(false);
-      return;
-    }
-    setIsAddonLoading(true);
-    setAddonError(null);
-    db.getDoc('Item', selectedItem.item)
-      .then((doc: any) => {
-        if (Array.isArray(doc.custom_pos_add_on_items)) {
-          const codes = doc.custom_pos_add_on_items
-            .map((entry: any) => entry.item)
-            .filter(Boolean);
-          setAddonItemCodes(codes);
-        } else {
-          setAddonItemCodes([]);
-        }
-      })
-      .catch((_err: any) => {
-        setAddonError('Failed to fetch add-ons');
-        setAddonItemCodes([]);
-      })
-      .finally(() => {
-        setIsAddonLoading(false);
-      });
-  }, [selectedItem]);
-
-
-  // Handle click outside to close dialog
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dialogRef.current && !dialogRef.current.contains(event.target as Node)) {
-        handleClose();
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  // Handle escape key to close dialog
-  useEffect(() => {
-    const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        handleClose();
-      }
-    };
-
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, []);
-
-  if (!selectedItem) return null;
-
-  // Always get price from menuItems for the main item
-  const basePrice = selectedItem?.price ? Number(selectedItem.price) : 0;
+  const basePrice = selectedItem.price ? Number(selectedItem.price) : 0;
   const numericQuantity = quantity === '' ? 0 : parseFloat(quantity);
-  const addonsTotal = selectedAddons.reduce((sum, addon) => sum + addon.price, 0);
-  const total = (basePrice + addonsTotal) * numericQuantity;
+  const addonsUnitTotal = addonDetails.reduce(
+    (sum, addon) => sum + addon.price * (addonQuantities[addon.id] || 0),
+    0
+  );
+  const total = flt((basePrice + addonsUnitTotal) * (numericQuantity || 0), 2);
 
   const handleQuantityChange = (value: string) => {
-    // Only allow valid numbers and one decimal point
-    const isValid = /^\d*\.?\d*$/.test(value);
-    if (!isValid) return;
-
-    if (value === '') {
-      setQuantity('');
-      return;
-    }
-
+    if (!/^\d*\.?\d*$/.test(value)) return;
     setQuantity(value);
   };
 
   const handleIncrement = () => {
     const currentNum = quantity === '' ? 0 : parseFloat(quantity);
     if (currentNum < 99) {
-      setQuantity(Math.round((currentNum + 1) * 1000) / 1000 + '');
+      setQuantity(String(Math.round((currentNum + 1) * 1000) / 1000));
     }
   };
 
   const handleDecrement = () => {
     const currentNum = quantity === '' ? 0 : parseFloat(quantity);
-    if (currentNum > 0) {
-      setQuantity(Math.round((currentNum - 1) * 1000) / 1000 + '');
+    if (currentNum > 1) {
+      setQuantity(String(Math.round((currentNum - 1) * 1000) / 1000));
     }
   };
 
-  const handleAddToOrder = () => {
-    const numericQuantity = typeof quantity === 'string' ? parseFloat(quantity) : quantity;
-    if (isNaN(numericQuantity) || numericQuantity <= 0) {
-      return; // Don't add to order if quantity is 0 or invalid
-    }
-
-    if (editMode && itemToReplace?.uniqueId) {
-      // Remove the old item first
-      removeFromOrder(itemToReplace.uniqueId);
-    }
-
-    // Add main item as a cart line
-    const trimmedComment = comments.trim();
-    const orderItem: OrderItem = {
-      ...selectedItem,
-      quantity: numericQuantity,
-      price: basePrice,
-      comment: trimmedComment || undefined
-    };
-    addToOrder(orderItem);
-
-    // Add each selected add-on as a separate cart line
-    selectedAddons.forEach(addon => {
-      // Find the full menu item details for the add-on
-      const menuAddon = menuItems.find(item => item.item === addon.id);
-      const addonOrderItem: OrderItem = menuAddon
-        ? {
-            ...menuAddon,
-            quantity: numericQuantity,
-            price: addon.price
-          }
-        : {
-            id: addon.id,
-            name: addon.name,
-            price: addon.price,
-            quantity: numericQuantity,
-            image: null,
-            item: addon.id,
-            item_name: addon.name,
-            course: '',
-            description: '',
-            special_dish: 0 as 0 | 1,
-            tax_rate: 0
-          } as OrderItem;
-      addToOrder(addonOrderItem);
-    });
-
-    handleClose();
-  };
-
-  const handleClose = () => {
-    setSelectedItem(null);
-    onClose();
-  };
-
-  const handleAddonToggle = (addon: Omit<Addon, 'category'>) => {
-    setSelectedAddons(current => 
-      current.some(item => item.id === addon.id)
-        ? current.filter(item => item.id !== addon.id)
-        : [...current, addon]
+  const toggleQuickNote = (label: string) => {
+    setSelectedQuickNotes((prev) =>
+      prev.includes(label) ? prev.filter((item) => item !== label) : [...prev, label]
     );
   };
 
-  // Handler to switch to a variant item
+  const updateAddonQty = (addonId: string, delta: number) => {
+    setAddonQuantities((prev) => {
+      const next = Math.max(0, Math.min(10, (prev[addonId] || 0) + delta));
+      const updated = { ...prev };
+      if (next === 0) {
+        delete updated[addonId];
+      } else {
+        updated[addonId] = next;
+      }
+      return updated;
+    });
+  };
+
   const handleVariantClick = (variantId: string) => {
     const menuVariant = menuItems.find((m: any) => m.item === variantId);
     if (menuVariant) {
@@ -307,191 +258,340 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
     }
   };
 
+  const handleClose = () => {
+    setSelectedItem(null);
+    onClose();
+  };
+
+  const handleAddToOrder = () => {
+    const parsedQty = typeof quantity === 'string' ? parseFloat(quantity) : quantity;
+    if (Number.isNaN(parsedQty) || parsedQty <= 0) {
+      return;
+    }
+
+    if (editMode && itemToReplace?.uniqueId) {
+      removeFromOrder(itemToReplace.uniqueId);
+    }
+
+    const chosenAddons = addonDetails
+      .map((addon) => ({ ...addon, qty: addonQuantities[addon.id] || 0 }))
+      .filter((addon) => addon.qty > 0);
+
+    const addonSummary = chosenAddons.map((a) => `+${a.qty}x ${a.name}`);
+    const noteParts = [
+      selectedDoneness,
+      ...selectedQuickNotes,
+      comments.trim(),
+      ...addonSummary,
+    ].filter(Boolean);
+
+    const mainOrderItem: OrderItem = {
+      ...selectedItem,
+      quantity: parsedQty,
+      price: basePrice,
+      comment: noteParts.length > 0 ? noteParts.join(' | ') : undefined,
+    };
+    addToOrder(mainOrderItem);
+
+    // Add paid add-on items as linked lines so ERPNext Item Price bills accurately
+    const parentLabel = selectedItem.item_name || selectedItem.name;
+    chosenAddons.forEach((addon) => {
+      const menuAddon = menuItems.find((item) => item.item === addon.id);
+      const totalAddonQty = Math.round(addon.qty * parsedQty * 1000) / 1000;
+      const addonComment = `${t('product_dialog.addon_for_prefix')} ${parentLabel}`;
+      const addonOrderItem: OrderItem = menuAddon
+        ? {
+            ...menuAddon,
+            quantity: totalAddonQty,
+            price: addon.price,
+            comment: addonComment,
+          }
+        : ({
+            id: addon.id,
+            name: addon.name,
+            price: addon.price,
+            quantity: totalAddonQty,
+            image: null,
+            item: addon.id,
+            item_name: addon.name,
+            course: '',
+            description: '',
+            special_dish: 0 as 0 | 1,
+            tax_rate: 0,
+            comment: addonComment,
+          } as OrderItem);
+      addToOrder(addonOrderItem);
+    });
+
+    handleClose();
+  };
+
+  const imageUrl = selectedItem.image || itemDoc?.image;
+
   return (
-    <Dialog open={true} onOpenChange={handleClose}>
-      <DialogContent 
-        ref={dialogRef}
-        variant="xlarge"
-        className="bg-white w-full max-w-[90rem] max-h-dialog-max-h overflow-y-auto flex flex-col md:flex-row p-0"
+    <Dialog open={true} onOpenChange={(open) => !open && handleClose()}>
+      <DialogContent
+        className="bg-white w-full max-w-xl max-h-[88vh] overflow-hidden flex flex-col p-0 rounded-xl"
         showCloseButton={false}
       >
-        {/* Left Column - Image  */}
-        <div className="md:w-1/3 relative">
-          {itemDoc?.image ? (
-            <img
-              src={itemDoc.image}
-              alt={itemDoc.name}
-              className="w-full min-h-96 h-full object-cover rounded-t-lg md:rounded-l-lg md:rounded-tr-none filter saturate-75 brightness-95"
-              style={{ filter: 'saturate(0.7) brightness(0.95)' }}
-              onError={(e) => {
-                const target = e.target as HTMLImageElement;
-                target.style.display = 'none';
-                const parent = target.parentElement;
-                if (parent) {
-                  const placeholder = document.createElement('div');
-                  placeholder.className = 'w-full h-96 bg-gray-200 flex items-center justify-center text-[8rem] text-gray-400 font-medium rounded-t-lg md:rounded-l-lg md:rounded-tr-none';
-                  placeholder.textContent = itemDoc.name.slice(0, 2).toUpperCase();
-                  parent.insertBefore(placeholder, target);
-                }
-              }}
-            />
-          ) : (
-            <div className="w-full min-h-96 h-full bg-gray-200 flex items-center justify-center text-[8rem] text-gray-400 font-medium rounded-t-lg md:rounded-l-lg md:rounded-tr-none">
-              {itemDoc?.name.slice(0, 2).toUpperCase()}
+        {/* Header compacto */}
+        <div className="flex items-center justify-between gap-3 border-b border-gray-200 px-5 py-4 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            {imageUrl ? (
+              <img
+                src={imageUrl}
+                alt={selectedItem.item_name || selectedItem.name}
+                className="h-12 w-12 rounded-lg object-cover shrink-0 border border-gray-100"
+              />
+            ) : (
+              <div className="h-12 w-12 rounded-lg bg-gray-100 flex items-center justify-center text-sm font-bold text-gray-500 shrink-0">
+                {(selectedItem.item_name || selectedItem.name).slice(0, 2).toUpperCase()}
+              </div>
+            )}
+            <div className="min-w-0">
+              <h2 className="text-lg font-bold text-gray-900 truncate">
+                {selectedItem.item_name || selectedItem.name}
+              </h2>
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-semibold text-primary-700 tabular-nums">
+                  {formatCurrency(basePrice)}
+                </span>
+                {(selectedItem.course_label || selectedItem.course) && (
+                  <>
+                    <span className="text-gray-300">•</span>
+                    <span className="text-xs text-gray-500 truncate">
+                      {selectedItem.course_label || selectedItem.course}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
-          )}
+          </div>
+
           <Button
+            type="button"
             onClick={handleClose}
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="absolute top-4 right-4 bg-white shadow-lg"
+            aria-label={t('common.close')}
+            className="h-9 w-9 shrink-0"
           >
             <X className="w-5 h-5" />
           </Button>
         </div>
 
-        {/* Middle Column - Variants and Quantity */}
-        <div className="md:w-1/3 p-6 overflow-y-auto">
-          <div>
-            <h2 className="text-2xl font-bold text-gray-900">{selectedItem?.item_name}</h2>
-            <div className="flex items-center gap-2 mt-1">
-              <span className="text-sm text-gray-500">{selectedItem?.item}</span>
-              {(selectedItem?.course_label || selectedItem?.course) && (
-                <>
-                  <span className="text-gray-300">•</span>
-                  <span className="text-sm font-medium text-blue-600">{selectedItem?.course_label || selectedItem?.course}</span>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="mt-6">
-            <h3 className="text-lg font-semibold mb-3">{t('product_dialog.special_instructions')}</h3>
-            <Input
-              placeholder={t('product_dialog.special_instructions_placeholder')}
-              value={comments}
-              onChange={(e: ChangeEvent<HTMLInputElement>) => setComments(e.target.value)}
-              className="resize-none"
-            />
-          </div>
-
-          <div className="mt-6">
-            <h3 className="text-lg font-semibold mb-3">{t('product_dialog.quantity')}</h3>
-            <div className="flex items-center space-x-2">
-              <Button
-                onClick={handleDecrement}
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 rounded-full"
-              >
-                <Minus className="h-4 w-4" />
-              </Button>
-              <Input
-                type="number"
-                min="0"
-                max="99"
-                value={quantity}
-                onChange={(e) => handleQuantityChange(e.target.value)}
-                onBlur={() => {
-                  // If empty on blur, set to 0
-                  if (quantity === '') {
-                    setQuantity('0');
-                  }
-                }}
-                className="w-16 text-center [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              <Button
-                onClick={handleIncrement}
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 rounded-full"
-              >
-                <Plus className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-          {/* Variants Section  */}
+        {/* Corpo rolável enxuto */}
+        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+          {/* Variações (se cadastradas) */}
           {variantDetails.length > 0 && (
-            <div className="mt-6">
-              <h3 className="text-lg font-semibold mb-3">{t('product_dialog.variants')}</h3>
-              <div className="flex gap-2 flex-wrap">
-                {variantDetails.map((variant: any) => {
-                  const menuVariant = menuItems.find((m: any) => m.item === variant.id);
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                {t('product_dialog.variants')}
+              </h3>
+              <div className="grid grid-cols-2 gap-2">
+                {variantDetails.map((variant) => {
+                  const active = variant.id === selectedItem.item;
                   return (
                     <button
                       key={variant.id}
+                      type="button"
                       onClick={() => handleVariantClick(variant.id)}
                       className={cn(
-                        'p-2 rounded-lg border text-left w-full flex justify-between items-center',
-                        variant.id === itemDoc?.item
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-blue-200'
+                        'px-3 py-2 rounded-lg border text-left text-sm flex justify-between items-center transition-colors',
+                        active
+                          ? 'border-primary-600 bg-primary-50 text-primary-800 font-medium'
+                          : 'border-gray-200 hover:border-gray-300 text-gray-700'
                       )}
                     >
-                      <div className="font-medium">{variant.name}</div>
-                      <div className="text-sm text-gray-500">{formatCurrency(menuVariant ? Number(menuVariant.price) : 0)}</div>
+                      <span className="truncate">{variant.name}</span>
+                      <span className="text-xs font-semibold tabular-nums ms-2">
+                        {formatCurrency(variant.price)}
+                      </span>
                     </button>
                   );
                 })}
               </div>
             </div>
           )}
-        </div>
 
-
-        {/* Right Column - Add-ons and Order Button */}
-        <div className="h-auto md:w-1/3 p-6 border-t md:border-t-0 md:border-l border-gray-200 overflow-y-auto flex flex-col">
-          <div className="overflow-y-auto mb-6">
-            {isAddonLoading ? (
-              <div className="mb-6 flex items-center justify-center text-gray-500">{t('product_dialog.loading_addons')}</div>
-            ) : addonError ? (
-              <div className="flex items-center justify-center text-red-500">{addonError}</div>
-            ) : addonDetails.length > 0 ? (
-              <div className="mb-6">
-                <h3 className="text-lg font-semibold mb-3">{t('product_dialog.addons')}</h3>
-                <div className="space-y-2">
-                  {addonDetails.map((addon: any) => (
+          {/* Ponto da Carne (para hambúrgueres e lanches) */}
+          {showBurgerOptions && (
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 flex items-center gap-1.5">
+                <Flame className="w-3.5 h-3.5 text-orange-500" />
+                {t('product_dialog.doneness_title')}
+              </h3>
+              <div className="grid grid-cols-3 gap-2">
+                {donenessOptions.map((opt) => {
+                  const active = selectedDoneness === opt.label;
+                  return (
                     <button
-                      key={addon.id}
-                      onClick={() => handleAddonToggle({ id: addon.id, name: addon.name, price: Number(addon.price) })}
+                      key={opt.key}
+                      type="button"
+                      onClick={() => setSelectedDoneness(active ? '' : opt.label)}
                       className={cn(
-                        'w-full p-3 rounded-lg border text-left',
-                        selectedAddons.some(item => item.id === addon.id)
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-gray-200 hover:border-blue-200'
+                        'flex items-center justify-center gap-1.5 rounded-lg border px-3 py-2 text-xs sm:text-sm font-medium transition-colors',
+                        active
+                          ? 'border-orange-500 bg-orange-50 text-orange-800'
+                          : 'border-gray-200 bg-white text-gray-700 hover:bg-gray-50'
                       )}
                     >
-                      <div className="flex justify-between items-center">
-                        <span>{addon.name}</span>
-                        <span className="text-sm text-gray-500">+{formatCurrency(Number(addon.price))}</span>
-                      </div>
+                      {active && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      <span>{opt.label}</span>
                     </button>
-                  ))}
-                </div>
+                  );
+                })}
               </div>
-            ) : (
-              <div className="flex items-center justify-center text-gray-400 text-sm">{t('product_dialog.no_addons')}</div>
-            )}
-          </div>
-          {/* Always show total section at the end */}
-          <div className="mt-auto pt-2 border-t border-gray-200">
-            <div className="flex justify-between items-center text-lg font-semibold">
-              <span>{t('product_dialog.total')}&nbsp;</span>
-              <span>{formatCurrency(total)}</span>
             </div>
+          )}
+
+          {/* Adicionais com quantidade */}
+          {isItemLoading ? (
+            <div className="text-xs text-gray-400 py-1">{t('product_dialog.loading_addons')}</div>
+          ) : addonDetails.length > 0 ? (
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                {t('product_dialog.addons')}
+              </h3>
+              <div className="space-y-2">
+                {addonDetails.map((addon) => {
+                  const qty = addonQuantities[addon.id] || 0;
+                  return (
+                    <div
+                      key={addon.id}
+                      className={cn(
+                        'flex items-center justify-between gap-3 rounded-lg border px-3 py-2 transition-colors',
+                        qty > 0 ? 'border-primary-500 bg-primary-50/50' : 'border-gray-200'
+                      )}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-gray-900 truncate">
+                          {addon.name}
+                        </div>
+                        <div className="text-xs text-gray-500 tabular-nums">
+                          +{formatCurrency(addon.price)}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          onClick={() => updateAddonQty(addon.id, -1)}
+                          disabled={qty === 0}
+                          className="h-7 w-7 rounded-full"
+                        >
+                          <Minus className="h-3.5 w-3.5" />
+                        </Button>
+                        <span className="w-5 text-center text-sm font-semibold tabular-nums">
+                          {qty}
+                        </span>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          onClick={() => updateAddonQty(addon.id, 1)}
+                          className="h-7 w-7 rounded-full"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
+
+          {/* Observações rápidas + campo livre */}
+          <div>
+            <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+              {t('product_dialog.special_instructions')}
+            </h3>
+            {showBurgerOptions && (
+              <div className="flex flex-wrap gap-1.5 mb-2.5">
+                {quickNoteOptions.map((opt) => {
+                  const active = selectedQuickNotes.includes(opt.label);
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      onClick={() => toggleQuickNote(opt.label)}
+                      className={cn(
+                        'rounded-full border px-2.5 py-1 text-xs font-medium transition-colors',
+                        active
+                          ? 'border-primary-600 bg-primary-50 text-primary-700'
+                          : 'border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <Input
+              placeholder={t('product_dialog.special_instructions_placeholder')}
+              value={comments}
+              onChange={(e: ChangeEvent<HTMLInputElement>) => setComments(e.target.value)}
+            />
+          </div>
+        </div>
+
+        {/* Rodapé com Quantidade + Total + Botão */}
+        <div className="flex items-center justify-between gap-3 border-t border-gray-200 bg-gray-50 px-5 py-3.5 shrink-0">
+          <div className="flex items-center gap-2">
             <Button
-              onClick={handleAddToOrder}
-              className="w-full mt-4"
-              size="lg"
-              disabled={numericQuantity === 0}
+              type="button"
+              onClick={handleDecrement}
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 rounded-full bg-white"
+              disabled={numericQuantity <= 1}
             >
-              {editMode || existingCartItem ? t('product_dialog.update_order') : t('product_dialog.add_to_order')}
+              <Minus className="h-4 w-4" />
+            </Button>
+            <Input
+              type="number"
+              min="1"
+              max="99"
+              value={quantity}
+              onChange={(e) => handleQuantityChange(e.target.value)}
+              onBlur={() => {
+                if (!quantity || parseFloat(quantity) <= 0) {
+                  setQuantity('1');
+                }
+              }}
+              className="w-14 h-9 bg-white text-center font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+            <Button
+              type="button"
+              onClick={handleIncrement}
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 rounded-full bg-white"
+            >
+              <Plus className="h-4 w-4" />
             </Button>
           </div>
+
+          <Button
+            type="button"
+            onClick={handleAddToOrder}
+            className="flex-1 font-semibold justify-between px-4"
+            size="lg"
+            disabled={numericQuantity <= 0}
+          >
+            <span>
+              {editMode ? t('product_dialog.update_order') : t('product_dialog.add_to_order')}
+            </span>
+            <span className="tabular-nums font-bold">{formatCurrency(total)}</span>
+          </Button>
         </div>
       </DialogContent>
     </Dialog>
   );
 };
 
-export default ProductDialog; 
+export default ProductDialog;
