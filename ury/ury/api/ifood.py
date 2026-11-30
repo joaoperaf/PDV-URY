@@ -1,11 +1,20 @@
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from urllib.parse import quote
 
 import frappe
 import requests
 from frappe import _
-from frappe.utils import get_datetime
+from frappe.utils import cint, flt, get_datetime
+
+from ury.ury.api.store_settings import (
+    LEGACY_UNUSED_PAYMENT_MODES,
+    _ensure_mode_of_payment,
+    _require_manager_permission,
+    _resolve_default_branch_name,
+    format_payment_mode_label,
+)
 
 
 TOKEN_CACHE_KEY = "ury:ifood:access_token"
@@ -13,7 +22,15 @@ TOKEN_EXPIRY_CACHE_KEY = "ury:ifood:access_token_expiry"
 POLLING_PATH = "/order/v1.0/events:polling"
 ACKNOWLEDGMENT_PATH = "/order/v1.0/events/acknowledgment"
 TOKEN_PATH = "/authentication/v1.0/oauth/token"
+DEFAULT_IFOOD_API_URL = "https://merchant-api.ifood.com.br"
+CHANNEL_QUICK_PRESETS = ["iFood", "WhatsApp", "99Food"]
 REQUEST_TIMEOUT = 20
+
+PRICE_LIST_LABELS_PTBR = {
+    "default menu": "Preço Padrão do Cardápio",
+    "standard selling": "Preço Padrão de Venda",
+    "ifood": "Tabela Exclusiva iFood",
+}
 
 
 def _settings():
@@ -32,15 +49,15 @@ def _get_access_token(settings):
         if expiry > datetime.now(timezone.utc) + timedelta(seconds=30):
             return cached_token
 
-    if not settings.client_id or not settings.get_password("client_secret"):
-        frappe.throw(_("Configure the iFood Client ID and Client Secret first."))
+    if not settings.client_id or not settings.get_password("client_secret", raise_exception=False):
+        frappe.throw(_("Configure o Client ID e o Client Secret do iFood antes de conectar."))
 
     response = requests.post(
         _api_url(settings, TOKEN_PATH),
         data={
             "grantType": "client_credentials",
             "clientId": settings.client_id,
-            "clientSecret": settings.get_password("client_secret"),
+            "clientSecret": settings.get_password("client_secret", raise_exception=False),
         },
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         timeout=REQUEST_TIMEOUT,
@@ -55,7 +72,7 @@ def _get_access_token(settings):
     access_token = token_data.get("accessToken") or token_data.get("access_token")
     expires_in = int(token_data.get("expiresIn") or token_data.get("expires_in") or 3600)
     if not access_token:
-        frappe.throw(_("The iFood authentication response did not contain an access token."))
+        frappe.throw(_("A resposta de autenticação do iFood não retornou um token de acesso."))
 
     expiry = datetime.now(timezone.utc) + timedelta(seconds=expires_in)
     frappe.cache().set_value(TOKEN_CACHE_KEY, access_token, expires_in_sec=max(expires_in - 60, 1))
@@ -348,21 +365,23 @@ def _item_comments(item):
 
 
 def import_ready_ifood_orders():
-    settings = _settings()
     profile = frappe.get_all(
+        "POS Profile",
+        filters={"disabled": 0},
+        fields=["name", "branch", "company", "warehouse"],
+        limit_page_length=1,
+    ) or frappe.get_all(
         "POS Profile",
         fields=["name", "branch", "company", "warehouse"],
         limit_page_length=1,
     )
     if not profile:
-        frappe.throw(_("Configure a POS Profile before importing iFood orders."))
+        frappe.throw(_("Configure um Perfil de Caixa (PDV) antes de importar pedidos do iFood."))
     profile = profile[0]
 
-    customer = frappe.db.exists("Customer", {"name": "ifood"}) or frappe.db.exists(
-        "Customer", {"customer_name": "iFood"}
-    )
-    if not customer:
-        frappe.throw(_("Create the iFood customer before importing orders."))
+    channel_ready = _ensure_ifood_channel_ready(profile.branch)
+    customer = channel_ready["customer"]
+    payment_mode = channel_ready["mode_of_payment"]
 
     imported = 0
     failed = 0
@@ -455,7 +474,7 @@ def import_ready_ifood_orders():
             )
             invoice.append(
                 "payments",
-                {"mode_of_payment": "ifood", "amount": 0},
+                {"mode_of_payment": payment_mode, "amount": 0},
             )
             for item in order.get("items", []):
                 item_code = mappings.get(str(item.get("externalCode")))
@@ -505,7 +524,11 @@ def import_ready_ifood_orders():
             frappe.db.set_value(
                 "iFood Order",
                 order_document.name,
-                {"mapping_status": "Failed", "unmapped_codes": str(exc)[:500]},
+                {
+                    "mapping_status": "Failed",
+                    "last_sync_status": "Failed",
+                    "last_sync_error": str(exc)[:500],
+                },
                 update_modified=False,
             )
             frappe.log_error(title="iFood order import failed", message=frappe.get_traceback())
@@ -543,10 +566,30 @@ def refresh_ifood_order_mappings():
     refreshed = 0
     for order_document in frappe.get_all(
         "iFood Order",
-        fields=["name", "payload"],
+        fields=["name", "order_id", "mapping_status", "external_status", "payload"],
         limit_page_length=0,
     ):
-        order = json.loads(order_document.payload)
+        if (
+            order_document.mapping_status == "Cancelled"
+            or order_document.external_status == "CANCELLED"
+        ):
+            continue
+
+        already_imported = order_document.mapping_status == "Imported" or bool(
+            order_document.order_id
+            and frappe.db.exists("POS Invoice", {"custom_aggregator_id": order_document.order_id})
+        )
+        if already_imported:
+            if order_document.mapping_status != "Imported":
+                frappe.db.set_value(
+                    "iFood Order",
+                    order_document.name,
+                    {"mapping_status": "Imported", "unmapped_codes": ""},
+                    update_modified=False,
+                )
+            continue
+
+        order = json.loads(order_document.payload or "{}")
         external_codes = _extract_external_codes(order)
         mapped_codes = set(
             frappe.get_all(
@@ -642,7 +685,7 @@ def poll_ifood_events():
 
     events = response.json()
     if not isinstance(events, list):
-        frappe.throw(_("The iFood polling response must be a list of events."))
+        frappe.throw(_("A resposta de polling do iFood deve ser uma lista de eventos."))
 
     persisted_events = [
         persisted
@@ -670,12 +713,895 @@ def poll_ifood_events_scheduled():
     except Exception:
         frappe.db.rollback()
         frappe.log_error(title="iFood polling failed", message=frappe.get_traceback())
-    external_codes = _extract_external_codes(order)
-    mapped_codes = set(
-        frappe.get_all(
-            "iFood Item Mapping",
-            filters={"external_code": ["in", list(external_codes)], "enabled": 1},
-            pluck="external_code",
+        return {"status": "error"}
+
+
+def format_price_list_label(pl_name: str | None) -> str:
+    if not pl_name:
+        return "Preço Padrão do Cardápio"
+    cleaned = pl_name.strip()
+    return PRICE_LIST_LABELS_PTBR.get(cleaned.lower(), cleaned)
+
+
+def format_channel_label(raw_name: str | None) -> str:
+    if not raw_name:
+        return ""
+    cleaned = raw_name.strip()
+    lower = cleaned.lower()
+    if lower == "ifood":
+        return "iFood"
+    if lower == "whatsapp":
+        return "WhatsApp"
+    if lower == "99food":
+        return "99Food"
+    return cleaned
+
+
+def _ensure_customer_for_channel(channel_name: str) -> str:
+    cleaned = (channel_name or "").strip()
+    if not cleaned:
+        frappe.throw(_("Informe o nome do canal."))
+
+    existing = frappe.db.sql(
+        """
+        SELECT name FROM `tabCustomer`
+        WHERE LOWER(name) = LOWER(%s) OR LOWER(customer_name) = LOWER(%s)
+        LIMIT 1
+        """,
+        (cleaned, cleaned),
+        as_dict=True,
+    )
+    if existing:
+        return existing[0].name
+
+    customer_group = (
+        frappe.db.exists("Customer Group", "Commercial")
+        or frappe.db.get_value("Customer Group", {"is_group": 0}, "name")
+        or frappe.db.get_value("Customer Group", {}, "name")
+        or "All Customer Groups"
+    )
+    territory = (
+        frappe.db.exists("Territory", "All Territories")
+        or frappe.db.get_value("Territory", {}, "name")
+    )
+    doc = frappe.get_doc(
+        {
+            "doctype": "Customer",
+            "customer_name": cleaned,
+            "customer_group": customer_group,
+            "territory": territory,
+        }
+    )
+    doc.insert(ignore_permissions=True)
+    return doc.name
+
+
+def _ensure_selling_price_list(pl_name: str) -> str:
+    cleaned = (pl_name or "").strip()
+    if not cleaned:
+        return (
+            frappe.db.exists("Price List", "Default Menu")
+            or frappe.db.get_value("Price List", {"selling": 1, "enabled": 1}, "name")
+            or "Standard Selling"
         )
-    ) if external_codes else set()
-    unmapped_codes = sorted(external_codes - mapped_codes)
+
+    existing = frappe.db.sql(
+        "SELECT name FROM `tabPrice List` WHERE LOWER(name) = LOWER(%s) LIMIT 1",
+        (cleaned,),
+        as_dict=True,
+    )
+    if existing:
+        resolved = existing[0].name
+        frappe.db.set_value(
+            "Price List",
+            resolved,
+            {"selling": 1, "enabled": 1},
+            update_modified=False,
+        )
+        return resolved
+
+    currency = (
+        frappe.db.get_single_value("Global Defaults", "default_currency")
+        or "BRL"
+    )
+    doc = frappe.get_doc(
+        {
+            "doctype": "Price List",
+            "price_list_name": cleaned,
+            "selling": 1,
+            "enabled": 1,
+            "currency": currency,
+        }
+    )
+    doc.insert(ignore_permissions=True)
+    return doc.name
+
+
+def _ensure_ifood_channel_ready(branch: str | None = None) -> dict:
+    target_branch = _resolve_default_branch_name(branch)
+    company = (
+        (
+            frappe.db.get_value("URY Restaurant", {"branch": target_branch}, "company")
+            if target_branch
+            else None
+        )
+        or frappe.db.get_value("POS Profile", {"disabled": 0}, "company")
+        or frappe.db.get_value("Company", {}, "name")
+        or ""
+    )
+
+    customer = (
+        frappe.db.exists("Customer", {"name": "ifood"})
+        or frappe.db.exists("Customer", {"customer_name": "iFood"})
+        or _ensure_customer_for_channel("ifood")
+    )
+    mode_of_payment = _ensure_mode_of_payment("ifood", company)
+    price_list = _ensure_selling_price_list("ifood")
+
+    if target_branch and frappe.db.exists("Branch", target_branch):
+        branch_doc = frappe.get_doc("Branch", target_branch)
+        has_ifood_row = any(
+            (r.customer or "").strip().lower() in ("ifood", customer.lower())
+            for r in (branch_doc.custom_aggregator_settings or [])
+        )
+        if not has_ifood_row:
+            branch_doc.append(
+                "custom_aggregator_settings",
+                {
+                    "customer": customer,
+                    "price_list": price_list,
+                    "mode_of_payments": mode_of_payment,
+                },
+            )
+            branch_doc.save(ignore_permissions=True)
+
+    return {
+        "branch": target_branch,
+        "company": company,
+        "customer": customer,
+        "mode_of_payment": mode_of_payment,
+        "price_list": price_list,
+    }
+
+
+def _clear_token_cache():
+    frappe.cache().delete_value(TOKEN_CACHE_KEY)
+    frappe.cache().delete_value(TOKEN_EXPIRY_CACHE_KEY)
+
+
+def _discover_external_name_from_orders(external_code: str) -> str:
+    code_str = str(external_code or "").strip()
+    if not code_str:
+        return ""
+    for row in frappe.get_all(
+        "iFood Order",
+        fields=["payload"],
+        order_by="creation desc",
+        limit_page_length=50,
+    ):
+        try:
+            payload = json.loads(row.payload or "{}")
+        except Exception:
+            continue
+        for item in payload.get("items", []):
+            if str(item.get("externalCode") or "").strip() == code_str:
+                name = (item.get("name") or "").strip()
+                if name:
+                    return name
+    return ""
+
+
+def _collect_menu_items(branch: str | None) -> list[dict]:
+    menu_rates: dict[str, float] = {}
+    menu_item_codes: list[str] = []
+
+    menu_filters = {"branch": branch} if branch else {}
+    menu_names = frappe.get_all("URY Menu", filters=menu_filters, pluck="name") or frappe.get_all(
+        "URY Menu", pluck="name"
+    )
+    for m_name in menu_names:
+        m_doc = frappe.get_doc("URY Menu", m_name)
+        for row in m_doc.items or []:
+            if row.item and not cint(row.disabled):
+                if row.item not in menu_rates:
+                    menu_item_codes.append(row.item)
+                menu_rates[row.item] = flt(row.rate or 0, 2)
+
+    all_items = frappe.get_all(
+        "Item",
+        filters={"disabled": 0, "is_sales_item": 1},
+        fields=["name", "item_name", "standard_rate", "item_group"],
+        order_by="item_name asc",
+        limit_page_length=500,
+    )
+    menu_order_index = {code: idx for idx, code in enumerate(menu_item_codes)}
+    result = []
+    for it in all_items:
+        in_menu = it.name in menu_rates
+        rate = menu_rates.get(it.name, flt(it.standard_rate or 0, 2))
+        result.append(
+            {
+                "item_code": it.name,
+                "item_name": (it.item_name or it.name).strip(),
+                "rate": rate,
+                "in_menu": in_menu,
+                "_sort": (0 if in_menu else 1, menu_order_index.get(it.name, 9999), (it.item_name or it.name).lower()),
+            }
+        )
+    result.sort(key=lambda r: r["_sort"])
+    for r in result:
+        r.pop("_sort", None)
+    return result
+
+
+@frappe.whitelist()
+def get_ifood_panel_data(branch: str | None = None) -> dict:
+    _require_manager_permission()
+
+    target_branch = _resolve_default_branch_name(branch)
+    settings = _settings()
+    has_secret = bool(settings.get_password("client_secret", raise_exception=False))
+
+    menu_items = _collect_menu_items(target_branch)
+    items_by_code = {it["item_code"]: it for it in menu_items}
+    items_by_norm_name = {
+        it["item_name"].strip().lower(): it["item_code"] for it in menu_items
+    }
+
+    raw_mappings = frappe.get_all(
+        "iFood Item Mapping",
+        fields=["name", "external_code", "external_name", "item", "enabled", "modified"],
+        order_by="modified desc",
+        limit_page_length=500,
+    )
+    active_mapped_codes = set()
+    mappings = []
+    for m in raw_mappings:
+        code = str(m.external_code or "").strip()
+        is_enabled = bool(cint(m.enabled))
+        if code and is_enabled:
+            active_mapped_codes.add(code)
+        linked = items_by_code.get(m.item) or {}
+        item_name = linked.get("item_name") or (
+            frappe.db.get_value("Item", m.item, "item_name") if m.item else ""
+        ) or m.item
+        mappings.append(
+            {
+                "name": m.name,
+                "external_code": code,
+                "external_name": (m.external_name or "").strip(),
+                "item_code": m.item or "",
+                "item_name": item_name or "",
+                "item_rate": flt(linked.get("rate") or 0, 2),
+                "enabled": is_enabled,
+            }
+        )
+
+    raw_orders = frappe.get_all(
+        "iFood Order",
+        fields=[
+            "name",
+            "order_id",
+            "display_id",
+            "mapping_status",
+            "external_status",
+            "unmapped_codes",
+            "last_sync_error",
+            "order_created_at",
+            "creation",
+            "payload",
+        ],
+        order_by="creation desc",
+        limit_page_length=50,
+    )
+
+    pending_by_code: dict[str, dict] = {}
+    recent_orders = []
+    pending_orders_count = 0
+    ready_orders_count = 0
+    failed_orders_count = 0
+    imported_orders_count = 0
+
+    for idx, ord_doc in enumerate(raw_orders):
+        status = ord_doc.mapping_status or "Pending Mapping"
+        if status == "Pending Mapping":
+            pending_orders_count += 1
+        elif status == "Ready to Import":
+            ready_orders_count += 1
+        elif status == "Failed":
+            failed_orders_count += 1
+        elif status == "Imported":
+            imported_orders_count += 1
+
+        try:
+            payload = json.loads(ord_doc.payload or "{}")
+        except Exception:
+            payload = {}
+
+        order_items = payload.get("items") or []
+        display_label = str(ord_doc.display_id or ord_doc.order_id or ord_doc.name)
+
+        if status in ("Pending Mapping", "Failed"):
+            for item in order_items:
+                ext_code = str(item.get("externalCode") or "").strip()
+                if not ext_code or ext_code in active_mapped_codes:
+                    continue
+                ext_name = (item.get("name") or f"Item iFood {ext_code}").strip()
+                unit_price = flt(item.get("unitPrice") or item.get("price") or 0, 2)
+                entry = pending_by_code.get(ext_code)
+                if not entry:
+                    suggested = items_by_norm_name.get(ext_name.lower(), "")
+                    entry = {
+                        "external_code": ext_code,
+                        "external_name": ext_name,
+                        "unit_price": unit_price,
+                        "orders_count": 0,
+                        "order_display_ids": [],
+                        "suggested_item_code": suggested,
+                    }
+                    pending_by_code[ext_code] = entry
+                if display_label not in entry["order_display_ids"]:
+                    entry["order_display_ids"].append(display_label)
+                    entry["orders_count"] = len(entry["order_display_ids"])
+
+        if idx < 15:
+            invoice_name = (
+                frappe.db.get_value(
+                    "POS Invoice",
+                    {"custom_aggregator_id": ord_doc.order_id},
+                    "name",
+                )
+                if ord_doc.order_id
+                else None
+            )
+            total_block = payload.get("total") or {}
+            total_amount = flt(
+                total_block.get("orderAmount")
+                or sum(
+                    flt(it.get("totalPrice") or (flt(it.get("unitPrice") or 0) * flt(it.get("quantity") or 1)))
+                    for it in order_items
+                ),
+                2,
+            )
+            created_dt = ord_doc.order_created_at or ord_doc.creation
+            created_display = ""
+            if created_dt:
+                try:
+                    created_display = get_datetime(created_dt).strftime("%d/%m %H:%M")
+                except Exception:
+                    created_display = str(created_dt)
+
+            recent_orders.append(
+                {
+                    "name": ord_doc.name,
+                    "order_id": ord_doc.order_id or "",
+                    "display_id": display_label,
+                    "mapping_status": status,
+                    "external_status": ord_doc.external_status or "",
+                    "unmapped_codes": (ord_doc.unmapped_codes or "").strip(),
+                    "last_sync_error": (ord_doc.last_sync_error or "").strip(),
+                    "created_display": created_display,
+                    "invoice_name": invoice_name or "",
+                    "total_amount": total_amount,
+                    "items_summary": [
+                        {
+                            "external_code": str(it.get("externalCode") or ""),
+                            "name": (it.get("name") or "").strip(),
+                            "qty": cint(it.get("quantity") or 1),
+                            "unit_price": flt(it.get("unitPrice") or 0, 2),
+                        }
+                        for it in order_items
+                    ],
+                }
+            )
+
+    aggregators = []
+    if target_branch and frappe.db.exists("Branch", target_branch):
+        b_doc = frappe.get_doc("Branch", target_branch)
+        for row in b_doc.custom_aggregator_settings or []:
+            cust_id = row.customer or ""
+            cust_name = (
+                frappe.db.get_value("Customer", cust_id, "customer_name")
+                if cust_id and frappe.db.exists("Customer", cust_id)
+                else cust_id
+            )
+            pl = row.price_list or ""
+            mop = row.mode_of_payments or ""
+            aggregators.append(
+                {
+                    "row_name": row.name,
+                    "channel_name": format_channel_label(cust_name or cust_id),
+                    "customer": cust_id,
+                    "price_list": pl,
+                    "price_list_label": format_price_list_label(pl),
+                    "mode_of_payment": mop,
+                    "mode_of_payment_label": format_payment_mode_label(mop) or "-",
+                }
+            )
+
+    selling_pls = frappe.get_all(
+        "Price List",
+        filters={"selling": 1, "enabled": 1},
+        fields=["name"],
+        order_by="name asc",
+    )
+    price_lists = [
+        {"value": pl.name, "label": format_price_list_label(pl.name)}
+        for pl in selling_pls
+    ]
+
+    enabled_mops = frappe.get_all(
+        "Mode of Payment",
+        filters={"enabled": 1},
+        fields=["name"],
+        order_by="name asc",
+    )
+    payment_modes = [
+        {"value": mop.name, "label": format_payment_mode_label(mop.name)}
+        for mop in enabled_mops
+        if mop.name.lower() not in LEGACY_UNUSED_PAYMENT_MODES
+    ]
+
+    return {
+        "branch": target_branch or "",
+        "settings": {
+            "enabled": bool(cint(settings.enabled)),
+            "polling_enabled": bool(cint(settings.polling_enabled)),
+            "api_base_url": (settings.api_base_url or DEFAULT_IFOOD_API_URL).strip(),
+            "client_id": (settings.client_id or "").strip(),
+            "merchant_id": (settings.merchant_id or "").strip(),
+            "has_client_secret": has_secret,
+        },
+        "summary": {
+            "pending_orders_count": pending_orders_count,
+            "ready_orders_count": ready_orders_count,
+            "failed_orders_count": failed_orders_count,
+            "imported_orders_count": imported_orders_count,
+            "pending_items_count": len(pending_by_code),
+            "mapped_items_count": len(mappings),
+        },
+        "pending_items": list(pending_by_code.values()),
+        "mappings": mappings,
+        "recent_orders": recent_orders,
+        "menu_items": menu_items,
+        "aggregators": aggregators,
+        "price_lists": price_lists,
+        "payment_modes": payment_modes,
+        "channel_presets": CHANNEL_QUICK_PRESETS,
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def save_ifood_settings(
+    enabled=0,
+    polling_enabled=1,
+    client_id: str = "",
+    client_secret: str = "",
+    merchant_id: str = "",
+    api_base_url: str = DEFAULT_IFOOD_API_URL,
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    settings = _settings()
+    cleaned_client_id = (client_id or "").strip()
+    cleaned_secret = (client_secret or "").strip()
+    cleaned_merchant_id = (merchant_id or "").strip()
+    cleaned_url = ((api_base_url or DEFAULT_IFOOD_API_URL).strip()).rstrip("/") or DEFAULT_IFOOD_API_URL
+
+    is_enabled = 1 if cint(enabled) else 0
+    is_polling = 1 if cint(polling_enabled) else 0
+    existing_secret = settings.get_password("client_secret", raise_exception=False)
+
+    if is_enabled and (not cleaned_client_id or not (cleaned_secret or existing_secret)):
+        frappe.throw(
+            _("Preencha o Client ID e o Client Secret antes de ativar o recebimento automático do iFood.")
+        )
+
+    settings.enabled = is_enabled
+    settings.polling_enabled = is_polling
+    settings.api_base_url = cleaned_url
+    settings.client_id = cleaned_client_id
+    settings.merchant_id = cleaned_merchant_id
+    if cleaned_secret:
+        settings.client_secret = cleaned_secret
+
+    settings.save(ignore_permissions=True)
+    _clear_token_cache()
+    _ensure_ifood_channel_ready(branch)
+    frappe.db.commit()
+    return get_ifood_panel_data(branch)
+
+
+@frappe.whitelist(methods=["POST"])
+def test_ifood_connection(
+    client_id: str = "",
+    client_secret: str = "",
+    merchant_id: str = "",
+    api_base_url: str = "",
+) -> dict:
+    _require_manager_permission()
+
+    settings = _settings()
+    eff_client_id = (client_id or "").strip() or (settings.client_id or "").strip()
+    eff_secret = (client_secret or "").strip() or (
+        settings.get_password("client_secret", raise_exception=False) or ""
+    ).strip()
+    eff_base_url = (
+        (api_base_url or "").strip()
+        or (settings.api_base_url or DEFAULT_IFOOD_API_URL).strip()
+    ).rstrip("/")
+    eff_merchant_id = (merchant_id or "").strip() or (settings.merchant_id or "").strip()
+
+    if not eff_client_id or not eff_secret:
+        return {
+            "ok": False,
+            "message": "Informe o Client ID e o Client Secret antes de testar a conexão.",
+        }
+
+    probe_settings = SimpleNamespace(api_base_url=eff_base_url)
+    try:
+        response = requests.post(
+            _api_url(probe_settings, TOKEN_PATH),
+            data={
+                "grantType": "client_credentials",
+                "clientId": eff_client_id,
+                "clientSecret": eff_secret,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=REQUEST_TIMEOUT,
+        )
+    except requests.Timeout:
+        return {
+            "ok": False,
+            "message": "Tempo esgotado ao conectar na API do iFood. Verifique a conexão com a internet.",
+        }
+    except requests.RequestException as exc:
+        return {
+            "ok": False,
+            "message": f"Não foi possível conectar ao servidor do iFood: {str(exc)[:180]}",
+        }
+
+    if not response.ok:
+        if response.status_code in (400, 401, 403):
+            return {
+                "ok": False,
+                "status_code": response.status_code,
+                "message": (
+                    f"Autenticação recusada pelo iFood (código {response.status_code}). "
+                    "Confira se o Client ID e o Client Secret pertencem a um aplicativo ativo no Portal iFood Developer."
+                ),
+            }
+        return {
+            "ok": False,
+            "status_code": response.status_code,
+            "message": f"O iFood retornou erro HTTP {response.status_code} ao validar as credenciais.",
+        }
+
+    try:
+        token_data = response.json()
+    except Exception:
+        return {
+            "ok": False,
+            "message": "Resposta inesperada da API do iFood ao gerar o token OAuth.",
+        }
+
+    access_token = token_data.get("accessToken") or token_data.get("access_token")
+    expires_in = cint(token_data.get("expiresIn") or token_data.get("expires_in") or 3600)
+    if not access_token:
+        return {
+            "ok": False,
+            "message": "A autenticação do iFood não retornou um token de acesso válido.",
+        }
+
+    # Cache token if testing saved credentials
+    if (
+        eff_client_id == (settings.client_id or "").strip()
+        and not (client_secret or "").strip()
+    ):
+        expiry = datetime.now(timezone.utc) + timedelta(seconds=max(expires_in, 60))
+        frappe.cache().set_value(
+            TOKEN_CACHE_KEY, access_token, expires_in_sec=max(expires_in - 60, 1)
+        )
+        frappe.cache().set_value(
+            TOKEN_EXPIRY_CACHE_KEY, expiry.isoformat(), expires_in_sec=max(expires_in - 60, 1)
+        )
+
+    merchant_note = ""
+    if eff_merchant_id:
+        try:
+            m_resp = requests.get(
+                _api_url(
+                    probe_settings,
+                    f"/merchant/v1.0/merchants/{quote(eff_merchant_id, safe='')}",
+                ),
+                headers={"Authorization": f"Bearer {access_token}"},
+                timeout=REQUEST_TIMEOUT,
+            )
+            if m_resp.ok:
+                m_json = m_resp.json() or {}
+                m_name = m_json.get("name") or m_json.get("corporateName") or eff_merchant_id
+                merchant_note = f" Loja identificada: {m_name}."
+            elif m_resp.status_code == 404:
+                return {
+                    "ok": False,
+                    "status_code": 404,
+                    "message": (
+                        "Token OAuth válido, porém o Merchant ID informado não foi encontrado (404). "
+                        "Confira o ID da loja no Portal iFood."
+                    ),
+                }
+        except requests.RequestException:
+            pass
+
+    return {
+        "ok": True,
+        "expires_in": expires_in,
+        "message": f"Conexão OAuth validada com sucesso junto ao iFood!{merchant_note}",
+    }
+
+
+def _upsert_single_mapping(
+    external_code: str,
+    item_code: str,
+    external_name: str = "",
+    enabled=1,
+) -> str:
+    cleaned_code = str(external_code or "").strip()
+    cleaned_item = str(item_code or "").strip()
+    if not cleaned_code:
+        frappe.throw(_("Informe o código externo do item no iFood."))
+    if not cleaned_item or not frappe.db.exists("Item", cleaned_item):
+        frappe.throw(_("Selecione um produto válido do cardápio para vincular."))
+
+    resolved_ext_name = (
+        (external_name or "").strip()
+        or _discover_external_name_from_orders(cleaned_code)
+        or (frappe.db.get_value("Item", cleaned_item, "item_name") or cleaned_item)
+    )
+    is_enabled = 1 if cint(enabled) else 0
+
+    existing_name = frappe.db.exists("iFood Item Mapping", {"external_code": cleaned_code})
+    if existing_name:
+        doc = frappe.get_doc("iFood Item Mapping", existing_name)
+        doc.item = cleaned_item
+        doc.external_name = resolved_ext_name
+        doc.enabled = is_enabled
+        doc.save(ignore_permissions=True)
+        return doc.name
+
+    doc = frappe.get_doc(
+        {
+            "doctype": "iFood Item Mapping",
+            "external_code": cleaned_code,
+            "external_name": resolved_ext_name,
+            "item": cleaned_item,
+            "enabled": is_enabled,
+        }
+    )
+    doc.insert(ignore_permissions=True)
+    return doc.name
+
+
+@frappe.whitelist(methods=["POST"])
+def save_ifood_item_mapping(
+    external_code: str,
+    item_code: str,
+    external_name: str = "",
+    enabled=1,
+    auto_import=1,
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    _upsert_single_mapping(
+        external_code=external_code,
+        item_code=item_code,
+        external_name=external_name,
+        enabled=enabled,
+    )
+    _ensure_ifood_channel_ready(branch)
+    refresh_ifood_order_mappings()
+
+    import_result = {"imported": 0, "failed": 0}
+    if cint(auto_import):
+        import_result = import_ready_ifood_orders()
+
+    frappe.db.commit()
+    return {
+        "import_result": import_result,
+        "panel": get_ifood_panel_data(branch),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def save_ifood_item_mappings_batch(
+    mappings,
+    auto_import=1,
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    if isinstance(mappings, str):
+        mappings = frappe.parse_json(mappings)
+
+    if not mappings or not isinstance(mappings, list):
+        frappe.throw(_("Selecione ao menos um item pendente para vincular."))
+
+    saved_count = 0
+    for row in mappings:
+        if not isinstance(row, dict):
+            continue
+        ext_code = str(row.get("external_code") or "").strip()
+        it_code = str(row.get("item_code") or "").strip()
+        if not ext_code or not it_code:
+            continue
+        _upsert_single_mapping(
+            external_code=ext_code,
+            item_code=it_code,
+            external_name=str(row.get("external_name") or ""),
+            enabled=row.get("enabled", 1),
+        )
+        saved_count += 1
+
+    if saved_count == 0:
+        frappe.throw(_("Escolha o produto correspondente do cardápio antes de vincular."))
+
+    _ensure_ifood_channel_ready(branch)
+    refresh_ifood_order_mappings()
+
+    import_result = {"imported": 0, "failed": 0}
+    if cint(auto_import):
+        import_result = import_ready_ifood_orders()
+
+    frappe.db.commit()
+    return {
+        "saved_count": saved_count,
+        "import_result": import_result,
+        "panel": get_ifood_panel_data(branch),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_ifood_item_mapping(
+    external_code: str,
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    cleaned_code = str(external_code or "").strip()
+    existing_name = frappe.db.exists("iFood Item Mapping", {"external_code": cleaned_code})
+    if existing_name:
+        frappe.delete_doc("iFood Item Mapping", existing_name, ignore_permissions=True)
+        refresh_ifood_order_mappings()
+        frappe.db.commit()
+
+    return get_ifood_panel_data(branch)
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_ifood_orders_now(branch: str | None = None) -> dict:
+    _require_manager_permission()
+
+    _ensure_ifood_channel_ready(branch)
+    refresh_ifood_order_mappings()
+
+    settings = _settings()
+    poll_error = ""
+    received = 0
+    imported_total = 0
+    failed_total = 0
+
+    has_creds = bool(
+        (settings.client_id or "").strip()
+        and settings.get_password("client_secret", raise_exception=False)
+    )
+    if cint(settings.enabled) and cint(settings.polling_enabled) and has_creds:
+        try:
+            poll_res = poll_ifood_events()
+            received = cint(poll_res.get("received") or 0)
+            imported_total += cint(poll_res.get("imported") or 0)
+            failed_total += cint(poll_res.get("failed") or 0)
+        except Exception as exc:
+            frappe.db.rollback()
+            poll_error = str(exc)[:240]
+            refreshed_import = import_ready_ifood_orders()
+            imported_total += cint(refreshed_import.get("imported") or 0)
+            failed_total += cint(refreshed_import.get("failed") or 0)
+    else:
+        local_import = import_ready_ifood_orders()
+        imported_total += cint(local_import.get("imported") or 0)
+        failed_total += cint(local_import.get("failed") or 0)
+
+    frappe.db.commit()
+    return {
+        "received": received,
+        "imported": imported_total,
+        "failed": failed_total,
+        "poll_error": poll_error,
+        "panel": get_ifood_panel_data(branch),
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def save_branch_aggregator(
+    channel_name: str,
+    price_list: str = "",
+    mode_of_payment: str = "",
+    row_name: str = "",
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    target_branch = _resolve_default_branch_name(branch)
+    if not target_branch or not frappe.db.exists("Branch", target_branch):
+        frappe.throw(_("Nenhuma unidade encontrada para configurar o canal."))
+
+    cleaned_channel = (channel_name or "").strip()
+    if not cleaned_channel:
+        frappe.throw(_("Informe o nome do canal de venda."))
+
+    company = (
+        frappe.db.get_value("URY Restaurant", {"branch": target_branch}, "company")
+        or frappe.db.get_value("Company", {}, "name")
+        or ""
+    )
+
+    customer = _ensure_customer_for_channel(cleaned_channel)
+    resolved_pl = _ensure_selling_price_list(price_list or cleaned_channel)
+    resolved_mop = _ensure_mode_of_payment(mode_of_payment or cleaned_channel, company)
+
+    branch_doc = frappe.get_doc("Branch", target_branch)
+    rows = list(branch_doc.custom_aggregator_settings or [])
+
+    matched = False
+    for r in rows:
+        if (row_name and r.name == row_name) or (
+            not row_name and (r.customer or "").strip().lower() == customer.lower()
+        ):
+            r.customer = customer
+            r.price_list = resolved_pl
+            r.mode_of_payments = resolved_mop
+            matched = True
+            break
+
+    if not matched:
+        branch_doc.append(
+            "custom_aggregator_settings",
+            {
+                "customer": customer,
+                "price_list": resolved_pl,
+                "mode_of_payments": resolved_mop,
+            },
+        )
+
+    branch_doc.save(ignore_permissions=True)
+    frappe.db.commit()
+    return get_ifood_panel_data(target_branch)
+
+
+@frappe.whitelist(methods=["POST"])
+def delete_branch_aggregator(
+    row_name: str = "",
+    customer: str = "",
+    branch: str | None = None,
+) -> dict:
+    _require_manager_permission()
+
+    target_branch = _resolve_default_branch_name(branch)
+    if not target_branch or not frappe.db.exists("Branch", target_branch):
+        frappe.throw(_("Nenhuma unidade encontrada."))
+
+    branch_doc = frappe.get_doc("Branch", target_branch)
+    kept = []
+    for r in branch_doc.custom_aggregator_settings or []:
+        if row_name and r.name == row_name:
+            continue
+        if not row_name and customer and (r.customer or "").strip().lower() == customer.strip().lower():
+            continue
+        kept.append(r)
+
+    branch_doc.set("custom_aggregator_settings", kept)
+    branch_doc.save(ignore_permissions=True)
+    frappe.db.commit()
+    return get_ifood_panel_data(target_branch)
