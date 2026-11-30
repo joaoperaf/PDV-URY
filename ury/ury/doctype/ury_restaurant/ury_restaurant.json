@@ -12,8 +12,12 @@
   "company",
   "invoice_series_prefix",
   "aggregator_series_prefix",
+  "store_display_name",
   "whatsapp_phone",
+  "contact_phone",
   "default_delivery_fee",
+  "store_address",
+  "tax_id",
   "column_break_4",
   "address",
   "branch",
@@ -113,15 +117,35 @@
    "label": "Aggregator Series Prefix"
   },
   {
+   "fieldname": "store_display_name",
+   "fieldtype": "Data",
+   "label": "Store Display Name"
+  },
+  {
    "fieldname": "whatsapp_phone",
    "fieldtype": "Data",
    "label": "WhatsApp Phone"
+  },
+  {
+   "fieldname": "contact_phone",
+   "fieldtype": "Data",
+   "label": "Contact Phone"
   },
   {
    "default": "0",
    "fieldname": "default_delivery_fee",
    "fieldtype": "Currency",
    "label": "Default Delivery Fee"
+  },
+  {
+   "fieldname": "store_address",
+   "fieldtype": "Small Text",
+   "label": "Store Address"
+  },
+  {
+   "fieldname": "tax_id",
+   "fieldtype": "Data",
+   "label": "Tax ID"
   },
   {
    "default": "0",

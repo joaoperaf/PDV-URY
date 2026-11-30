@@ -273,7 +273,7 @@ export default function SetupPage() {
               Configurar com dados de demonstração
             </label>
             <p className="text-sm text-muted-foreground">
-              Adiciona filial, salões, mesas, cardápio e PDV de exemplo que você pode alterar ou excluir depois.
+              Adiciona dados iniciais de loja, cardápio e caixa de exemplo que você pode alterar ou excluir depois.
             </p>
           </div>
           <Switch

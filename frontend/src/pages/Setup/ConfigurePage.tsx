@@ -11,8 +11,6 @@ import {
   SectionId,
 } from '../../context/ConfigureContext';
 import { BranchSection } from '../../components/setup/sections/BranchSection';
-import { RoomSection } from '../../components/setup/sections/RoomSection';
-import { TableSection } from '../../components/setup/sections/TableSection';
 import { MenuSection } from '../../components/setup/sections/MenuSection';
 import { PaymentSection } from '../../components/setup/sections/PaymentSection';
 import { UserSection } from '../../components/setup/sections/UserSection';
@@ -21,39 +19,28 @@ import { call } from '@ury/core';
 import { CONFIGURE_PROGRESS_STEPS } from '../../components/setup/constants';
 import { ProgressModal } from '../../components/setup/ProgressModal';
 
-const SECTION_CONFIGS: Record<
-  SectionId,
-  { title: string; description: string }
+const SECTION_CONFIGS: Partial<
+  Record<SectionId, { title: string; description: string }>
 > = {
   branch: {
-    title: 'Dados da Filial',
+    title: 'Dados da Loja',
     description:
-      'Defina o nome da sua filial principal, numeração de faturas e dados fiscais.',
-  },
-  rooms: {
-    title: 'Salões / Ambientes',
-    description:
-      'Adicione os ambientes de atendimento do seu restaurante — você definirá quantas mesas cada um possui.',
-  },
-  tables: {
-    title: 'Mesas',
-    description:
-      'Revise e ajuste as mesas geradas para cada salão — renomeie, ajuste a quantidade de lugares ou adicione mais.',
+      'Defina o nome da sua unidade principal e dados básicos de identificação.',
   },
   menu: {
     title: 'Cardápio',
     description:
-      'Adicione alguns itens para começar — você pode importar em lote ou cadastrar centenas de outros itens depois.',
+      'Adicione alguns itens para começar — você pode importar em lote ou cadastrar outros produtos depois.',
   },
   payment: {
     title: 'Formas de Pagamento',
     description:
-      'Como seus clientes irão pagar. Dinheiro já vem adicionado por padrão — adicione Cartão, PIX ou outros métodos aceitos.',
+      'Como seus clientes irão pagar. Dinheiro já vem adicionado por padrão — adicione PIX, Cartão ou outros métodos aceitos.',
   },
   users: {
     title: 'Contas da Equipe',
     description:
-      'Adicione contas de acesso para sua equipe agora, ou pule esta etapa e cadastre depois. Sugerimos uma conta inicial de operador de caixa abaixo.',
+      'Adicione contas de acesso para sua equipe agora, ou pule esta etapa e cadastre depois.',
   },
 };
 
@@ -270,10 +257,6 @@ function ConfigurePageContent() {
     switch (activeSection) {
       case 'branch':
         return <BranchSection />;
-      case 'rooms':
-        return <RoomSection />;
-      case 'tables':
-        return <TableSection />;
       case 'menu':
         return <MenuSection />;
       case 'payment':
@@ -286,7 +269,7 @@ function ConfigurePageContent() {
   };
 
   const config =
-    SECTION_CONFIGS[activeSection] || SECTION_CONFIGS.branch;
+    SECTION_CONFIGS[activeSection] || SECTION_CONFIGS.branch!;
 
   return (
     <WizardLayout
