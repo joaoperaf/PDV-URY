@@ -477,7 +477,15 @@
     "serve_action": "Prêt / Expédier",
     "cancel_confirmed_toast": "Annulation confirmée",
     "served_toast": "Commande prête / expédiée !",
-    "serve_error": "Erreur lors de la mise à jour du bon"
+    "serve_error": "Erreur lors de la mise à jour du bon",
+    "sound_on": "Son activé",
+    "sound_off": "Son coupé",
+    "sound_toggle_aria": "Activer ou couper l'alerte sonore de cuisine",
+    "sound_enabled_toast": "Alerte sonore activée",
+    "sound_disabled_toast": "Alerte sonore coupée",
+    "fullscreen_enter": "Plein écran",
+    "fullscreen_exit": "Quitter plein écran",
+    "new_order_toast": "Nouvelle commande en cuisine !"
   },
   "product_dialog": {
     "special_instructions": "Instructions spéciales",

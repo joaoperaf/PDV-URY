@@ -521,7 +521,15 @@
     "serve_action": "Ready / Dispatch",
     "cancel_confirmed_toast": "Order cancellation confirmed",
     "served_toast": "Order marked ready / dispatched!",
-    "serve_error": "Failed to update kitchen ticket status"
+    "serve_error": "Failed to update kitchen ticket status",
+    "sound_on": "Sound on",
+    "sound_off": "Muted",
+    "sound_toggle_aria": "Toggle sound alert for new kitchen orders",
+    "sound_enabled_toast": "Kitchen sound alert enabled",
+    "sound_disabled_toast": "Kitchen sound alert muted",
+    "fullscreen_enter": "Fullscreen",
+    "fullscreen_exit": "Exit Fullscreen",
+    "new_order_toast": "New order arrived in the kitchen!"
   },
   "product_dialog": {
     "special_instructions": "Special Instructions",

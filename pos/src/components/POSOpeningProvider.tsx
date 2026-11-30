@@ -6,13 +6,11 @@ import {
   validatePOSClose,
   POSOpeningEntryRef,
 } from '../lib/pos-opening-api';
-import { getChecklist } from '../lib/checklist-api';
 import { usePOSStore } from '../store/pos-store';
 import { useRootStore } from '../store/root-store';
 import { User } from '../store/slices/auth-slice';
 import POSOpeningDialog from './POSOpeningDialog';
 import POSOpeningScreen from './POSOpeningScreen';
-import ChecklistGateDialog from './ChecklistGateDialog';
 import POSClosingDialog from './POSClosingDialog';
 import { t } from '../i18n';
 
@@ -60,11 +58,6 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
   const [blockingState, setBlockingState] = useState<OpeningBlockingState | null>(null);
   const [blockingMessage, setBlockingMessage] = useState<string>('');
   const [existingEntry, setExistingEntry] = useState<POSOpeningEntryRef | null>(null);
-  // Set once checkPOSOpening() confirms the POS is open but today's Opening
-  // checklist log isn't status="Complete" yet. Takes priority over the
-  // daily-close check below -- the cashier must clear the checklist before
-  // we even look at whether a previous session needs closing.
-  const [needsOpeningChecklist, setNeedsOpeningChecklist] = useState(false);
   // True once the cashier taps "Close Now" from the dailyClosePending
   // blocking dialog -- renders the real POSClosingDialog instead of just
   // telling them to contact a manager.
@@ -106,7 +99,6 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
     setIsLoading(true);
     clearBlockingState();
     setExistingEntry(null);
-    setNeedsOpeningChecklist(false);
 
     try {
       const response = await checkPOSOpening(user?.name);
@@ -158,26 +150,6 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
         setBlockingState('crossCompanyOpen');
         setIsLoading(false);
         return;
-      }
-
-      // Gate on the Opening checklist before the daily-close check below --
-      // the cashier must clear it before we look at whether a previous
-      // session needs closing.
-      if (posProfile.name) {
-        try {
-          const { logStatus } = await getChecklist(posProfile.name, 'Opening');
-          if (logStatus !== 'Complete') {
-            setNeedsOpeningChecklist(true);
-            setIsLoading(false);
-            return;
-          }
-        } catch (error) {
-          console.error('Failed to check opening checklist status:', error);
-          // On error, block on the checklist for safety.
-          setNeedsOpeningChecklist(true);
-          setIsLoading(false);
-          return;
-        }
       }
 
       if (posProfile.custom_daily_pos_close === 1) {
@@ -270,20 +242,6 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
             ? () => setShowClosingDialog(true)
             : undefined
         }
-      />
-    );
-  }
-
-  // Block on the Opening checklist until it's submitted as Complete.
-  if (needsOpeningChecklist && posProfile?.name) {
-    return (
-      <ChecklistGateDialog
-        posProfile={posProfile.name}
-        checklistType="Opening"
-        onComplete={() => {
-          setNeedsOpeningChecklist(false);
-          checkPOSStatus();
-        }}
       />
     );
   }
