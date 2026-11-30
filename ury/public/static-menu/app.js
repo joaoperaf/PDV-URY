@@ -1,4 +1,4 @@
-const state = { menu: null, category: 'Todos', search: '', cart: {}, selectedItem: null, customization: null, editingCartKey: null, orderSent: null, lastUpdatedCartKey: null, lastTrigger: null };
+const state = { menu: null, category: 'Todos', search: '', cart: {}, selectedItem: null, customization: null, editingCartKey: null, orderSent: null, lastUpdatedCartKey: null, lastTrigger: null, submittingOrder: false };
 const $ = (id) => document.getElementById(id);
 const money = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 const menuUrl = new URL('menu.json', document.currentScript?.src || window.location.href);
@@ -6,8 +6,10 @@ const FEATURED_CATEGORY = 'featured';
 const categoryAliases = {
   Hamburgers: 'Hamburgers',
   'Hambúrgueres': 'Hamburgers',
+  'Main Course': 'Hamburgers',
   Starters: 'Entradas',
   Entradas: 'Entradas',
+  'Porções & Entradas': 'Entradas',
   Beverages: 'Bebidas',
   Bebidas: 'Bebidas',
 };
@@ -16,14 +18,14 @@ const categoryLabels = {
   Todos: 'Todos',
   [FEATURED_CATEGORY]: 'Mais pedidos',
   Hamburgers: 'Hambúrgueres',
-  Entradas: 'Entradas',
+  Entradas: 'Porções & Entradas',
   Bebidas: 'Bebidas',
 };
 const categoryDescriptions = {
   [FEATURED_CATEGORY]: 'Favoritos da casa escolhidos pelos clientes.',
   Hamburgers: 'Blends artesanais grelhados no ponto que você preferir.',
   Entradas: 'Porções crocantes para abrir o apetite ou compartilhar.',
-  Bebidas: 'Opções para acompanhar o seu pedido.',
+  Bebidas: 'Opções geladas para acompanhar o seu pedido.',
 };
 const categoryIcons = {
   Todos: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>',
@@ -32,19 +34,67 @@ const categoryIcons = {
   Entradas: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 9.5l1.3 7h6.4l1.3-7H5.5z"/><path d="M7.4 9.5V4.8"/><path d="M10 9.5V3.5"/><path d="M12.6 9.5V5.2"/></svg>',
   Bebidas: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 6.5h9l-1 10H6.5l-1-10z"/><path d="M4.5 6.5h11"/><path d="M10.5 6.5l1.3-3h2.2"/></svg>',
 };
-const addOns = [
-  { id: 'extra-meat', name: 'Mais uma carne', price: 12 },
-  { id: 'bacon', name: 'Bacon', price: 8 },
-  { id: 'caramelized-onion', name: 'Cebola caramelizada', price: 6 },
-  { id: 'extra-cheese', name: 'Mais queijo', price: 6 },
-];
 
 const uiIcons = {
   plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 3.2v9.6"/><path d="M3.2 8h9.6"/></svg>',
   minus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M3.2 8h9.6"/></svg>',
   close: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10"/><path d="M15 5L5 15"/></svg>',
   edit: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.3 2.5l2.2 2.2-8.2 8.2-2.8.6.6-2.8 8.2-8.2z"/></svg>',
+  plate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 10.5a7.5 5.5 0 0 1 15 0H4.5z"/><path d="M3.5 13.5h17"/><path d="M5 16.5h14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/></svg>',
 };
+
+function menuAddOns() {
+  return Array.isArray(state.menu?.addOns) ? state.menu.addOns : [];
+}
+
+function itemAcceptsMeatPoint(item) {
+  if (typeof item?.acceptsMeatPoint === 'boolean') return item.acceptsMeatPoint;
+  return canonicalCategory(item?.category) === 'Hamburgers';
+}
+
+function itemAddOns(item) {
+  const all = menuAddOns();
+  if (!all.length || !item) return [];
+  if (Array.isArray(item.addOnIds)) {
+    const allowed = new Set(item.addOnIds);
+    return all.filter((option) => allowed.has(option.id));
+  }
+  return itemAcceptsMeatPoint(item) ? all : [];
+}
+
+function normalizeMenuPayload(raw) {
+  const payload = raw?.message && typeof raw.message === 'object' ? raw.message : raw;
+  const items = Array.isArray(payload?.items)
+    ? payload.items.map((item) => ({
+        ...item,
+        id: item.id || item.item,
+        item: item.item || item.id,
+        name: item.name || item.item_name || item.id,
+        category: item.category || item.course_label || item.course || 'Geral',
+        price: Number(item.price ?? item.rate ?? 0),
+        image: item.image || item.item_image || '',
+        available: item.available !== undefined ? Boolean(item.available) : !item.disabled,
+        featured: Boolean(item.featured ?? item.special_dish),
+      }))
+    : [];
+  return {
+    restaurantName: payload?.restaurantName || payload?.restaurant_name || 'Péricles Burger',
+    whatsappPhone: payload?.whatsappPhone ?? payload?.whatsapp_phone ?? '',
+    deliveryFee: Number(payload?.deliveryFee ?? payload?.delivery_fee ?? 0) || 0,
+    currency: payload?.currency || 'BRL',
+    categories: Array.isArray(payload?.categories) ? payload.categories : [],
+    addOns: Array.isArray(payload?.addOns) ? payload.addOns : [],
+    items,
+  };
+}
+
+function renderMediaThumb(imageUrl, altText, className) {
+  const cleanUrl = String(imageUrl || '').trim();
+  if (cleanUrl) {
+    return `<img class="${className}" src="${escapeHtml(cleanUrl)}" alt="${escapeHtml(altText)}" loading="lazy">`;
+  }
+  return `<div class="${className} media-placeholder" aria-hidden="true">${uiIcons.plate}</div>`;
+}
 
 function announceFeedback(message) {
   const region = $('live-feedback');
@@ -87,13 +137,33 @@ function renderLoadingState() {
   }
 }
 
+async function fetchMenuData() {
+  try {
+    const apiRes = await fetch('/api/method/ury.ury_pos.api.get_public_menu', {
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    if (apiRes.ok) {
+      const json = await apiRes.json();
+      if (json && (json.message || json.items)) {
+        return normalizeMenuPayload(json);
+      }
+    }
+  } catch {
+    // Fallback to static menu.json when hosted outside Frappe
+  }
+
+  const staticTarget = new URL(menuUrl.href);
+  staticTarget.searchParams.set('v', String(Date.now()));
+  const fallbackRes = await fetch(staticTarget, { cache: 'no-store' });
+  if (!fallbackRes.ok) throw new Error('Não foi possível carregar o cardápio.');
+  return normalizeMenuPayload(await fallbackRes.json());
+}
+
 async function loadMenu() {
   renderLoadingState();
   try {
-    state.menu = await fetch(menuUrl).then((response) => {
-      if (!response.ok) throw new Error('Não foi possível carregar o cardápio.');
-      return response.json();
-    });
+    state.menu = await fetchMenuData();
     $('categories')?.setAttribute('aria-busy', 'false');
     $('menu')?.setAttribute('aria-busy', 'false');
     render();
@@ -126,7 +196,7 @@ function categoryLabel(category) {
 }
 
 function availableItems() {
-  return state.menu.items.filter((item) => item.available);
+  return (state.menu?.items || []).filter((item) => item.available);
 }
 
 function matchesSearch(item) {
@@ -212,24 +282,22 @@ function itemCartQuantity(itemId) {
 
 function cartRows() { return Object.values(state.cart); }
 function rowExtrasUnitTotal(row) {
+  const catalog = menuAddOns();
   return (row.details?.extras || []).reduce((sum, extra) => {
-    const option = addOns.find((addOn) => addOn.id === extra.id);
+    const option = catalog.find((addOn) => addOn.id === extra.id);
     const unitPrice = extra.price ?? option?.price ?? 0;
     return sum + unitPrice * (extra.quantity || 0);
   }, 0);
 }
 function rowUnitPrice(row) { return row.item.price + rowExtrasUnitTotal(row); }
 function rowTotal(row) { return rowUnitPrice(row) * row.quantity; }
-function total() { return cartRows().reduce((sum, row) => sum + rowTotal(row), 0); }
-function count() { return cartRows().reduce((sum, row) => sum + row.quantity, 0); }
-
-function add(item) {
-  const existing = state.cart[item.id];
-  state.cart[item.id] = { id: item.id, item, quantity: (existing?.quantity || 0) + 1 };
-  state.orderSent = null;
-  render();
-  setCartOpen(true);
+function subtotal() { return cartRows().reduce((sum, row) => sum + rowTotal(row), 0); }
+function deliveryFee() {
+  if (!count() || currentOrderType() !== 'delivery') return 0;
+  return Math.max(0, Number(state.menu?.deliveryFee || 0));
 }
+function total() { return count() ? subtotal() + deliveryFee() : 0; }
+function count() { return cartRows().reduce((sum, row) => sum + row.quantity, 0); }
 
 function changeQuantity(id, amount) {
   const row = state.cart[id];
@@ -241,14 +309,16 @@ function changeQuantity(id, amount) {
 }
 
 function openItemDetails(item, existing = null, cartKey = null) {
+  if (!item) return;
   const baseItem = state.menu?.items?.find((menuItem) => menuItem.id === item.id) || item;
+  const availableAddOns = itemAddOns(baseItem);
   state.lastTrigger = document.activeElement || null;
   state.selectedItem = baseItem;
   state.editingCartKey = cartKey;
   state.customization = {
     meatPoint: existing?.details?.meatPoint || 'Ao ponto',
     notes: existing?.details?.notes || '',
-    addOns: Object.fromEntries(addOns.map((option) => [
+    addOns: Object.fromEntries(availableAddOns.map((option) => [
       option.id,
       existing?.details?.extras?.find((extra) => extra.id === option.id)?.quantity
         || (existing?.details?.extras?.includes(option.name) ? 1 : 0),
@@ -273,23 +343,25 @@ function closeItemDetails({ restoreFocus = true } = {}) {
 
 function customizationTotal() {
   if (!state.selectedItem || !state.customization) return 0;
-  const extras = addOns.reduce((sum, option) =>
+  const availableAddOns = itemAddOns(state.selectedItem);
+  const extras = availableAddOns.reduce((sum, option) =>
     sum + option.price * (state.customization.addOns[option.id] || 0), 0);
   return (state.selectedItem.price + extras) * state.customization.quantity;
 }
 
 function customizationSummary() {
   const customization = state.customization;
-  const extras = addOns
+  const availableAddOns = itemAddOns(state.selectedItem);
+  const extras = availableAddOns
     .filter((option) => customization.addOns[option.id] > 0)
     .map((option) => `${customization.addOns[option.id]}x ${option.name}`);
   const choices = [];
-  if (canonicalCategory(state.selectedItem?.category) === 'Hamburgers') {
+  if (itemAcceptsMeatPoint(state.selectedItem)) {
     choices.push(`Carne: ${customization.meatPoint}`);
   }
   if (extras.length) choices.push(extras.join(', '));
   if (customization.notes.trim()) choices.push('Com observações');
-  return choices.length ? choices.join(' · ') : 'Nenhuma personalização adicionada';
+  return choices.length ? choices.join(' · ') : 'Item padrão sem alterações';
 }
 
 function renderDetails() {
@@ -297,7 +369,8 @@ function renderDetails() {
   const customization = state.customization;
   if (!item || !customization) return;
   const details = $('item-details');
-  const isBurger = canonicalCategory(item.category) === 'Hamburgers';
+  const asksMeatPoint = itemAcceptsMeatPoint(item);
+  const availableAddOns = itemAddOns(item);
   details.classList.add('visible');
   details.setAttribute('aria-hidden', 'false');
   details.setAttribute('role', 'dialog');
@@ -307,20 +380,20 @@ function renderDetails() {
     <div class="details-inner">
       <button class="details-close" type="button" data-close-details aria-label="Fechar detalhes de ${escapeHtml(item.name)}">${uiIcons.close}</button>
       <div class="details-product">
-        <img class="details-image" src="${escapeHtml(item.image || '')}" alt="${escapeHtml(item.name)}">
+        ${renderMediaThumb(item.image, item.name, 'details-image')}
         <div class="details-copy">
           <span class="card-category">${escapeHtml(categoryLabel(item.category))}</span>
           <h2>${escapeHtml(item.name)}</h2>
-          <p>${escapeHtml(item.description || 'Escolha como você quer seu pedido.')}</p>
+          <p>${escapeHtml(item.description || 'Personalize seu pedido antes de adicionar à sacola.')}</p>
           <strong class="details-base-price">${money(item.price)} <small>unidade</small></strong>
         </div>
       </div>
       <div class="details-options">
-        ${isBurger ? `
+        ${asksMeatPoint ? `
           <fieldset>
             <legend>Ponto da carne</legend>
             <div class="option-grid">
-              ${['Mal passada', 'Ao ponto', 'Bem passada'].map((point) => `
+              ${['Mal passado', 'Ao ponto', 'Bem passado'].map((point) => `
                 <label class="choice ${customization.meatPoint === point ? 'selected' : ''}">
                   <input type="radio" name="meat-point" value="${point}" ${customization.meatPoint === point ? 'checked' : ''}>
                   <span>${point}</span>
@@ -329,23 +402,25 @@ function renderDetails() {
             </div>
           </fieldset>
         ` : ''}
-        <fieldset>
-          <legend>Adicionais</legend>
-          <div class="add-on-list">
-            ${addOns.map((option) => `
-              <div class="add-on ${(customization.addOns[option.id] || 0) > 0 ? 'has-count' : ''}" data-addon-row="${option.id}">
-                <span><strong>${option.name}</strong><small>+ ${money(option.price)} cada</small></span>
-                <div class="add-on-quantity">
-                  <button type="button" data-extra-quantity="${option.id}" data-change="-1" aria-label="Diminuir ${option.name}">${uiIcons.minus}</button>
-                  <strong data-extra-count="${option.id}">${customization.addOns[option.id] || 0}</strong>
-                  <button type="button" data-extra-quantity="${option.id}" data-change="1" aria-label="Aumentar ${option.name}">${uiIcons.plus}</button>
+        ${availableAddOns.length ? `
+          <fieldset>
+            <legend>Adicionais</legend>
+            <div class="add-on-list">
+              ${availableAddOns.map((option) => `
+                <div class="add-on ${(customization.addOns[option.id] || 0) > 0 ? 'has-count' : ''}" data-addon-row="${escapeHtml(option.id)}">
+                  <span><strong>${escapeHtml(option.name)}</strong><small>+ ${money(option.price)} cada</small></span>
+                  <div class="add-on-quantity">
+                    <button type="button" data-extra-quantity="${escapeHtml(option.id)}" data-change="-1" aria-label="Diminuir ${escapeHtml(option.name)}">${uiIcons.minus}</button>
+                    <strong data-extra-count="${escapeHtml(option.id)}">${customization.addOns[option.id] || 0}</strong>
+                    <button type="button" data-extra-quantity="${escapeHtml(option.id)}" data-change="1" aria-label="Aumentar ${escapeHtml(option.name)}">${uiIcons.plus}</button>
+                  </div>
                 </div>
-              </div>
-            `).join('')}
-          </div>
-        </fieldset>
+              `).join('')}
+            </div>
+          </fieldset>
+        ` : ''}
         <label class="notes-label" for="item-notes">Observações do pedido</label>
-        <textarea id="item-notes" rows="2" placeholder="Ex.: sem molho, cortar ao meio...">${escapeHtml(customization.notes)}</textarea>
+        <textarea id="item-notes" rows="2" placeholder="Ex.: sem cebola, cortar ao meio...">${escapeHtml(customization.notes)}</textarea>
         <div class="selection-summary" aria-live="polite">
           <span>Resumo do item</span>
           <strong data-customization-summary>${escapeHtml(customizationSummary())}</strong>
@@ -370,13 +445,16 @@ function renderDetails() {
     details.querySelectorAll('.choice').forEach((choice) => {
       choice.classList.toggle('selected', choice.querySelector('input').checked);
     });
+    updateCustomizationSummary();
   }));
   details.querySelectorAll('[data-extra-quantity]').forEach((button) => button.addEventListener('click', (event) => {
     const id = event.currentTarget.dataset.extraQuantity;
     const countValue = Math.max(0, (state.customization.addOns[id] || 0) + Number(event.currentTarget.dataset.change));
     state.customization.addOns[id] = countValue;
-    details.querySelector(`[data-extra-count="${id}"]`).textContent = countValue;
-    details.querySelector(`[data-addon-row="${id}"]`)?.classList.toggle('has-count', countValue > 0);
+    const countEl = [...details.querySelectorAll('[data-extra-count]')].find((el) => el.dataset.extraCount === id);
+    if (countEl) countEl.textContent = countValue;
+    const rowEl = [...details.querySelectorAll('[data-addon-row]')].find((el) => el.dataset.addonRow === id);
+    rowEl?.classList.toggle('has-count', countValue > 0);
     updateCustomizationTotal();
   }));
   details.querySelector('#item-notes').addEventListener('input', (event) => {
@@ -389,7 +467,7 @@ function renderDetails() {
     updateCustomizationTotal();
   }));
   details.querySelector('[data-confirm-item]').addEventListener('click', () => {
-    const extras = addOns
+    const extras = availableAddOns
       .filter((option) => state.customization.addOns[option.id] > 0)
       .map((option) => ({
         id: option.id,
@@ -403,7 +481,7 @@ function renderDetails() {
       item: { ...item },
       quantity: state.customization.quantity,
       details: {
-        meatPoint: isBurger ? state.customization.meatPoint : '',
+        meatPoint: asksMeatPoint ? state.customization.meatPoint : '',
         notes: state.customization.notes,
         extras,
       },
@@ -435,13 +513,13 @@ function renderCard(item) {
   return `
     <article class="card" data-open-item="${escapeHtml(item.id)}" tabindex="0" role="button" aria-label="Personalizar ${escapeHtml(item.name)}">
       <div class="card-image-wrap">
-        <img class="card-image" src="${escapeHtml(item.image || '')}" alt="" loading="lazy">
+        ${renderMediaThumb(item.image, '', 'card-image')}
         ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
       </div>
       <div class="card-content">
         <div>
           <h3>${escapeHtml(item.name)}</h3>
-          <p>${escapeHtml(item.description || '')}</p>
+          ${item.description ? `<p>${escapeHtml(item.description)}</p>` : ''}
         </div>
         <div class="card-bottom">
           <span class="price">${money(item.price)}</span>
@@ -580,14 +658,14 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
     const isJustAdded = rowKey === state.lastUpdatedCartKey;
     return `
     <div class="cart-row ${isJustAdded ? 'just-added' : ''}">
-      <img class="cart-item-image" src="${escapeHtml(row.item.image || '')}" alt="" loading="lazy">
+      ${renderMediaThumb(row.item.image, '', 'cart-item-image')}
       <div class="cart-item-details">
         <strong>${escapeHtml(row.item.name)}</strong>
         <small class="cart-category">${escapeHtml(categoryLabel(row.item.category))}</small>
         ${row.details?.meatPoint ? `<small class="cart-spec">Carne: ${escapeHtml(row.details.meatPoint)}</small>` : ''}
         ${row.details?.extras?.length ? `<ul class="cart-extras" aria-label="Adicionais">${row.details.extras.map((extra) => `<li>${extra.quantity}x ${escapeHtml(extra.name)}</li>`).join('')}</ul>` : ''}
         ${row.details?.notes ? `<small class="cart-spec cart-note">Obs.: ${escapeHtml(row.details.notes)}</small>` : ''}
-        <div class="quantity"><button type="button" data-minus="${rowKey}" aria-label="Diminuir ${escapeHtml(row.item.name)}">${uiIcons.minus}</button><span>${row.quantity}</span><button type="button" data-plus="${rowKey}" aria-label="Aumentar ${escapeHtml(row.item.name)}">${uiIcons.plus}</button><button class="edit-item" type="button" data-edit="${rowKey}" aria-label="Editar ${escapeHtml(row.item.name)}">${uiIcons.edit}<span>Editar</span></button></div>
+        <div class="quantity"><button type="button" data-minus="${escapeHtml(rowKey)}" aria-label="Diminuir ${escapeHtml(row.item.name)}">${uiIcons.minus}</button><span>${row.quantity}</span><button type="button" data-plus="${escapeHtml(rowKey)}" aria-label="Aumentar ${escapeHtml(row.item.name)}">${uiIcons.plus}</button><button class="edit-item" type="button" data-edit="${escapeHtml(rowKey)}" aria-label="Editar ${escapeHtml(row.item.name)}">${uiIcons.edit}<span>Editar</span></button></div>
       </div>
       <div class="cart-line-price"><small>${money(rowUnitPrice(row))} cada</small><strong class="cart-line-total">${money(rowTotal(row))}</strong></div>
     </div>
@@ -602,7 +680,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
   if (isEmpty) state.orderSent = null;
   renderOrderSentBanner();
   $('checkout-form').hidden = isEmpty;
-  document.querySelector('.cart-footer .whatsapp-button').disabled = isEmpty;
+  document.querySelector('.cart-footer .whatsapp-button').disabled = isEmpty || state.submittingOrder;
   if (!isEmpty) updateCheckoutSummary();
   $('cart-items').querySelectorAll('[data-minus]').forEach((button) => button.addEventListener('click', () => changeQuantity(button.dataset.minus, -1)));
   $('cart-items').querySelectorAll('[data-plus]').forEach((button) => button.addEventListener('click', () => changeQuantity(button.dataset.plus, 1)));
@@ -671,6 +749,8 @@ function syncOrderTypeUI() {
     const radio = choice.querySelector('input');
     if (radio) choice.classList.toggle('selected', radio.checked);
   });
+  if ($('cart-total')) $('cart-total').textContent = money(total());
+  if ($('floating-total')) $('floating-total').textContent = money(total());
   updateCheckoutSummary();
 }
 
@@ -686,15 +766,20 @@ function updateCheckoutSummary() {
   const address = $('checkout-address')?.value?.trim() || '';
   const payment = $('checkout-payment')?.value || 'PIX';
   const itemCount = count();
+  const fee = deliveryFee();
   const destinationLine = isDelivery
     ? (address ? escapeHtml(address) : '<span class="summary-pending">Informe o endereço acima</span>')
     : 'No balcão da loja';
+  const feeRow = isDelivery
+    ? `<div><dt>Taxa de entrega</dt><dd>${fee > 0 ? money(fee) : 'Grátis / A combinar'}</dd></div>`
+    : '';
   summary.innerHTML = `
     <strong class="summary-heading">Resumo antes de enviar</strong>
     <dl class="summary-list">
-      <div><dt>Itens</dt><dd>${itemCount} ${itemCount === 1 ? 'item' : 'itens'}</dd></div>
+      <div><dt>Itens (${itemCount})</dt><dd>${money(subtotal())}</dd></div>
       <div><dt>Recebimento</dt><dd>${escapeHtml(typeLabel)}</dd></div>
       <div><dt>${isDelivery ? 'Endereço' : 'Local'}</dt><dd>${destinationLine}</dd></div>
+      ${feeRow}
       <div><dt>Pagamento</dt><dd>${escapeHtml(payment)}</dd></div>
       <div class="summary-total-row"><dt>Total</dt><dd>${money(total())}</dd></div>
     </dl>
@@ -752,15 +837,16 @@ function renderOrderSentBanner() {
     return;
   }
   banner.hidden = false;
+  const orderRefText = state.orderSent.orderRef ? ` (${escapeHtml(state.orderSent.orderRef)})` : '';
   banner.innerHTML = `
     <div class="order-sent-header">
       <span class="order-sent-icon">${stateIcons.success}</span>
       <div>
-        <span class="state-badge state-badge-success">Pedido encaminhado</span>
+        <span class="state-badge state-badge-success">Pedido encaminhado${orderRefText}</span>
         <strong>Confirme o envio no WhatsApp</strong>
       </div>
     </div>
-    <p>Abrimos a conversa com ${state.orderSent.count} ${state.orderSent.count === 1 ? 'item' : 'itens'} (${escapeHtml(state.orderSent.total)}). Envie a mensagem aberta no WhatsApp para a loja receber seu pedido.</p>
+    <p>Abrimos a conversa com ${state.orderSent.count} ${state.orderSent.count === 1 ? 'item' : 'itens'} (${escapeHtml(state.orderSent.total)}). Envie a mensagem aberta no WhatsApp para a loja confirmar seu pedido.</p>
     <div class="order-sent-actions">
       <a class="order-sent-link" href="${escapeHtml(state.orderSent.url)}" target="_blank" rel="noopener">Abrir WhatsApp novamente</a>
       <button type="button" class="order-sent-reset" id="start-new-order">Iniciar novo pedido</button>
@@ -775,9 +861,57 @@ function renderOrderSentBanner() {
   });
 }
 
-function sendWhatsApp(event) {
+async function registerPublicPreOrder({ name, phone, isPickup, address, payment, notes }) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const itemsPayload = cartRows().map((row) => ({
+      item: row.item.item || row.item.id,
+      qty: row.quantity,
+      meat_point: row.details?.meatPoint || '',
+      notes: row.details?.notes || '',
+      addons: (row.details?.extras || []).map((extra) => ({
+        id: extra.id,
+        qty: extra.quantity,
+      })),
+    }));
+
+    const headers = {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    };
+    if (window.csrf_token) {
+      headers['X-Frappe-CSRF-Token'] = window.csrf_token;
+    }
+
+    const res = await fetch('/api/method/ury.ury_pos.api.create_public_order', {
+      method: 'POST',
+      headers,
+      credentials: 'same-origin',
+      signal: controller.signal,
+      body: JSON.stringify({
+        items: itemsPayload,
+        customer_name: name,
+        customer_phone: phone || undefined,
+        delivery_type: isPickup ? 'Retirada' : 'Delivery',
+        address: isPickup ? undefined : address,
+        payment_method: payment,
+        order_notes: notes || undefined,
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.message || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function sendWhatsApp(event) {
   event.preventDefault();
-  if (!count()) return;
+  if (!count() || state.submittingOrder) return;
   const alertBox = $('checkout-alert');
   if (alertBox) {
     alertBox.hidden = true;
@@ -785,33 +919,83 @@ function sendWhatsApp(event) {
   }
   if (!validateCheckoutForm()) return;
 
+  const phone = String(state.menu?.whatsappPhone || '').replace(/\D/g, '');
+  if (!phone) {
+    if (alertBox) {
+      alertBox.innerHTML = `${stateIcons.error}<div><strong>WhatsApp da loja pendente de configuração</strong><span>Cadastre o número oficial de WhatsApp em Cardápio ou Dados da Loja no painel /ury para liberar o envio.</span></div>`;
+      alertBox.hidden = false;
+      alertBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    } else {
+      window.alert('O WhatsApp oficial da loja ainda não foi configurado.');
+    }
+    return;
+  }
+
   const form = new FormData(event.currentTarget);
   const isPickup = form.get('type') === 'pickup';
   const type = isPickup ? 'Retirada no balcão' : 'Entrega';
   const name = String(form.get('name') || '').trim();
   const phoneField = String(form.get('phone') || '').trim();
   const address = String(form.get('address') || '').trim();
+  const payment = String(form.get('payment') || 'PIX').trim();
   const notes = String(form.get('notes') || '').trim();
-  const lines = [`🍔 *NOVO PEDIDO — ${state.menu.restaurantName.toUpperCase()}*`, `*Cliente:* ${name}`, `*Tipo:* ${type}`];
+
+  // Open target window synchronously during the user click gesture to prevent popup blocking
+  const waWindow = window.open('about:blank', '_blank');
+
+  state.submittingOrder = true;
+  const submitBtn = document.querySelector('.cart-footer .whatsapp-button');
+  if (submitBtn) submitBtn.disabled = true;
+
+  let preOrder = null;
+  try {
+    preOrder = await registerPublicPreOrder({
+      name,
+      phone: phoneField,
+      isPickup,
+      address,
+      payment,
+      notes,
+    });
+  } finally {
+    state.submittingOrder = false;
+    if (submitBtn) submitBtn.disabled = !count();
+  }
+
+  const fee = deliveryFee();
+  const orderRef = preOrder?.invoice || '';
+  const lines = [
+    `🍔 *NOVO PEDIDO — ${(state.menu.restaurantName || 'PÉRICLES BURGER').toUpperCase()}*`,
+  ];
+  if (orderRef) lines.push(`*Pré-pedido:* ${orderRef}`);
+  lines.push(`*Cliente:* ${name}`, `*Tipo:* ${type}`);
   if (phoneField) lines.push(`*Telefone:* ${phoneField}`);
   if (!isPickup && address) lines.push(`*Endereço:* ${address}`);
-  lines.push('', '*ITENS:*', ...cartRows().map(formatWhatsAppItem), '', `*TOTAL:* ${money(total())}`, `*Pagamento:* ${form.get('payment')}`);
-  if (notes) lines.push(`*Observações:* ${notes}`);
-  const phone = String(state.menu.whatsappPhone || '').replace(/\D/g, '');
-  if (!phone) {
-    if (alertBox) {
-      alertBox.innerHTML = `${stateIcons.error}<div><strong>WhatsApp da loja não configurado</strong><span>Defina o campo whatsappPhone no menu.json para concluir o envio.</span></div>`;
-      alertBox.hidden = false;
-      alertBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    } else {
-      window.alert('O WhatsApp ainda não está configurado neste cardápio.');
-    }
-    return;
+  lines.push('', '*ITENS:*', ...cartRows().map(formatWhatsAppItem), '');
+  if (!isPickup && fee > 0) {
+    lines.push(`*Subtotal:* ${money(subtotal())}`);
+    lines.push(`*Taxa de entrega:* ${money(fee)}`);
   }
+  lines.push(`*TOTAL:* ${money(total())}`, `*Pagamento:* ${payment}`);
+  if (notes) lines.push(`*Observações:* ${notes}`);
+
   const destination = `https://wa.me/${phone.startsWith('55') ? phone : `55${phone}`}`;
   const whatsappUrl = `${destination}?text=${encodeURIComponent(lines.join('\n'))}`;
-  window.open(whatsappUrl, '_blank', 'noopener');
-  state.orderSent = { url: whatsappUrl, total: money(total()), count: count(), type };
+
+  if (waWindow && !waWindow.closed) {
+    try { waWindow.opener = null; } catch { /* ignore */ }
+    waWindow.location.replace(whatsappUrl);
+  } else {
+    window.location.assign(whatsappUrl);
+  }
+
+  state.orderSent = {
+    url: whatsappUrl,
+    total: money(total()),
+    count: count(),
+    type,
+    orderRef,
+  };
   renderOrderSentBanner();
   $('order-sent-banner')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
 }

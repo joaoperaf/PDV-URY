@@ -2294,6 +2294,29 @@ def make_invoice(
         invoice.submit()
     except Exception as e:
         frappe.throw(_("Error while settling order: {0}").format(e))
+
+    # If settling a pre-order (e.g. from /menu WhatsApp) that had no KOT yet, dispatch to kitchen automatically
+    try:
+        if not frappe.db.exists("URY KOT", {"invoice": invoice.name, "docstatus": 1}):
+            kot_execute(
+                invoice.name,
+                invoice.customer,
+                invoice.restaurant_table,
+                [
+                    {
+                        "item": row.item_code,
+                        "item_name": row.item_name,
+                        "qty": row.qty,
+                        "rate": row.rate,
+                        "comment": row.get("comment") or "",
+                    }
+                    for row in invoice.items
+                ],
+                [],
+                invoice.custom_comments or "",
+            )
+    except Exception as kot_err:
+        frappe.log_error(f"Auto-KOT on payment failed: {kot_err}", "KOT Error")
         
     # Free the table when no other open drafts remain on this table group
 

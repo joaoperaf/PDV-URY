@@ -8,6 +8,7 @@ import {
   Pencil,
   Ban,
   X,
+  ChefHat,
   GitBranch,
   GitMerge,
 } from 'lucide-react';
@@ -110,6 +111,7 @@ export default function Orders() {
   const [showMergeDialog, setShowMergeDialog] = React.useState(false);
   const [orderActionsMenuOpen, setOrderActionsMenuOpen] = React.useState(false);
   const [isPrinting, setIsPrinting] = React.useState(false);
+  const [isSendingToKitchen, setIsSendingToKitchen] = React.useState(false);
   const [canCancelInvoice, setCanCancelInvoice] = React.useState(false);
 
   const statusTypes = useMemo(
@@ -243,6 +245,7 @@ export default function Orders() {
       case 'Draft':
       case 'Unbilled':
         return 'danger';
+      case 'Pending Kitchen':
       case 'Dispatched':
         return 'warning';
       case 'Recently Paid':
@@ -258,11 +261,30 @@ export default function Orders() {
     }
   };
 
-  const getDisplayedStatus = (order: POSInvoice) =>
-    (order.status === 'Draft' || order.status === 'Unbilled') &&
-    order.operational_status === 'Dispatched'
-      ? 'Dispatched'
-      : order.status;
+  const getDisplayedStatus = (order: POSInvoice) => {
+    if (order.status === 'Draft' || order.status === 'Unbilled') {
+      if (order.operational_status === 'Dispatched') return 'Dispatched';
+      if (order.operational_status === 'Pending Kitchen') return 'Pending Kitchen';
+    }
+    return order.status;
+  };
+
+  async function handleSendToKitchen() {
+    if (!selectedOrder) return;
+    setIsSendingToKitchen(true);
+    try {
+      await call.post('ury.ury_pos.api.send_invoice_to_kitchen', {
+        invoice_id: selectedOrder.name,
+      });
+      showToast.success(t('success.order_created'));
+      await fetchOrders();
+      await selectOrder({ ...selectedOrder, operational_status: null });
+    } catch (err) {
+      showToast.error(parseFrappeError(err, t('errors.failed_process_order')));
+    } finally {
+      setIsSendingToKitchen(false);
+    }
+  }
 
   async function handleCancelOrder() {
     if (!selectedOrder) return;
@@ -1051,7 +1073,7 @@ export default function Orders() {
 
             {/* Footer Action Bar */}
             <div className="shrink-0 border-t border-gray-200 p-4 bg-gray-50">
-              <div className="flex items-center gap-3 w-full">
+              <div className="flex items-center gap-2.5 w-full flex-wrap">
                 <Button
                   type="button"
                   variant="outline"
@@ -1070,6 +1092,21 @@ export default function Orders() {
                     <Printer className="w-5 h-5" />
                   )}
                 </Button>
+                {selectedOrder.status === 'Draft' &&
+                  selectedOrder.operational_status === 'Pending Kitchen' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="font-semibold gap-1.5 border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                      onClick={() => {
+                        void handleSendToKitchen();
+                      }}
+                      disabled={isSendingToKitchen}
+                    >
+                      <ChefHat className="w-4 h-4 shrink-0" />
+                      <span>{t('cart.send_to_kitchen')}</span>
+                    </Button>
+                  )}
                 {isOrderEditable(selectedOrder.status) && (
                   <Button
                     type="button"

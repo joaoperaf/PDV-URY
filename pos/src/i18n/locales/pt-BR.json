@@ -561,6 +561,7 @@
     "consolidated": "Consolidado",
     "return": "Devolução / Estorno",
     "dispatched": "Despachado",
+    "pending_kitchen": "Aguardando Cozinha",
     "cancelled": "Cancelado"
   },
   "tabs": {

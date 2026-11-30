@@ -32,8 +32,9 @@ export interface MenuItem extends Omit<APIMenuItem, 'rate' | 'item_image'> {
   description?: string;
   special_dish?: 1 | 0;
   category?: string;
+  accepts_meat_point?: boolean;
   variants?: Array<{ id: string; name: string; price: number }>;
-  addons?: Array<{ id: string; name: string; price: number; category: 'sides' | 'drinks' | 'desserts' }>;
+  addons?: Array<{ id: string; name: string; price: number; category?: 'sides' | 'drinks' | 'desserts' }>;
   selectedVariant?: { id: string; name: string; price: number };
   selectedAddons?: Array<{ id: string; name: string; price: number }>;
   uniqueId?: string;
@@ -382,36 +383,41 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       const cached = sessionStorage.getItem('posProfile');
       if (cached) {
         const profile = JSON.parse(cached);
-        set({ 
-          posProfile: profile, 
+        set({
+          posProfile: profile,
           profileLoading: false,
-          currency: profile.currency || 'BRL'
+          currency: profile.currency || 'BRL',
+          ...(get().deliveryFee === '' && profile.default_delivery_fee > 0
+            ? { deliveryFee: String(profile.default_delivery_fee) }
+            : {}),
         });
-        if (!storage.getItem('currencySymbol')) {
-          await get().fetchCurrencySymbol();
-        }
-        return;
+      } else {
+        set({ profileLoading: true, error: null });
       }
 
-      set({ profileLoading: true, error: null });
       const combinedProfile = await getCombinedPosProfile();
-      
+
       sessionStorage.setItem('posProfile', JSON.stringify(combinedProfile));
-      set({ 
-        posProfile: combinedProfile, 
+      set({
+        posProfile: combinedProfile,
         profileLoading: false,
-        currency: combinedProfile.currency || 'BRL'
+        currency: combinedProfile.currency || 'BRL',
+        ...(get().deliveryFee === '' && (combinedProfile.default_delivery_fee ?? 0) > 0
+          ? { deliveryFee: String(combinedProfile.default_delivery_fee) }
+          : {}),
       });
-      
+
       if (!storage.getItem('currencySymbol')) {
         await get().fetchCurrencySymbol();
       }
     } catch (error) {
       console.error('Error fetching POS profile:', error);
-      set({ 
-        error: t('errors.pos_profile_not_found'),
-        profileLoading: false 
-      });
+      if (!get().posProfile) {
+        set({
+          error: t('errors.pos_profile_not_found'),
+          profileLoading: false,
+        });
+      }
     }
   },
 
@@ -448,6 +454,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         item_image: item.item_image,
         course: item.course,
         course_label: item.course_label || item.course,
+        accepts_meat_point:
+          typeof item.accepts_meat_point === 'boolean' ? item.accepts_meat_point : undefined,
+        addons: Array.isArray(item.addons) ? item.addons : undefined,
         description: item.description || '',
         special_dish: item.special_dish || 0,
         tax_rate: 0,
@@ -455,7 +464,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
       set({ menuItems });
     } catch (error) {
-      set({ error: 'Failed to load menu items' });
+      set({ error: t('common.error_loading_menu_items') });
       console.error('Error loading menu items:', error);
     } finally {
       set({ menuLoading: false });
@@ -478,25 +487,23 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
       set({ menuItems, menuLoading: false });
     } catch (error) {
-      set({ error: 'Failed to load aggregator menu', menuLoading: false });
+      set({ error: t('common.error_loading_menu_items'), menuLoading: false });
       console.error('Error loading aggregator menu:', error);
     }
   },
 
   fetchCategories: async () => {
     try {
-      const cached = sessionStorage.getItem('menuCategories');
-      if (cached) {
-        const categories = JSON.parse(cached);
-        set({ categories });
-        return;
-      }
-
       const courses = await getMenuCourses();
       sessionStorage.setItem('menuCategories', JSON.stringify(courses));
       set({ categories: courses });
     } catch (error) {
-      set({ error: 'Failed to load menu categories' });
+      const cached = sessionStorage.getItem('menuCategories');
+      if (cached) {
+        set({ categories: JSON.parse(cached) });
+        return;
+      }
+      set({ error: t('common.error_loading_menu_items') });
       throw error;
     }
   },

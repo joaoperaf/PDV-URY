@@ -7,6 +7,8 @@ export interface MenuItem {
   rate: number | string;
   course: string;
   course_label?: string;
+  accepts_meat_point?: boolean;
+  addons?: Array<{ id: string; name: string; price: number }>;
   trending?: boolean;
   popular?: boolean;
   recommended?: boolean;

@@ -75,30 +75,105 @@ def resolve_restaurant_menu(branch, room=None, order_type=None, cashier=False):
     if not menu:
         frappe.throw(_("Please set an active menu for Restaurant {0}").format(restaurant))
 
-
-    # Get menu items (your existing code)
-    menu_items = frappe.get_all(
-        "URY Menu Item",
-        filters={"parent": menu, "disabled": 0},
-        fields=["item", "item_name", "rate", "special_dish", "disabled", "course"],
-        order_by="item_name asc"
+    from frappe.utils import cint, flt
+    from ury.ury.api.menu_sync import (
+        _get_addons_by_parent,
+        clean_item_description,
+        ensure_unified_menu_bootstrap,
+        format_course_label,
+        get_courses_metadata,
     )
 
-    menu_items_with_image = [
-        {
-            "item": item.item,
-            "item_name": _(item.item_name) if item.item_name else item.item_name,
-            "rate": item.rate,
-            "special_dish": item.special_dish,
-            "disabled": item.disabled,
-            "item_image": frappe.db.get_value("Item", item.item, "image"),
-            "course": item.course,
-            "course_label": _(item.course) if item.course else item.course,
-        }
-        for item in menu_items
-    ]
-    modified = frappe.db.get_value("URY Menu", menu, "modified")
+    ensure_unified_menu_bootstrap()
+    courses_meta = get_courses_metadata()
 
+    row_fields = ["item", "item_name", "rate", "special_dish", "disabled", "course"]
+    has_is_addon = bool(frappe.db.has_column("URY Menu Item", "is_addon"))
+    has_row_desc = bool(frappe.db.has_column("URY Menu Item", "description"))
+    if has_is_addon:
+        row_fields.append("is_addon")
+    if has_row_desc:
+        row_fields.append("description")
+
+    all_menu_rows = frappe.get_all(
+        "URY Menu Item",
+        filters={"parent": menu, "disabled": 0},
+        fields=row_fields,
+        order_by="item_name asc",
+    )
+
+    all_codes = list({r.item for r in all_menu_rows if r.item})
+    item_docs = (
+        {
+            d.name: d
+            for d in frappe.get_all(
+                "Item",
+                filters={"name": ["in", all_codes]},
+                fields=["name", "item_name", "image", "description", "disabled"],
+            )
+        }
+        if all_codes
+        else {}
+    )
+
+    active_addon_map = {}
+    product_rows = []
+    for row in all_menu_rows:
+        item_doc = item_docs.get(row.item) or {}
+        if cint(item_doc.get("disabled")):
+            continue
+        if has_is_addon and cint(row.get("is_addon")):
+            active_addon_map[row.item] = {
+                "id": row.item,
+                "name": row.item_name or item_doc.get("item_name") or row.item,
+                "price": flt(row.rate or 0, 2),
+            }
+        else:
+            product_rows.append(row)
+
+    addons_by_parent = _get_addons_by_parent([r.item for r in product_rows if r.item])
+
+    menu_items_with_image = []
+    for item in product_rows:
+        item_doc = item_docs.get(item.item) or {}
+        raw_desc = (
+            item.get("description")
+            if (has_row_desc and item.get("description"))
+            else item_doc.get("description")
+        )
+        display_name = _(item.item_name) if item.item_name else item.item_name
+        description = clean_item_description(
+            raw_desc, item_name=item.item_name or "", item_code=item.item or ""
+        )
+        c_meta = courses_meta.get(item.course or "")
+        accepts_meat_point = bool(c_meta["accepts_meat_point"]) if c_meta else False
+        course_label = (
+            c_meta["label"]
+            if c_meta
+            else (format_course_label(item.course) if item.course else item.course)
+        )
+        resolved_addons = [
+            active_addon_map[code]
+            for code in addons_by_parent.get(item.item, [])
+            if code in active_addon_map
+        ]
+
+        menu_items_with_image.append(
+            {
+                "item": item.item,
+                "item_name": display_name,
+                "description": description,
+                "rate": item.rate,
+                "special_dish": item.special_dish,
+                "disabled": item.disabled,
+                "item_image": item_doc.get("image"),
+                "course": item.course,
+                "course_label": course_label,
+                "accepts_meat_point": accepts_meat_point,
+                "addons": resolved_addons,
+            }
+        )
+    modified = frappe.db.get_value("URY Menu", menu, "modified")
 
     return {
         "items": menu_items_with_image,
@@ -121,8 +196,18 @@ def getRestaurantMenu(pos_profile, room=None, order_type=None):
 
 @frappe.whitelist()
 def getMenuCourses():
-    courses = frappe.get_all("URY Menu Course", fields=["name", "icon"])
-    return [{"name": d.name, "label": _(d.name), "icon": d.icon} for d in courses]
+    from ury.ury.api.menu_sync import get_courses_metadata
+
+    courses_meta = get_courses_metadata()
+    return [
+        {
+            "name": meta["name"],
+            "label": meta["label"],
+            "icon": meta["icon"] or None,
+            "accepts_meat_point": meta["accepts_meat_point"],
+        }
+        for meta in courses_meta.values()
+    ]
 
 @frappe.whitelist()
 def getBranch():
@@ -534,7 +619,13 @@ def getPosInvoice(status, limit, limit_start):
                     WHERE kot.invoice = `tabPOS Invoice`.name
                       AND kot.order_status = 'Served'
                       AND kot.docstatus = 1
-                ) THEN 'Dispatched' ELSE NULL END AS operational_status,
+                ) THEN 'Dispatched'
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM `tabURY KOT` kot
+                    WHERE kot.invoice = `tabPOS Invoice`.name
+                      AND kot.docstatus = 1
+                ) THEN 'Pending Kitchen'
+                ELSE NULL END AS operational_status,
                 custom_split_group, custom_split_from,
                 custom_merged_pos_invoice, custom_merged_total,
                 additional_discount_percentage, discount_amount
@@ -563,7 +654,13 @@ def getPosInvoice(status, limit, limit_start):
                     WHERE kot.invoice = `tabPOS Invoice`.name
                       AND kot.order_status = 'Served'
                       AND kot.docstatus = 1
-                ) THEN 'Dispatched' ELSE NULL END AS operational_status,
+                ) THEN 'Dispatched'
+                WHEN NOT EXISTS (
+                    SELECT 1 FROM `tabURY KOT` kot
+                    WHERE kot.invoice = `tabPOS Invoice`.name
+                      AND kot.docstatus = 1
+                ) THEN 'Pending Kitchen'
+                ELSE NULL END AS operational_status,
                 custom_split_group, custom_split_from,
                 custom_merged_pos_invoice, custom_merged_total,
                 additional_discount_percentage, discount_amount
@@ -885,6 +982,21 @@ def getPosProfile():
         else:
             print_type = "socket"
 
+    default_delivery_fee = 0.0
+    whatsapp_phone = ""
+    if pos_profiles.restaurant:
+        rest_fields = []
+        if frappe.db.has_column("URY Restaurant", "default_delivery_fee"):
+            rest_fields.append("default_delivery_fee")
+        if frappe.db.has_column("URY Restaurant", "whatsapp_phone"):
+            rest_fields.append("whatsapp_phone")
+        if rest_fields:
+            rest_meta = frappe.db.get_value(
+                "URY Restaurant", pos_profiles.restaurant, rest_fields, as_dict=True
+            ) or {}
+            default_delivery_fee = float(rest_meta.get("default_delivery_fee") or 0)
+            whatsapp_phone = rest_meta.get("whatsapp_phone") or ""
+
     invoice_details = {
         "pos_profile": pos_profile_name,
         "branch": branch,
@@ -905,8 +1017,9 @@ def getPosProfile():
         "multiple_cashier":multiple_cashier,
         "owner":owner,
         "edit_order_type":edit_order_type,
-        "enable_kot_reprint":enable_kot_reprint
-
+        "enable_kot_reprint":enable_kot_reprint,
+        "default_delivery_fee": default_delivery_fee,
+        "whatsapp_phone": whatsapp_phone,
     }
 
     return invoice_details
@@ -1018,10 +1131,19 @@ def getAggregatorItem(aggregator):
             }
         )
 
-    # Also include any Item Price entries that aren't in the active menu
+    # Also include any Item Price entries that aren't in the active menu (excluding add-ons and paused items)
+    has_is_addon = bool(frappe.db.has_column("URY Menu Item", "is_addon"))
     for code, row in custom_prices.items():
         if code not in seen_codes and not frappe.db.get_value("Item", code, "disabled"):
-            course = frappe.db.get_value("URY Menu Item", {"item": code}, "course")
+            menu_row_meta = frappe.db.get_value(
+                "URY Menu Item",
+                {"item": code},
+                ["course", "disabled"] + (["is_addon"] if has_is_addon else []),
+                as_dict=True,
+            )
+            if menu_row_meta and (menu_row_meta.get("disabled") or menu_row_meta.get("is_addon")):
+                continue
+            course = menu_row_meta.get("course") if menu_row_meta else None
             result.append(
                 {
                     "item": row.item_code,
@@ -1756,64 +1878,21 @@ def merge_bills(primary_invoice, secondary_invoice):
 
 @frappe.whitelist(allow_guest=True)
 def get_public_menu(branch=None):
-    """Retorna o cardápio público da loja para compartilhamento com clientes (Delivery / Retirada)."""
-    if not branch:
-        branch = frappe.db.get_value("URY Restaurant", {}, "branch") or frappe.db.get_value("Branch", {}, "name")
-
-    restaurant_doc = frappe.db.get_value(
-        "URY Restaurant",
-        {"branch": branch} if branch else {},
-        ["name", "active_menu", "branch"],
-        as_dict=True,
+    """Retorna o cardápio público sincronizado da loja para compartilhamento com clientes (Delivery / Retirada)."""
+    from ury.ury.api.menu_sync import (
+        build_public_menu_payload,
+        ensure_unified_menu_bootstrap,
     )
 
-    restaurant_name = restaurant_doc.name if restaurant_doc else (branch or "Péricles Burger")
-    active_menu = restaurant_doc.active_menu if restaurant_doc else None
-
-    if not active_menu:
-        active_menu = frappe.db.get_value("URY Menu", {"branch": branch} if branch else {}, "name")
-
-    items = []
-    if active_menu:
-        menu_rows = frappe.get_all(
-            "URY Menu Item",
-            filters={"parent": active_menu, "disabled": 0},
-            fields=["item", "item_name", "rate", "special_dish", "course"],
-            order_by="idx asc, item_name asc",
-        )
-        for row in menu_rows:
-            item_meta = frappe.db.get_value(
-                "Item", row.item, ["image", "description"], as_dict=True
-            ) or {}
-            items.append(
-                {
-                    "item": row.item,
-                    "item_name": _(row.item_name) if row.item_name else row.item_name,
-                    "rate": float(row.rate or 0),
-                    "special_dish": row.special_dish,
-                    "item_image": item_meta.get("image"),
-                    "description": item_meta.get("description") or "",
-                    "course": row.course,
-                    "course_label": _(row.course) if row.course else (row.course or "Geral"),
-                }
-            )
-
-    company_phone = frappe.db.get_value("Company", {}, "phone_no") or ""
-
-    return {
-        "restaurant_name": restaurant_name,
-        "branch": branch,
-        "menu_name": active_menu,
-        "whatsapp_phone": company_phone,
-        "items": items,
-    }
+    ensure_unified_menu_bootstrap()
+    return build_public_menu_payload(branch=branch)
 
 
 @frappe.whitelist(allow_guest=True)
 def create_public_order(
     items,
     customer_name,
-    customer_phone,
+    customer_phone=None,
     delivery_type="Delivery",
     address=None,
     neighborhood=None,
@@ -1825,8 +1904,15 @@ def create_public_order(
 
     The customer still receives the formatted WhatsApp message, while the
     invoice remains in the POS Orders queue for staff confirmation/payment.
-    Prices and item availability are always resolved from the active menu.
+    Prices, add-ons, and store delivery fee are always resolved server-side.
     """
+    from frappe.utils import flt
+    from ury.ury.doctype.ury_order.ury_order import (
+        _apply_delivery_fee_tax,
+        _compose_order_comments,
+        _get_or_create_walkin_customer,
+    )
+
     if isinstance(items, str):
         items = json.loads(items)
     if not isinstance(items, list) or not items:
@@ -1836,22 +1922,67 @@ def create_public_order(
 
     customer_name = (customer_name or "").strip()[:140]
     customer_phone = (customer_phone or "").strip()[:40]
+    clean_address = (address or "").strip()[:400]
+    if neighborhood and (neighborhood or "").strip():
+        clean_address = (
+            f"{clean_address} — {(neighborhood or '').strip()}"
+            if clean_address
+            else (neighborhood or "").strip()
+        )[:400]
+
     if not customer_name:
         frappe.throw(_("Customer name is required."), frappe.ValidationError)
-    if not customer_phone:
-        frappe.throw(_("Customer phone is required."), frappe.ValidationError)
     if delivery_type not in ("Delivery", "Retirada"):
         frappe.throw(_("Invalid delivery type."), frappe.ValidationError)
-    if delivery_type == "Delivery" and not (address or "").strip():
+    if delivery_type == "Delivery" and not clean_address:
         frappe.throw(_("Delivery address is required."), frappe.ValidationError)
+
+    previous_user = frappe.session.user
+    try:
+        if previous_user == "Guest":
+            frappe.set_user("Administrator")
+        return _create_public_order_elevated(
+            items=items,
+            customer_name=customer_name,
+            customer_phone=customer_phone,
+            delivery_type=delivery_type,
+            clean_address=clean_address,
+            payment_method=payment_method,
+            change_for=change_for,
+            order_notes=order_notes,
+        )
+    finally:
+        if frappe.session.user != previous_user:
+            frappe.set_user(previous_user)
+
+
+def _create_public_order_elevated(
+    items,
+    customer_name,
+    customer_phone,
+    delivery_type,
+    clean_address,
+    payment_method,
+    change_for,
+    order_notes,
+):
+    from frappe.utils import flt
+    from ury.ury.doctype.ury_order.ury_order import (
+        _apply_delivery_fee_tax,
+        _compose_order_comments,
+        _get_or_create_walkin_customer,
+    )
 
     branch = frappe.db.get_value("URY Restaurant", {}, "branch") or frappe.db.get_value(
         "Branch", {}, "name"
     )
+    rest_fields = ["name", "active_menu", "branch"]
+    if frappe.db.has_column("URY Restaurant", "default_delivery_fee"):
+        rest_fields.append("default_delivery_fee")
     restaurant_doc = frappe.db.get_value(
         "URY Restaurant",
         {"branch": branch} if branch else {},
-        ["name", "active_menu", "branch"],
+        rest_fields,
         as_dict=True,
     )
     if not restaurant_doc or not restaurant_doc.active_menu:
@@ -1865,12 +1996,16 @@ def create_public_order(
     menu_rows = frappe.get_all(
         "URY Menu Item",
         filters={"parent": restaurant_doc.active_menu, "disabled": 0},
-        fields=["item", "item_name", "rate"],
+        fields=["item", "item_name", "rate", "course"],
     )
     menu_by_item = {row.item: row for row in menu_rows}
     invoice_items = []
     for raw_item in items:
-        item_code = raw_item.get("item") if isinstance(raw_item, dict) else None
+        item_code = (
+            (raw_item.get("item") or raw_item.get("id"))
+            if isinstance(raw_item, dict)
+            else None
+        )
         try:
             qty = float(raw_item.get("qty", 0))
         except (TypeError, ValueError, AttributeError):
@@ -1879,44 +2014,144 @@ def create_public_order(
             frappe.throw(_("Invalid item quantity."), frappe.ValidationError)
         menu_item = menu_by_item.get(item_code)
         if not menu_item:
-            frappe.throw(_("Item {0} is not available on the active menu.").format(item_code), frappe.ValidationError)
+            frappe.throw(
+                _("Item {0} is not available on the active menu.").format(item_code),
+                frappe.ValidationError,
+            )
 
         item_meta = frappe.db.get_value(
             "Item", item_code, ["item_name", "stock_uom", "description"], as_dict=True
         ) or {}
+        parent_label = item_meta.get("item_name") or menu_item.item_name or item_code
+
+        raw_addons = raw_item.get("addons") if isinstance(raw_item, dict) else None
+        addon_summary_parts = []
+        linked_addon_lines = []
+        if isinstance(raw_addons, list):
+            for addon_entry in raw_addons:
+                if not isinstance(addon_entry, dict):
+                    continue
+                addon_code = addon_entry.get("id") or addon_entry.get("item")
+                addon_qty_per_unit = flt(addon_entry.get("qty") or addon_entry.get("quantity") or 0)
+                if not addon_code or addon_qty_per_unit <= 0:
+                    continue
+                addon_menu_row = menu_by_item.get(addon_code)
+                if not addon_menu_row:
+                    frappe.throw(
+                        _("Item {0} is not available on the active menu.").format(addon_code),
+                        frappe.ValidationError,
+                    )
+                addon_meta = frappe.db.get_value(
+                    "Item", addon_code, ["item_name", "stock_uom"], as_dict=True
+                ) or {}
+                addon_label = addon_meta.get("item_name") or addon_menu_row.item_name or addon_code
+                addon_summary_parts.append(f"+{int(addon_qty_per_unit) if addon_qty_per_unit == int(addon_qty_per_unit) else addon_qty_per_unit}x {addon_label}")
+                linked_addon_lines.append(
+                    {
+                        "item_code": addon_code,
+                        "item_name": addon_label,
+                        "description": addon_label,
+                        "qty": flt(addon_qty_per_unit * qty, 3),
+                        "uom": addon_meta.get("stock_uom") or "Nos",
+                        "stock_uom": addon_meta.get("stock_uom") or "Nos",
+                        "rate": float(addon_menu_row.rate or 0),
+                        "warehouse": pos_profile.warehouse,
+                        "comment": f"Adicional p/ {parent_label}"[:500],
+                    }
+                )
+
+        note_tokens = []
+        meat_point = (raw_item.get("meat_point") or "").strip() if isinstance(raw_item, dict) else ""
+        if meat_point:
+            note_tokens.append(meat_point)
+        raw_note = (raw_item.get("notes") or "").strip() if isinstance(raw_item, dict) else ""
+        if raw_note:
+            note_tokens.append(raw_note)
+        note_tokens.extend(addon_summary_parts)
+
         invoice_items.append(
             {
                 "item_code": item_code,
-                "item_name": item_meta.get("item_name") or menu_item.item_name or item_code,
-                "description": item_meta.get("description") or "",
+                "item_name": parent_label,
+                "description": item_meta.get("description") or parent_label,
                 "qty": qty,
-                "uom": item_meta.get("stock_uom"),
-                "stock_uom": item_meta.get("stock_uom"),
+                "uom": item_meta.get("stock_uom") or "Nos",
+                "stock_uom": item_meta.get("stock_uom") or "Nos",
                 "rate": float(menu_item.rate or 0),
                 "warehouse": pos_profile.warehouse,
-                "comment": (raw_item.get("notes") or "")[:500],
+                **({"custom_course": menu_item.course} if menu_item.course else {}),
+                "comment": " | ".join(note_tokens)[:500],
             }
         )
+        invoice_items.extend(linked_addon_lines)
 
-    customer = frappe.db.get_value("Customer", {"mobile_number": customer_phone}, "name")
+    customer = None
+    if customer_phone:
+        customer = frappe.db.get_value("Customer", {"mobile_number": customer_phone}, "name")
+    if not customer and customer_name:
+        customer = frappe.db.get_value(
+            "Customer", {"customer_name": customer_name, "disabled": 0}, "name"
+        )
     if not customer:
-        customer = frappe.get_doc(
-            {
+        if customer_phone or customer_name:
+            cust_data = {
                 "doctype": "Customer",
                 "customer_name": customer_name,
-                "mobile_number": customer_phone,
                 "customer_group": frappe.db.exists("Customer Group", "Individual")
                 or frappe.db.get_value("Customer Group", {}, "name"),
                 "territory": frappe.db.exists("Territory", "All Territories")
                 or frappe.db.get_value("Territory", {}, "name"),
             }
-        ).insert(ignore_permissions=True).name
+            if customer_phone:
+                cust_data["mobile_number"] = customer_phone
+            if clean_address:
+                cust_data["customer_details"] = clean_address
+                cust_data["primary_address"] = clean_address
+            customer = frappe.get_doc(cust_data).insert(ignore_permissions=True).name
+        else:
+            customer = _get_or_create_walkin_customer()
+    elif clean_address:
+        frappe.db.set_value(
+            "Customer",
+            customer,
+            {"customer_details": clean_address, "primary_address": clean_address},
+            update_modified=False,
+        )
+
+    # Resolve active shift cashier/waiter if POS is open
+    active_cashier = frappe.db.get_value(
+        "POS Opening Entry",
+        {"branch": branch, "status": "Open", "docstatus": 1},
+        "user",
+    )
+    if not active_cashier:
+        applicable = [u.user for u in (pos_profile.applicable_for_users or [])]
+        active_cashier = applicable[0] if applicable else "Administrator"
+
+    extra_notes = [
+        f"[WhatsApp · {customer_name}]",
+        f"Pagamento informado: {(payment_method or '').strip()}" if (payment_method or "").strip() else None,
+        f"Troco para: {(change_for or '').strip()}" if (change_for or "").strip() else None,
+        f"Obs.: {(order_notes or '').strip()}" if (order_notes or "").strip() else None,
+    ]
+    composed_comments = _compose_order_comments(
+        comments="\n".join(filter(None, extra_notes)),
+        delivery_address=clean_address if delivery_type == "Delivery" else None,
+    )[:1400]
+
+    effective_order_type = "Delivery" if delivery_type == "Delivery" else "Take Away"
+    store_delivery_fee = (
+        flt(restaurant_doc.get("default_delivery_fee") or 0, 2)
+        if effective_order_type == "Delivery"
+        else 0.0
+    )
 
     invoice = frappe.new_doc("POS Invoice")
     invoice.update(
         {
             "is_pos": 1,
             "update_stock": 1,
+            "disable_rounded_total": 1,
             "naming_series": frappe.db.get_value(
                 "URY Restaurant", restaurant_doc.name, "invoice_series_prefix"
             ),
@@ -1925,9 +2160,11 @@ def create_public_order(
             "pos_profile": pos_profile_name,
             "company": pos_profile.company,
             "warehouse": pos_profile.warehouse,
+            "cashier": active_cashier,
+            "waiter": active_cashier,
             "customer": customer,
             "mobile_number": customer_phone,
-            "order_type": delivery_type if delivery_type == "Delivery" else "Take Away",
+            "order_type": effective_order_type,
             "selling_price_list": frappe.db.get_value(
                 "Price List", {"restaurant_menu": restaurant_doc.active_menu, "enabled": 1}, "name"
             ),
@@ -1936,31 +2173,67 @@ def create_public_order(
             ),
             "invoice_printed": 0,
             "invoice_created": 0,
-            "custom_comments": "\n".join(
-                filter(
-                    None,
-                    [
-                        "[Pedido pelo cardápio digital]",
-                        f"Endereço: {(address or '').strip()}",
-                        f"Bairro/Referência: {(neighborhood or '').strip()}",
-                        f"Pagamento informado: {(payment_method or '').strip()}",
-                        f"Troco para: {(change_for or '').strip()}",
-                        f"Observações: {(order_notes or '').strip()}",
-                    ],
-                )
-            )[:1400],
+            "custom_comments": composed_comments,
         }
     )
     for item in invoice_items:
         invoice.append("items", item)
 
     invoice.set_missing_values()
+    _apply_delivery_fee_tax(
+        invoice, pos_profile, effective_order_type, store_delivery_fee
+    )
     invoice.calculate_taxes_and_totals()
     invoice.insert(ignore_permissions=True)
 
     return {
         "invoice": invoice.name,
+        "order_number": invoice.get("custom_ury_order_number") or invoice.name,
         "status": "Draft",
-        "grand_total": invoice.grand_total,
+        "subtotal": flt(invoice.net_total, 2),
+        "delivery_fee": store_delivery_fee,
+        "grand_total": flt(invoice.grand_total, 2),
         "message": _("Order received and awaiting payment confirmation."),
     }
+
+
+@frappe.whitelist()
+def send_invoice_to_kitchen(invoice_id):
+    """Approve an unconfirmed Draft POS Invoice (e.g. from /menu WhatsApp) and generate its KOT."""
+    from ury.ury.api.ury_kot_generate import kot_execute
+
+    if not invoice_id:
+        frappe.throw(_("Order reference is required."), frappe.ValidationError)
+
+    invoice = frappe.get_doc("POS Invoice", invoice_id)
+    if not frappe.has_permission("POS Invoice", "write", doc=invoice):
+        frappe.throw(_("Not permitted to update this order."), frappe.PermissionError)
+
+    if invoice.docstatus != 0:
+        frappe.throw(_("Only open orders can be sent to the kitchen."), frappe.ValidationError)
+
+    already_sent = frappe.db.exists(
+        "URY KOT", {"invoice": invoice.name, "docstatus": 1}
+    )
+    if already_sent:
+        return {"invoice": invoice.name, "already_sent": True}
+
+    items_payload = [
+        {
+            "item": row.item_code,
+            "item_name": row.item_name,
+            "qty": row.qty,
+            "rate": row.rate,
+            "comment": row.get("comment") or "",
+        }
+        for row in invoice.items
+    ]
+    kot_execute(
+        invoice.name,
+        invoice.customer,
+        invoice.restaurant_table,
+        items_payload,
+        [],
+        invoice.custom_comments or "",
+    )
+    return {"invoice": invoice.name, "sent": True}

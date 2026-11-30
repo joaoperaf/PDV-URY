@@ -515,7 +515,8 @@
     "recently_paid": "Payé récemment",
     "paid": "Payé",
     "consolidated": "Consolidé",
-    "return": "Retour"
+    "return": "Retour",
+    "pending_kitchen": "En attente cuisine"
   },
   "tabs": {
     "new_order": "Nouvelle commande",

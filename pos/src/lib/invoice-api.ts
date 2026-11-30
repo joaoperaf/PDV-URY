@@ -19,7 +19,7 @@ export interface POSInvoice {
   custom_comments?: string | null;
   status: 'Draft' | 'Unbilled' | 'Recently Paid' | 'Paid' | 'Consolidated' | 'Return' | 'Cancelled';
   cancel_reason?: string | null;
-  operational_status?: 'Dispatched' | null;
+  operational_status?: 'Dispatched' | 'Pending Kitchen' | null;
   mobile_number: string;
   posting_date: string;
   rounded_total: number;

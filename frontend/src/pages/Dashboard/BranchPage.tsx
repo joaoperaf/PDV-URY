@@ -25,6 +25,8 @@ interface RestaurantData {
   company?: string;
   invoice_series_prefix?: string;
   aggregator_series_prefix?: string;
+  whatsapp_phone?: string;
+  default_delivery_fee?: number;
   address?: string;
   active_menu?: string;
   default_room?: string;
@@ -166,6 +168,7 @@ export const BranchPage: React.FC = () => {
           doctype: 'URY Restaurant',
           filters: [['branch', '=', branchName]],
           fields: ['name', 'company', 'invoice_series_prefix', 'aggregator_series_prefix',
+            'whatsapp_phone', 'default_delivery_fee',
             'address', 'active_menu', 'default_room', 'room_wise_menu',
             'order_type_wise_menu', 'menu_for_room', 'order_type_menu', 'default_tax_template'],
           limit: 1,
@@ -182,6 +185,11 @@ export const BranchPage: React.FC = () => {
           setRestaurantForm({
             invoice_series_prefix: restaurant.invoice_series_prefix || '',
             aggregator_series_prefix: restaurant.aggregator_series_prefix || '',
+            whatsapp_phone: restaurant.whatsapp_phone || '',
+            default_delivery_fee:
+              restaurant.default_delivery_fee !== undefined && restaurant.default_delivery_fee !== null
+                ? String(restaurant.default_delivery_fee)
+                : '0',
             tax_id: restaurant.tax_id || '',
             active_menu: restaurant.active_menu || '',
             default_room: restaurant.default_room || '',
@@ -305,12 +313,19 @@ export const BranchPage: React.FC = () => {
       return;
     }
 
+    const parsedDefaultFee = Math.max(
+      0,
+      parseFloat(String(restaurantForm.default_delivery_fee ?? '0').replace(',', '.')) || 0
+    );
+
     const original = {
       branch_name: (selectedBranch.branch_name || selectedBranch.name || '').trim(),
       address: (branchData?.address || '').trim(),
       custom_no_taxes: branchData?.custom_no_taxes ? 1 : 0,
       invoice_series_prefix: (restaurantData?.invoice_series_prefix || '').trim(),
       aggregator_series_prefix: (restaurantData?.aggregator_series_prefix || '').trim(),
+      whatsapp_phone: (restaurantData?.whatsapp_phone || '').trim(),
+      default_delivery_fee: Number(restaurantData?.default_delivery_fee || 0),
       tax_id: (restaurantData?.tax_id || '').trim(),
       active_menu: restaurantData?.active_menu || '',
       default_room: restaurantData?.default_room || '',
@@ -336,6 +351,8 @@ export const BranchPage: React.FC = () => {
       custom_no_taxes: branchForm.custom_no_taxes ? 1 : 0,
       invoice_series_prefix: (restaurantForm.invoice_series_prefix || '').trim(),
       aggregator_series_prefix: (restaurantForm.aggregator_series_prefix || '').trim(),
+      whatsapp_phone: (restaurantForm.whatsapp_phone || '').trim(),
+      default_delivery_fee: parsedDefaultFee,
       tax_id: (restaurantForm.tax_id || '').trim(),
       active_menu: restaurantForm.active_menu || '',
       default_room: restaurantForm.default_room || '',
@@ -387,14 +404,18 @@ export const BranchPage: React.FC = () => {
       // Save URY Restaurant fields if it exists
       if (restaurantData) {
         let currentRestaurantName = restaurantData.name;
-        const newRestaurantName = `${branchForm.branch_name.trim()} Restaurant`;
-        if (newRestaurantName !== restaurantData.name) {
-          await call('frappe.client.rename_doc', {
-            doctype: 'URY Restaurant',
-            old_name: restaurantData.name,
-            new_name: newRestaurantName,
-          });
-          currentRestaurantName = newRestaurantName;
+        const branchWasRenamed =
+          branchForm.branch_name && branchForm.branch_name.trim() !== selectedBranch.name;
+        if (branchWasRenamed) {
+          const newRestaurantName = branchForm.branch_name.trim();
+          if (newRestaurantName !== restaurantData.name) {
+            await call('frappe.client.rename_doc', {
+              doctype: 'URY Restaurant',
+              old_name: restaurantData.name,
+              new_name: newRestaurantName,
+            });
+            currentRestaurantName = newRestaurantName;
+          }
         }
 
         const updatedDoc = {
@@ -403,6 +424,8 @@ export const BranchPage: React.FC = () => {
           branch: branchForm.branch_name.trim(),
           invoice_series_prefix: restaurantForm.invoice_series_prefix,
           aggregator_series_prefix: restaurantForm.aggregator_series_prefix,
+          whatsapp_phone: (restaurantForm.whatsapp_phone || '').trim(),
+          default_delivery_fee: parsedDefaultFee,
           tax_id: restaurantForm.tax_id,
           active_menu: restaurantForm.active_menu,
           default_room: restaurantForm.default_room,
@@ -508,6 +531,28 @@ export const BranchPage: React.FC = () => {
                     onChange={(e) => setBranchForm(p => ({ ...p, address: e.target.value }))}
                     disabled={!isEditMode}
                     className="rounded-lg"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700">WhatsApp Oficial de Pedidos</label>
+                  <Input
+                    type="tel"
+                    placeholder="Ex: (11) 99999-9999"
+                    value={restaurantForm.whatsapp_phone || ''}
+                    onChange={(e) => setRestaurantForm(p => ({ ...p, whatsapp_phone: e.target.value }))}
+                    disabled={!isEditMode || !restaurantData}
+                    className="rounded-lg"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-gray-700">Taxa de Entrega Padrão (R$)</label>
+                  <Input
+                    inputMode="decimal"
+                    placeholder="0,00"
+                    value={restaurantForm.default_delivery_fee ?? '0'}
+                    onChange={(e) => setRestaurantForm(p => ({ ...p, default_delivery_fee: e.target.value }))}
+                    disabled={!isEditMode || !restaurantData}
+                    className="rounded-lg tabular-nums"
                   />
                 </div>
               </div>

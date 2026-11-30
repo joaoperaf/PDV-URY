@@ -21,6 +21,8 @@ export interface PosProfileLimited {
   multiple_cashier: number;
   owner: string;
   edit_order_type?: number;
+  default_delivery_fee?: number;
+  whatsapp_phone?: string;
 }
 
 export interface PosProfileLimitedResponse {
@@ -85,6 +87,8 @@ export interface PosProfileCombined extends PosProfileFull {
   edit_order_type?: number;
   view_all_status?: number;
   custom_daily_pos_close?: number;
+  default_delivery_fee?: number;
+  whatsapp_phone?: string;
 }
 
 export interface Currency {
@@ -135,6 +139,8 @@ export async function getCombinedPosProfile(): Promise<PosProfileCombined> {
     enable_discount: limitedProfile.enable_discount,
     multiple_cashier: limitedProfile.multiple_cashier,
     edit_order_type: limitedProfile.edit_order_type,
+    default_delivery_fee: limitedProfile.default_delivery_fee ?? 0,
+    whatsapp_phone: limitedProfile.whatsapp_phone ?? '',
   };
 
   return combinedProfile;

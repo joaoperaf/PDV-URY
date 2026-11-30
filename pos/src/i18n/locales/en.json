@@ -561,6 +561,7 @@
     "consolidated": "Consolidated",
     "return": "Return",
     "dispatched": "Dispatched",
+    "pending_kitchen": "Awaiting Kitchen",
     "cancelled": "Cancelled"
   },
   "tabs": {
