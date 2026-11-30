@@ -59,8 +59,11 @@ export const BranchProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         const res = await call<any>('ury.ury.api.minimal.business_setup.get_branches');
         const list = Array.isArray(res) ? res : (Array.isArray(res?.message) ? res.message : []);
         setBranches(list);
-        if (list.length === 1 && activeBranchId === 'all') {
-          setActiveBranchId(list[0].id || list[0].name);
+        if (list.length === 1) {
+          const singleId = list[0].id || list[0].name;
+          if (activeBranchId !== singleId) {
+            setActiveBranchId(singleId);
+          }
         }
       } catch {
         // Handle error without fallback

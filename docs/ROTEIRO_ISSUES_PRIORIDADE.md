@@ -22,10 +22,10 @@
 
 ## 🟡 Prioridade 2 (P2) — Limpeza de Tela e Enxugamento (Fazer em Seguida)
 
-- [x] **5º · Issue [#35](https://github.com/joaoperaf/PDV-URY/issues/35) — Limpeza dos Cadastros: Loja, Caixa e Equipe (`/ury`)** *(Concluída)*
+- [x] **5º · Issue [#35](https://github.com/joaoperaf/PDV-URY/issues/35) — Limpeza dos Cadastros: Loja, Caixa e Equipe (`/ury`)** *(Concluída — PR #45)*
   - **O que resolve:** Tira Salão, Mesas e Almoxarifado da frente; inclui WhatsApp/Taxa de Entrega nos Dados da Loja; e simplifica Usuários para só **3 cargos** (*Dono*, *Caixa*, *Cozinha*) definindo a senha na hora.
 
-- [ ] **6º · Issue [#34](https://github.com/joaoperaf/PDV-URY/issues/34) — Dashboard Direto ao Ponto (`/ury/dashboard`)**
+- [x] **6º · Issue [#34](https://github.com/joaoperaf/PDV-URY/issues/34) — Dashboard Direto ao Ponto (`/ury/dashboard`)** *(Concluída)*
   - **O que resolve:** Junta os gráficos repetidos de horário em um só, adiciona filtro **"Ontem"**, esconde o seletor *"Todas as Filiais"* (para 1 loja) e esconde o atalho técnico do ERP.
 
 - [ ] **7º · Issue [#37](https://github.com/joaoperaf/PDV-URY/issues/37) — Cozinha KDS Única + Desativar Módulos sem Uso**

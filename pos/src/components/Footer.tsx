@@ -53,7 +53,7 @@ const Footer = () => {
               className={({ isActive }) =>
                 cn(
                   'flex flex-col items-center justify-center min-h-11 min-w-0 flex-1 md:flex-none p-1 md:p-2 rounded-lg text-gray-700 hover:bg-gray-100 transition-colors',
-                  isActive && 'text-blue-600 font-semibold'
+                  isActive && 'bg-blue-50 text-blue-700 font-semibold ring-1 ring-blue-200/80'
                 )
               }
             >

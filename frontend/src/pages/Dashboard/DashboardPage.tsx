@@ -7,6 +7,7 @@ import {
   RefreshCw,
   ArrowRight,
   Building2,
+  Calendar,
 } from 'lucide-react';
 import { useBranchContext } from '../../context/BranchContext';
 import KPIGrid from './KPIGrid';
@@ -21,16 +22,19 @@ import {
   TransactionRecord,
 } from '../../services/dashboard';
 
-const PERIOD_OPTIONS: Array<{ id: DashboardPeriod; label: string }> = [
+const PERIOD_OPTIONS: Array<{ id: Exclude<DashboardPeriod, 'custom'>; label: string }> = [
   { id: 'today', label: 'Hoje' },
+  { id: 'yesterday', label: 'Ontem' },
   { id: '7d', label: '7 dias' },
   { id: '30d', label: '30 dias' },
 ];
 
 export const DashboardPage: React.FC = () => {
-  const { activeBranchId, activeBranch } = useBranchContext();
+  const { activeBranchId, activeBranch, branches } = useBranchContext();
 
   const [period, setPeriod] = useState<DashboardPeriod>('today');
+  const [customDate, setCustomDate] = useState<string>('');
+
   const [alerts, setAlerts] = useState<DashboardAlert[]>([]);
   const [alertsLoading, setAlertsLoading] = useState<boolean>(true);
   const [alertsError, setAlertsError] = useState<string | null>(null);
@@ -68,7 +72,7 @@ export const DashboardPage: React.FC = () => {
     setSummaryLoading(true);
     setSummaryError(null);
     try {
-      const data = await dashboardService.getSummary(activeBranchId, period);
+      const data = await dashboardService.getSummary(activeBranchId, period, customDate);
       setSummary(data);
     } catch (err) {
       setSummaryError(
@@ -77,13 +81,13 @@ export const DashboardPage: React.FC = () => {
     } finally {
       setSummaryLoading(false);
     }
-  }, [activeBranchId, period]);
+  }, [activeBranchId, period, customDate]);
 
   const fetchCharts = useCallback(async () => {
     setChartsLoading(true);
     setChartsError(null);
     try {
-      const data = await dashboardService.getCharts(activeBranchId, period);
+      const data = await dashboardService.getCharts(activeBranchId, period, customDate);
       setChartsData(data);
     } catch (err) {
       setChartsError(
@@ -92,7 +96,7 @@ export const DashboardPage: React.FC = () => {
     } finally {
       setChartsLoading(false);
     }
-  }, [activeBranchId, period]);
+  }, [activeBranchId, period, customDate]);
 
   const fetchTransactions = useCallback(async () => {
     setTxLoading(true);
@@ -124,6 +128,7 @@ export const DashboardPage: React.FC = () => {
   }, [refreshAll]);
 
   const isAnyLoading = alertsLoading || summaryLoading || chartsLoading || txLoading;
+  const hasMultipleBranches = branches.length > 1;
   const branchDisplayName =
     activeBranchId === 'all'
       ? 'Todas as Filiais'
@@ -133,37 +138,57 @@ export const DashboardPage: React.FC = () => {
     ? lastUpdatedAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     : null;
 
+  const handleSelectPresetPeriod = (nextPeriod: DashboardPeriod) => {
+    setPeriod(nextPeriod);
+    if (nextPeriod !== 'custom') {
+      setCustomDate('');
+    }
+  };
+
+  const handleCustomDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+    if (!val) {
+      setCustomDate('');
+      setPeriod('today');
+      return;
+    }
+    setCustomDate(val);
+    setPeriod('custom');
+  };
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
+    <div className="space-y-5 max-w-7xl mx-auto">
       {/* Top Operational Header & Period Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
               Painel Operacional
             </h1>
-            <Badge className="bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5">
-              <Building2 className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
-              <span>{branchDisplayName}</span>
-            </Badge>
+            {hasMultipleBranches && (
+              <Badge className="bg-slate-100 text-slate-800 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5">
+                <Building2 className="w-3.5 h-3.5 text-slate-600" aria-hidden="true" />
+                <span>{branchDisplayName}</span>
+              </Badge>
+            )}
           </div>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            Alertas da operação, desempenho de vendas, canais de delivery e movimentações recentes.
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+            Faturamento, fila da chapa, canais de venda e últimos pedidos em tempo real.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Selecionar período de análise"
-            className="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200"
+            className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1 border border-slate-200"
           >
             {PERIOD_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
                 aria-pressed={period === opt.id}
-                onClick={() => setPeriod(opt.id)}
+                onClick={() => handleSelectPresetPeriod(opt.id)}
                 className={cn(
                   'min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
                   period === opt.id
@@ -174,6 +199,27 @@ export const DashboardPage: React.FC = () => {
                 {opt.label}
               </button>
             ))}
+          </div>
+
+          {/* Specific Date Picker */}
+          <div className="relative flex items-center">
+            <Calendar
+              className="w-3.5 h-3.5 text-slate-600 absolute left-3 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="date"
+              aria-label="Escolher data específica"
+              value={customDate}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={handleCustomDateChange}
+              className={cn(
+                'min-h-10 pl-8 pr-2.5 py-1.5 rounded-xl border text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                period === 'custom'
+                  ? 'bg-blue-50 border-blue-300 text-blue-900'
+                  : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
+              )}
+            />
           </div>
 
           <Button
@@ -190,7 +236,7 @@ export const DashboardPage: React.FC = () => {
             />
             <span>Atualizar</span>
             {updatedLabel && (
-              <span className="hidden lg:inline text-slate-500 font-normal tabular-nums">
+              <span className="hidden xl:inline text-slate-600 font-normal tabular-nums">
                 • {updatedLabel}
               </span>
             )}
@@ -198,15 +244,15 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* 1. Actionable Operational Alerts First (Issue #16 Hierarchy #1) */}
+      {/* 1. Actionable Operational Alerts (compact single-line confirmation when all clear) */}
       <section aria-label="Alertas operacionais">
         {alertsLoading && alerts.length === 0 && !alertsError ? (
           <div
             role="status"
             aria-busy="true"
-            className="h-14 rounded-xl border border-slate-200 bg-white px-4 flex items-center motion-safe:animate-pulse"
+            className="h-10 rounded-xl border border-slate-200 bg-white px-4 flex items-center motion-safe:animate-pulse"
           >
-            <div className="h-4 w-64 rounded bg-slate-200" />
+            <div className="h-3.5 w-56 rounded bg-slate-200" />
           </div>
         ) : alertsError ? (
           <div
@@ -236,7 +282,7 @@ export const DashboardPage: React.FC = () => {
                   key={alert.id}
                   role="alert"
                   className={cn(
-                    'rounded-xl border px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs',
+                    'rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs',
                     isHigh
                       ? 'bg-red-50 border-red-200 text-red-950'
                       : 'bg-amber-50 border-amber-200 text-amber-950',
@@ -292,28 +338,22 @@ export const DashboardPage: React.FC = () => {
         ) : (
           <div
             role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-emerald-950"
+            className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950"
           >
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
-              <span className="font-semibold">
-                Operação sem pendências críticas no momento — KDS, turnos de caixa e integrações em dia.
+              <span className="font-medium">
+                Operação em dia — KDS, turnos de caixa e integrações sem pendências críticas.
               </span>
             </div>
-            <div className="flex items-center gap-3 text-xs font-semibold">
-              <a href="/pos/pos" className="text-emerald-900 hover:underline">
-                Ir ao PDV
-              </a>
-              <span aria-hidden="true" className="text-emerald-400">•</span>
-              <Link to="/reports" className="text-emerald-900 hover:underline">
-                Relatórios
-              </Link>
-            </div>
+            <Link to="/reports" className="font-semibold text-emerald-900 hover:underline">
+              Ver relatórios
+            </Link>
           </div>
         )}
       </section>
 
-      {/* 2 & 3. Period KPIs & Operational Queue */}
+      {/* 2. Period KPIs & Live Operational Queue */}
       <KPIGrid
         summary={summary}
         loading={summaryLoading}
@@ -321,17 +361,17 @@ export const DashboardPage: React.FC = () => {
         onRetry={fetchSummary}
       />
 
-      {/* 4 & 5. Operational Analytics (Sales/Orders Trend, Channels, Peak Hours, Top Items & Payments) */}
+      {/* 3. Unified Temporal Chart + Channels + Top 5 Products + Payment Methods */}
       <AnalyticsCharts
         chartsData={chartsData}
         loading={chartsLoading}
         error={chartsError}
         period={period}
         onRetry={fetchCharts}
-        onSelectPeriod={setPeriod}
+        onSelectPeriod={handleSelectPresetPeriod}
       />
 
-      {/* 6. Recent POS Transactions */}
+      {/* 4. Recent POS Transactions */}
       <ReportWidgets
         recentTransactions={recentTransactions}
         loading={txLoading}

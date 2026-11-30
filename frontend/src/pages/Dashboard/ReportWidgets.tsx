@@ -15,17 +15,17 @@ interface ReportWidgetsProps {
 function formatOrderTypeLabel(orderType?: string): string {
   switch (orderType) {
     case 'Delivery':
-      return 'Delivery';
+      return 'Entrega';
     case 'Aggregators':
-      return 'App / iFood';
+      return 'iFood / App';
     case 'Take Away':
       return 'Retirada';
     case 'Phone In':
-      return 'Telefone / Whats';
+      return 'WhatsApp';
     case 'Dine In':
-      return 'Local';
+      return 'Balcão';
     default:
-      return orderType || 'Delivery';
+      return orderType || 'Entrega';
   }
 }
 
@@ -38,7 +38,7 @@ function formatStatusBadge(status: string, docstatus?: number) {
   }
   if (status === 'Paid' || status === 'Consolidated' || status === 'Submitted') {
     return {
-      label: status === 'Consolidated' ? 'Consolidado' : 'Pago',
+      label: 'Pago',
       className: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
     };
   }
@@ -46,6 +46,18 @@ function formatStatusBadge(status: string, docstatus?: number) {
     label: 'Em Aberto',
     className: 'bg-amber-50 text-amber-900 border border-amber-200',
   };
+}
+
+function formatShortOrderNumber(tx: TransactionRecord): string {
+  if (tx.custom_ury_order_number !== undefined && tx.custom_ury_order_number !== null && String(tx.custom_ury_order_number).trim() !== '') {
+    return `#${String(tx.custom_ury_order_number).replace(/^#/, '')}`;
+  }
+  const trailingDigits = String(tx.name || '').match(/(\d+)\s*$/);
+  if (trailingDigits) {
+    const num = parseInt(trailingDigits[1], 10);
+    return `#${Number.isFinite(num) ? num : trailingDigits[1]}`;
+  }
+  return tx.name;
 }
 
 function formatPostingDateTime(postingDate?: string, postingTime?: string): string {
@@ -63,16 +75,16 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
   onRetry,
 }) => {
   return (
-    <section aria-label="Transações recentes do PDV">
-      <Card padding="none" className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+    <section aria-label="Últimos pedidos do PDV">
+      <Card padding="none" className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         <CardHeader className="border-b border-slate-200 bg-slate-50/70 px-4 sm:px-6 py-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <CardTitle className="text-base sm:text-lg font-bold text-slate-900">
-                Movimentações Recentes do PDV
+                Movimentações Recentes
               </CardTitle>
               <p className="text-xs text-slate-600 mt-0.5">
-                Últimas faturas registradas, pedidos em aberto e cancelamentos
+                Últimos pedidos registrados no caixa, em aberto ou concluídos
               </p>
             </div>
 
@@ -80,7 +92,7 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
               to="/reports/daywise-invoices"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
             >
-              <span>Relatório de faturas</span>
+              <span>Ver histórico completo</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
@@ -96,7 +108,7 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
           ) : error ? (
             <StateMessage
               variant="error"
-              title="Não foi possível carregar as transações recentes"
+              title="Não foi possível carregar as movimentações recentes"
               description={error}
               actionLabel="Tentar novamente"
               onAction={onRetry}
@@ -105,8 +117,8 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
           ) : recentTransactions.length === 0 ? (
             <StateMessage
               variant="empty"
-              title="Nenhuma transação registrada para esta filial"
-              description="As faturas abertas, pagas ou canceladas no PDV aparecerão automaticamente nesta tabela."
+              title="Nenhuma movimentação registrada"
+              description="Os pedidos lançados, pagos ou cancelados no PDV aparecerão automaticamente aqui."
               actionLabel={onRetry ? 'Atualizar lista' : undefined}
               onAction={onRetry}
               className="min-h-52 py-8"
@@ -116,25 +128,40 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
                   <tr>
-                    <th className="px-4 sm:px-6 py-3">Pedido / Fatura</th>
-                    <th className="px-4 sm:px-6 py-3">Cliente</th>
-                    <th className="px-4 sm:px-6 py-3">Canal</th>
-                    <th className="px-4 sm:px-6 py-3 hidden md:table-cell">Data e Hora</th>
-                    <th className="px-4 sm:px-6 py-3">Status</th>
-                    <th className="px-4 sm:px-6 py-3 text-right">Valor</th>
+                    <th scope="col" className="px-4 sm:px-6 py-3">
+                      Pedido
+                    </th>
+                    <th scope="col" className="px-4 sm:px-6 py-3">
+                      Cliente
+                    </th>
+                    <th scope="col" className="px-4 sm:px-6 py-3">
+                      Canal
+                    </th>
+                    <th scope="col" className="px-4 sm:px-6 py-3 hidden md:table-cell">
+                      Data e Hora
+                    </th>
+                    <th scope="col" className="px-4 sm:px-6 py-3">
+                      Status
+                    </th>
+                    <th scope="col" className="px-4 sm:px-6 py-3 text-right">
+                      Valor
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 font-medium text-slate-700">
                   {recentTransactions.map((tx) => {
                     const statusInfo = formatStatusBadge(tx.status, tx.docstatus);
+                    const shortOrder = formatShortOrderNumber(tx);
                     return (
                       <tr key={tx.name} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 sm:px-6 py-3.5 font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                          {tx.custom_ury_order_number ? `#${tx.custom_ury_order_number} · ` : ''}
-                          <span className="text-blue-700">{tx.name}</span>
+                        <td
+                          title={`Referência interna: ${tx.name}`}
+                          className="px-4 sm:px-6 py-3.5 font-bold text-slate-900 tabular-nums whitespace-nowrap"
+                        >
+                          {shortOrder}
                         </td>
-                        <td className="px-4 sm:px-6 py-3.5 text-slate-900 font-semibold max-w-[160px] truncate">
-                          {tx.customer_name || tx.customer || 'Cliente Avulso'}
+                        <td className="px-4 sm:px-6 py-3.5 text-slate-900 font-semibold max-w-[180px] truncate">
+                          {tx.customer_name || tx.customer || 'Cliente Balcão'}
                         </td>
                         <td className="px-4 sm:px-6 py-3.5 whitespace-nowrap">
                           <Badge

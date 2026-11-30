@@ -1,6 +1,6 @@
 import { call, parseFrappeError } from '@ury/core';
 
-export type DashboardPeriod = 'today' | '7d' | '30d';
+export type DashboardPeriod = 'today' | 'yesterday' | '7d' | '30d' | 'custom';
 
 export interface DashboardAlert {
   id: string;
@@ -87,6 +87,9 @@ export interface ChartSalesByCourse {
 export interface DashboardChartsData {
   period?: DashboardPeriod;
   period_label?: string;
+  is_single_day?: boolean;
+  start_date?: string;
+  end_date?: string;
   sales_trend: ChartSalesTrend[];
   hourly_sales: ChartHourlySales[];
   payment_methods: ChartPaymentMethod[];
@@ -134,11 +137,13 @@ export const dashboardService = {
   async getSummary(
     branch?: string,
     period: DashboardPeriod = 'today',
+    customDate?: string,
   ): Promise<DashboardSummary> {
     try {
       const res = await call<DashboardSummary>('ury.ury.api.dashboard.get_dashboard_summary', {
         branch,
         period,
+        custom_date: period === 'custom' ? customDate : undefined,
       });
       const data = unwrapMessage<DashboardSummary>(res);
       if (!data || typeof data !== 'object') {
@@ -155,11 +160,13 @@ export const dashboardService = {
   async getCharts(
     branch?: string,
     period: DashboardPeriod = 'today',
+    customDate?: string,
   ): Promise<DashboardChartsData> {
     try {
       const res = await call<DashboardChartsData>('ury.ury.api.dashboard.get_dashboard_charts', {
         branch,
         period,
+        custom_date: period === 'custom' ? customDate : undefined,
       });
       const data = unwrapMessage<DashboardChartsData>(res);
       if (!data || typeof data !== 'object') {
@@ -168,6 +175,9 @@ export const dashboardService = {
       return {
         period: data.period,
         period_label: data.period_label,
+        is_single_day: data.is_single_day,
+        start_date: data.start_date,
+        end_date: data.end_date,
         sales_trend: Array.isArray(data.sales_trend) ? data.sales_trend : [],
         hourly_sales: Array.isArray(data.hourly_sales) ? data.hourly_sales : [],
         payment_methods: Array.isArray(data.payment_methods) ? data.payment_methods : [],

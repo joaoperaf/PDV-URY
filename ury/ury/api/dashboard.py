@@ -2,7 +2,36 @@ import frappe
 from frappe.utils import add_days, add_to_date, flt, cint, get_datetime, getdate, today
 
 
-VALID_PERIODS = {"today", "7d", "30d"}
+VALID_PERIODS = {"today", "yesterday", "7d", "30d", "custom"}
+
+PAYMENT_METHOD_LABELS_PTBR = {
+    "cash": "Dinheiro",
+    "dinheiro": "Dinheiro",
+    "pix": "PIX",
+    "credit card": "Cartão de Crédito",
+    "debit card": "Cartão de Débito",
+    "wire transfer": "Transferência / PIX",
+    "ifood": "iFood (Online)",
+}
+
+ITEM_GROUP_LABELS_PTBR = {
+    "all item groups": "Cardápio",
+    "products": "Cardápio",
+}
+
+
+def _format_payment_label(raw_method):
+    if not raw_method:
+        return "Outro"
+    cleaned = str(raw_method).strip()
+    return PAYMENT_METHOD_LABELS_PTBR.get(cleaned.lower(), cleaned)
+
+
+def _format_item_group_label(raw_group):
+    if not raw_group:
+        return "Cardápio"
+    cleaned = str(raw_group).strip()
+    return ITEM_GROUP_LABELS_PTBR.get(cleaned.lower(), cleaned)
 
 
 def _normalize_branch(branch):
@@ -11,37 +40,81 @@ def _normalize_branch(branch):
     return branch
 
 
-def _resolve_period_dates(period):
+def _resolve_period_dates(period, custom_date=None):
     period_key = period if period in VALID_PERIODS else "today"
-    end_date = getdate(today())
+    today_dt = getdate(today())
+
+    if period_key == "custom" and custom_date:
+        try:
+            target_dt = getdate(custom_date)
+        except Exception:
+            target_dt = today_dt
+        prev_dt = add_days(target_dt, -1)
+        return {
+            "period": "custom",
+            "is_single_day": True,
+            "start_date": str(target_dt),
+            "end_date": str(target_dt),
+            "prev_start_date": str(prev_dt),
+            "prev_end_date": str(prev_dt),
+            "label": target_dt.strftime("%d/%m/%Y"),
+            "comparison_label": "vs. dia anterior",
+        }
+
+    if period_key == "yesterday":
+        yest_dt = add_days(today_dt, -1)
+        before_yest = add_days(today_dt, -2)
+        return {
+            "period": "yesterday",
+            "is_single_day": True,
+            "start_date": str(yest_dt),
+            "end_date": str(yest_dt),
+            "prev_start_date": str(before_yest),
+            "prev_end_date": str(before_yest),
+            "label": "Ontem",
+            "comparison_label": "vs. anteontem",
+        }
 
     if period_key == "7d":
-        start_date = add_days(end_date, -6)
+        start_date = add_days(today_dt, -6)
         prev_end = add_days(start_date, -1)
         prev_start = add_days(prev_end, -6)
-        label = "Últimos 7 dias"
-        comparison_label = "vs. 7 dias anteriores"
-    elif period_key == "30d":
-        start_date = add_days(end_date, -29)
+        return {
+            "period": "7d",
+            "is_single_day": False,
+            "start_date": str(start_date),
+            "end_date": str(today_dt),
+            "prev_start_date": str(prev_start),
+            "prev_end_date": str(prev_end),
+            "label": "Últimos 7 dias",
+            "comparison_label": "vs. 7 dias anteriores",
+        }
+
+    if period_key == "30d":
+        start_date = add_days(today_dt, -29)
         prev_end = add_days(start_date, -1)
         prev_start = add_days(prev_end, -29)
-        label = "Últimos 30 dias"
-        comparison_label = "vs. 30 dias anteriores"
-    else:
-        start_date = end_date
-        prev_start = add_days(end_date, -1)
-        prev_end = prev_start
-        label = "Hoje"
-        comparison_label = "vs. ontem"
+        return {
+            "period": "30d",
+            "is_single_day": False,
+            "start_date": str(start_date),
+            "end_date": str(today_dt),
+            "prev_start_date": str(prev_start),
+            "prev_end_date": str(prev_end),
+            "label": "Últimos 30 dias",
+            "comparison_label": "vs. 30 dias anteriores",
+        }
 
+    prev_start = add_days(today_dt, -1)
     return {
-        "period": period_key,
-        "start_date": str(start_date),
-        "end_date": str(end_date),
+        "period": "today",
+        "is_single_day": True,
+        "start_date": str(today_dt),
+        "end_date": str(today_dt),
         "prev_start_date": str(prev_start),
-        "prev_end_date": str(prev_end),
-        "label": label,
-        "comparison_label": comparison_label,
+        "prev_end_date": str(prev_start),
+        "label": "Hoje",
+        "comparison_label": "vs. ontem",
     }
 
 
@@ -199,9 +272,9 @@ def get_dashboard_alerts(branch=None):
 
 
 @frappe.whitelist()
-def get_dashboard_summary(branch=None, period="today"):
+def get_dashboard_summary(branch=None, period="today", custom_date=None):
     branch_name = _normalize_branch(branch)
-    bounds = _resolve_period_dates(period)
+    bounds = _resolve_period_dates(period, custom_date=custom_date)
 
     current = _sum_period_invoices(bounds["start_date"], bounds["end_date"], branch_name)
     previous = _sum_period_invoices(
@@ -287,9 +360,9 @@ def get_dashboard_summary(branch=None, period="today"):
 
 
 @frappe.whitelist()
-def get_dashboard_charts(branch=None, period="today"):
+def get_dashboard_charts(branch=None, period="today", custom_date=None):
     branch_name = _normalize_branch(branch)
-    bounds = _resolve_period_dates(period)
+    bounds = _resolve_period_dates(period, custom_date=custom_date)
     branch_clause = "AND b.`branch` = %(branch)s" if branch_name else ""
     params = {
         "start_date": bounds["start_date"],
@@ -297,9 +370,9 @@ def get_dashboard_charts(branch=None, period="today"):
         "branch": branch_name,
     }
 
-    # 1. Sales Trend (hourly when period='today', daily when '7d' or '30d')
+    # 1. Sales Trend (hourly when single-day: today/yesterday/custom; daily when 7d/30d)
     sales_trend = []
-    if bounds["period"] == "today":
+    if bounds.get("is_single_day"):
         hourly_rows = frappe.db.sql(
             f"""
             SELECT
@@ -457,7 +530,7 @@ def get_dashboard_charts(branch=None, period="today"):
     )
     payment_methods = [
         {
-            "method": r.method or "Outro",
+            "method": _format_payment_label(r.method),
             "count": cint(r.count),
             "total": flt(r.total, 2),
         }
@@ -492,7 +565,7 @@ def get_dashboard_charts(branch=None, period="today"):
         {
             "item_code": r.item_code,
             "item_name": r.item_name,
-            "item_group": r.item_group,
+            "item_group": _format_item_group_label(r.item_group),
             "total_qty": flt(r.total_qty),
             "total_amount": flt(r.total_amount, 2),
         }
@@ -529,6 +602,9 @@ def get_dashboard_charts(branch=None, period="today"):
     return {
         "period": bounds["period"],
         "period_label": bounds["label"],
+        "is_single_day": bool(bounds.get("is_single_day")),
+        "start_date": bounds["start_date"],
+        "end_date": bounds["end_date"],
         "sales_trend": sales_trend,
         "hourly_sales": hourly_sales,
         "payment_methods": payment_methods,
