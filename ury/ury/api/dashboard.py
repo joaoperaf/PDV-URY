@@ -262,8 +262,8 @@ def get_dashboard_alerts(branch=None):
                     "severity": "high",
                     "title": f"{unmapped_count} pedido(s) iFood aguardando vínculo de produto",
                     "description": "Vincule os códigos externos do catálogo iFood aos itens do cardápio para importar automaticamente.",
-                    "action_label": "Ver Agregadores",
-                    "action_href": "/aggregator",
+                    "action_label": "Vincular Produtos iFood",
+                    "action_href": "/aggregator?tab=mappings",
                     "is_external": False,
                 }
             )
