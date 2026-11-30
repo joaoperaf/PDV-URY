@@ -10,7 +10,8 @@
  "engine": "InnoDB",
  "field_order": [
   "course",
-  "icon"
+  "icon",
+  "accepts_meat_point"
  ],
  "fields": [
   {
@@ -29,6 +30,13 @@
    "fieldname": "icon",
    "fieldtype": "Data",
    "label": "Icon"
+  },
+  {
+   "default": "0",
+   "fieldname": "accepts_meat_point",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Accepts Meat Point"
   }
  ],
  "icon": "fa fa-code-fork",

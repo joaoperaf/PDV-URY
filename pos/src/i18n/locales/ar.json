@@ -355,7 +355,8 @@
         "recently_paid": "مدفوع مؤخراً",
         "paid": "مدفوع",
         "consolidated": "مجمع",
-        "return": "مرتجع"
+        "return": "مرتجع",
+        "pending_kitchen": "بانتظار المطبخ"
     },
     "tabs": {
         "new_order": "طلب جديد",

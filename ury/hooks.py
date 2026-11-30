@@ -186,7 +186,10 @@ doc_events = {
         "before_insert": "ury.ury.hooks.ury_sales_invoice.before_insert",
         "on_update":"ury.ury.hooks.ury_sales_invoice.on_update",
         },
-    "Item": {"validate": "ury.ury.hooks.ury_item.validate"},
+    "Item": {
+        "validate": "ury.ury.hooks.ury_item.validate",
+        "on_update": "ury.ury.api.menu_sync.sync_public_menu_hook",
+    },
     "POS Opening Entry": {
         "validate":"ury.ury.hooks.ury_pos_opening_entry.set_cashier_room",
         "before_save": "ury.ury.hooks.ury_pos_opening_entry.before_save",
@@ -196,9 +199,18 @@ doc_events = {
         "before_save": "ury.ury.hooks.ury_pos_closing_entry.before_save",
         "validate":"ury.ury.hooks.ury_pos_closing_entry.validate"
         },
+    "URY Menu": {
+        "on_update": "ury.ury.api.menu_sync.sync_public_menu_hook",
+        "on_trash": "ury.ury.api.menu_sync.sync_public_menu_hook",
+    },
     "URY Menu Course": {
-		"validate": "ury.ury.api.ury_menu_course_validation.validate_priority",
-	}    
+        "validate": "ury.ury.api.ury_menu_course_validation.validate_priority",
+        "on_update": "ury.ury.api.menu_sync.sync_public_menu_hook",
+        "on_trash": "ury.ury.api.menu_sync.sync_public_menu_hook",
+    },
+    "URY Restaurant": {
+        "on_update": "ury.ury.api.menu_sync.sync_public_menu_hook",
+    },
 }
 
 # Scheduled Tasks

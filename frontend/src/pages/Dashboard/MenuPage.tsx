@@ -1,261 +1,349 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {
+  Check,
+  Edit2,
+  ExternalLink,
+  Flame,
+  Layers,
+  MessageCircle,
+  Plus,
+  PlusCircle,
+  Search,
+  Sparkles,
+  Tag,
+  Trash2,
+  Truck,
+  Upload,
+  Utensils,
+  X,
+} from 'lucide-react';
+import { Badge, Button, Card, Input, Spinner, StateMessage, Textarea, cn, showToast } from '@ury/ui';
+import { call, formatCurrency, parseFrappeError } from '@ury/core';
 import { useBranchContext } from '../../context/BranchContext';
-import { Utensils, Search, Plus, LayoutGrid, List, Edit2, Check, X, Trash2 } from 'lucide-react';
-import { Card, Button, Badge, Input, Spinner, showToast } from '@ury/ui';
-import { formatCurrency, call } from '@ury/core';
-import { dashboardService } from '../../services/dashboard';
 import SideDrawer from '../../components/layout/SideDrawer';
+import { Switch } from '../../components/ui/switch';
 import { SearchableSelect } from '../../components/common/SearchableSelect';
 import { MenuBulkUpload } from '../../components/common/MenuBulkUpload';
 
-interface URYMenuRecord {
+interface StoreMenuConfig {
+  restaurant_doc_name?: string;
+  restaurant_name: string;
+  branch: string;
+  whatsapp_phone: string;
+  default_delivery_fee: number;
+  public_menu_url: string;
+}
+
+interface MenuCategoryRecord {
   name: string;
-  menu_name: string;
+  label: string;
+  icon: string;
+  accepts_meat_point: boolean;
+  item_count: number;
 }
 
-interface MenuItemRecord {
-  name?: string;
+interface MenuProductRecord {
+  row_name: string;
   item: string;
   item_name: string;
-  course?: string;
-  rate?: number;
-  image?: string;
-  special_dish?: number;
-  disabled?: number;
+  description: string;
+  rate: number;
+  course: string;
+  course_label: string;
+  accepts_meat_point: boolean;
+  image: string;
+  special_dish: number;
+  disabled: number;
+  addon_items: string[];
 }
 
-interface MenuItemRow {
-  id: string;
+interface MenuAddonRecord {
+  row_name: string;
   item: string;
   item_name: string;
-  price: number | '';
+  rate: number;
+  disabled: number;
+  linked_items: string[];
 }
 
-type DrawerMode = 'none' | 'add-item' | 'edit-item' | 'add-menu' | 'add-course';
+interface MenuManagementPayload {
+  menu: { name: string; branch: string; enabled: number };
+  store: StoreMenuConfig;
+  categories: MenuCategoryRecord[];
+  items: MenuProductRecord[];
+  addons: MenuAddonRecord[];
+}
+
+type ActiveTab = 'products' | 'addons' | 'categories';
+type DrawerMode =
+  | 'none'
+  | 'product'
+  | 'addon'
+  | 'category'
+  | 'store-settings'
+  | 'bulk-import';
+
+function parsePriceInput(raw: string): number {
+  const normalized = String(raw || '').replace(',', '.').trim();
+  const parsed = parseFloat(normalized);
+  return Number.isFinite(parsed) ? Math.max(0, Math.round(parsed * 100) / 100) : NaN;
+}
+
+function formatPhonePreview(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  const local = digits.startsWith('55') && digits.length >= 12 ? digits.slice(2) : digits;
+  if (local.length === 11) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 7)}-${local.slice(7)}`;
+  }
+  if (local.length === 10) {
+    return `(${local.slice(0, 2)}) ${local.slice(2, 6)}-${local.slice(6)}`;
+  }
+  return raw;
+}
 
 export const MenuPage: React.FC = () => {
   const { activeBranchId } = useBranchContext();
-  const [menus, setMenus] = useState<URYMenuRecord[]>([]);
-  const [selectedMenu, setSelectedMenu] = useState<string>('');
-  const [availableCourses, setAvailableCourses] = useState<{ name: string }[]>([]);
 
-  const [items, setItems] = useState<MenuItemRecord[]>([]);
+  const [activeTab, setActiveTab] = useState<ActiveTab>('products');
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const [storeConfig, setStoreConfig] = useState<StoreMenuConfig>({
+    restaurant_name: 'Péricles Burger',
+    branch: '',
+    whatsapp_phone: '',
+    default_delivery_fee: 0,
+    public_menu_url: '/menu',
+  });
+  const [categories, setCategories] = useState<MenuCategoryRecord[]>([]);
+  const [products, setProducts] = useState<MenuProductRecord[]>([]);
+  const [addons, setAddons] = useState<MenuAddonRecord[]>([]);
 
   const [search, setSearch] = useState<string>('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
 
-  const [drawerMode, setDrawerMode] = useState<DrawerMode>('none');
-  const [editingItem, setEditingItem] = useState<MenuItemRecord | null>(null);
-
-  // Saving state for three handlers
-  const [savingItem, setSavingItem] = useState<boolean>(false);
-  const [savingMenu, setSavingMenu] = useState<boolean>(false);
-  const [savingCourse, setSavingCourse] = useState<boolean>(false);
+  const [togglingCode, setTogglingCode] = useState<string | null>(null);
+  const [togglingCategory, setTogglingCategory] = useState<string | null>(null);
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
 
-  // Options for Branch and Price List selects
-  const [branchOptions, setBranchOptions] = useState<{ name: string; title?: string }[]>([]);
+  const [drawerMode, setDrawerMode] = useState<DrawerMode>('none');
+  const [saving, setSaving] = useState<boolean>(false);
+  const [uploadingImage, setUploadingImage] = useState<boolean>(false);
+  const [deletingCode, setDeletingCode] = useState<string | null>(null);
 
-  // Add/Edit item form state
-  const [newItem, setNewItem] = useState({
+  // Product Drawer Form
+  const [editingProductCode, setEditingProductCode] = useState<string | null>(null);
+  const [productForm, setProductForm] = useState({
     item_name: '',
     rate: '',
     course: '',
+    description: '',
     image: '',
     image_name: '',
-    new_course_name: '',
-    is_adding_new_course: false,
-    target_menu: '',
     special_dish: false,
-    disabled: false,
+    available: true,
+    addon_items: [] as string[],
+    adding_new_course: false,
+    new_course_name: '',
+    new_course_accepts_meat_point: false,
   });
 
-  // Add new menu form state
-  const [newMenu, setNewMenu] = useState({
-    menu_name: '',
-    branch: '',
-    price_list: '',
+  // Add-on Drawer Form
+  const [editingAddonCode, setEditingAddonCode] = useState<string | null>(null);
+  const [addonForm, setAddonForm] = useState({
+    addon_name: '',
+    rate: '',
+    available: true,
+    linked_items: [] as string[],
   });
 
-  // Add course form state
-  const [newCourseName, setNewCourseName] = useState('');
-  const [newCourseIcon, setNewCourseIcon] = useState('');
-  const [returnToAddItemFromCourse, setReturnToAddItemFromCourse] = useState(false);
-
-  // Add new menu item rows & global item options
-  const [allItems, setAllItems] = useState<{ name: string; item_name: string; standard_rate?: number; custom_course?: string; image?: string }[]>([]);
-  const [newMenuRows, setNewMenuRows] = useState<MenuItemRow[]>([]);
-  const [creatingItemForRowIndex, setCreatingItemForRowIndex] = useState<number | null>(null);
-
-  const createEmptyRow = (): MenuItemRow => ({
-    id: `row-${Math.random().toString(36).substr(2, 9)}`,
-    item: '',
-    item_name: '',
-    price: '',
+  // Category Drawer Form
+  const [editingCategoryName, setEditingCategoryName] = useState<string | null>(null);
+  const [categoryForm, setCategoryForm] = useState({
+    course_name: '',
+    accepts_meat_point: false,
+    icon: '',
   });
 
-  const fetchMenus = async () => {
+  // Store WhatsApp & Delivery Fee Drawer Form
+  const [storeForm, setStoreForm] = useState({
+    whatsapp_phone: '',
+    default_delivery_fee: '0',
+  });
+
+  const loadMenuData = useCallback(async (showSpinner = true) => {
+    if (showSpinner) setLoading(true);
+    setLoadError(null);
     try {
-      const [records, coursesRes] = await Promise.all([
-        dashboardService.getModuleRecords<URYMenuRecord>('URY Menu', activeBranchId),
-        dashboardService.getModuleRecords<{ name: string }>('URY Menu Course', activeBranchId),
-      ]);
-      setMenus(records);
-      setAvailableCourses(coursesRes || []);
-      if (records.length > 0) {
-        setSelectedMenu(records[0].name);
-      } else {
-        setItems([]);
-        setLoading(false);
-      }
-    } catch {
-      setMenus([]);
-      setItems([]);
-      setLoading(false);
-    }
-  };
-
-  const fetchMenuItems = async (menuName: string) => {
-    if (!menuName) return;
-    setLoading(true);
-    try {
-      if (menuName === 'all') {
-        const allMenuDocs = await Promise.all(
-          menus.map((m) =>
-            call<any>('frappe.client.get', {
-              doctype: 'URY Menu',
-              name: m.name,
-            })
-              .then((res) => (res.message || res)?.items || [])
-              .catch(() => [])
-          )
-        );
-        setItems(allMenuDocs.flat());
-      } else {
-        const res = await call<any>('frappe.client.get', {
-          doctype: 'URY Menu',
-          name: menuName,
-        });
-        const menuDoc = res.message || res;
-        setItems(menuDoc.items || []);
-      }
-    } catch {
-      setItems([]);
+      const res = await call<any>('ury.ury.api.menu_sync.get_menu_management_data', {
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+      });
+      const payload: MenuManagementPayload = res?.message || res;
+      setStoreConfig(payload.store);
+      setCategories(payload.categories || []);
+      setProducts(payload.items || []);
+      setAddons(payload.addons || []);
+    } catch (err) {
+      setLoadError(parseFrappeError(err, 'Não foi possível carregar os dados do cardápio.'));
     } finally {
-      setLoading(false);
+      if (showSpinner) setLoading(false);
     }
-  };
-
-  const fetchCourses = async () => {
-    try {
-      const coursesRes = await dashboardService.getModuleRecords<{ name: string }>('URY Menu Course', activeBranchId);
-      setAvailableCourses(coursesRes || []);
-    } catch {
-      // silently ignore
-    }
-  };
-
-  const fetchBranches = async () => {
-    try {
-      const branches = await dashboardService.getModuleRecords<{ name: string; title?: string }>('Branch', activeBranchId);
-      setBranchOptions(branches || []);
-    } catch {
-      setBranchOptions([]);
-    }
-  };
-
-  const fetchAllItems = async () => {
-    try {
-      const items = await dashboardService.getModuleRecords<{ name: string; item_name: string; standard_rate?: number; custom_course?: string; image?: string }>('Item', 'all');
-      setAllItems(items || []);
-    } catch {
-      setAllItems([]);
-    }
-  };
-
-  useEffect(() => {
-    fetchMenus();
-    fetchBranches();
-    fetchAllItems();
   }, [activeBranchId]);
 
   useEffect(() => {
-    if (selectedMenu) {
-      fetchMenuItems(selectedMenu);
-    }
-  }, [selectedMenu, menus.length]);
+    void loadMenuData(true);
+  }, [loadMenuData]);
 
-  const openAddItemDrawer = () => {
-    setEditingItem(null);
-    setPreviewImageUrl(null);
-    setNewItem({
+  const filteredProducts = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((item) => {
+      const matchesCategory = categoryFilter === 'all' || item.course === categoryFilter;
+      if (!matchesCategory) return false;
+      if (!q) return true;
+      return (
+        item.item_name.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.course_label.toLowerCase().includes(q)
+      );
+    });
+  }, [products, search, categoryFilter]);
+
+  const filteredAddons = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return addons;
+    return addons.filter((a) => a.item_name.toLowerCase().includes(q));
+  }, [addons, search]);
+
+  const defaultBurgerAddons = useMemo(
+    () => addons.filter((a) => !a.disabled).map((a) => a.item),
+    [addons]
+  );
+
+  const courseAcceptsMeatPoint = useCallback(
+    (courseKey: string) => {
+      const found = categories.find((c) => c.name === courseKey);
+      return Boolean(found?.accepts_meat_point);
+    },
+    [categories]
+  );
+
+  const openNewProductDrawer = () => {
+    const defaultCourse =
+      categoryFilter !== 'all'
+        ? categoryFilter
+        : categories[0]?.name || '';
+    const preselectAddons = courseAcceptsMeatPoint(defaultCourse) ? defaultBurgerAddons : [];
+    setEditingProductCode(null);
+    setProductForm({
       item_name: '',
       rate: '',
-      course: '',
+      course: defaultCourse,
+      description: '',
       image: '',
       image_name: '',
-      new_course_name: '',
-      is_adding_new_course: false,
-      target_menu: selectedMenu === 'all' ? (menus[0]?.name || '') : selectedMenu,
       special_dish: false,
-      disabled: false,
-    });
-    setDrawerMode('add-item');
-  };
-
-  const openEditItemDrawer = (item: MenuItemRecord) => {
-    setEditingItem(item);
-    setPreviewImageUrl(null);
-    const matchedItem = allItems.find(i => i.name === item.item);
-    const initialImage = item.image || matchedItem?.image || '';
-    let initialImageName = '';
-    if (initialImage) {
-      initialImageName = initialImage.split('/').pop()?.split('?')[0] || 'attached_image.png';
-      if (initialImageName.startsWith('data:')) {
-        initialImageName = 'image.png';
-      }
-    }
-
-    setNewItem({
-      item_name: item.item_name || '',
-      rate: item.rate?.toString() || '',
-      course: item.course || '',
-      image: initialImage,
-      image_name: initialImageName,
+      available: true,
+      addon_items: preselectAddons,
+      adding_new_course: categories.length === 0,
       new_course_name: '',
-      is_adding_new_course: false,
-      target_menu: selectedMenu === 'all' ? (menus[0]?.name || '') : selectedMenu,
-      special_dish: !!item.special_dish,
-      disabled: !!item.disabled,
+      new_course_accepts_meat_point: false,
     });
-    setDrawerMode('edit-item');
+    setDrawerMode('product');
   };
 
-  const getItemImage = (item: MenuItemRecord): string | undefined => {
-    if (item.image) return item.image;
-    const matched = allItems.find(i => i.name === item.item);
-    return matched?.image || undefined;
+  const openEditProductDrawer = (item: MenuProductRecord) => {
+    setEditingProductCode(item.item);
+    const imgName = item.image ? item.image.split('/').pop()?.split('?')[0] || 'imagem.png' : '';
+    setProductForm({
+      item_name: item.item_name,
+      rate: item.rate.toFixed(2).replace('.', ','),
+      course: item.course || '',
+      description: item.description || '',
+      image: item.image || '',
+      image_name: imgName,
+      special_dish: Boolean(item.special_dish),
+      available: !item.disabled,
+      addon_items: [...(item.addon_items || [])],
+      adding_new_course: false,
+      new_course_name: '',
+      new_course_accepts_meat_point: false,
+    });
+    setDrawerMode('product');
   };
 
-  const [uploadingImage, setUploadingImage] = useState<boolean>(false);
+  const openNewAddonDrawer = () => {
+    const burgerProductCodes = products
+      .filter((p) => p.accepts_meat_point)
+      .map((p) => p.item);
+    setEditingAddonCode(null);
+    setAddonForm({
+      addon_name: '',
+      rate: '',
+      available: true,
+      linked_items: burgerProductCodes,
+    });
+    setDrawerMode('addon');
+  };
+
+  const openEditAddonDrawer = (addon: MenuAddonRecord) => {
+    setEditingAddonCode(addon.item);
+    setAddonForm({
+      addon_name: addon.item_name,
+      rate: addon.rate.toFixed(2).replace('.', ','),
+      available: !addon.disabled,
+      linked_items: [...(addon.linked_items || [])],
+    });
+    setDrawerMode('addon');
+  };
+
+  const openNewCategoryDrawer = () => {
+    setEditingCategoryName(null);
+    setCategoryForm({
+      course_name: '',
+      accepts_meat_point: false,
+      icon: 'Sandwich',
+    });
+    setDrawerMode('category');
+  };
+
+  const openEditCategoryDrawer = (cat: MenuCategoryRecord) => {
+    setEditingCategoryName(cat.name);
+    setCategoryForm({
+      course_name: cat.label,
+      accepts_meat_point: cat.accepts_meat_point,
+      icon: cat.icon || '',
+    });
+    setDrawerMode('category');
+  };
+
+  const openStoreSettingsDrawer = () => {
+    setStoreForm({
+      whatsapp_phone: storeConfig.whatsapp_phone || '',
+      default_delivery_fee: (storeConfig.default_delivery_fee || 0).toFixed(2).replace('.', ','),
+    });
+    setDrawerMode('store-settings');
+  };
+
+  const closeDrawer = () => {
+    if (saving) return;
+    setDrawerMode('none');
+  };
 
   const extractFileUrl = (res: any): string | null => {
     if (!res) return null;
     if (typeof res === 'string' && (res.startsWith('/') || res.startsWith('http'))) return res;
-    if (typeof res.file_url === 'string' && (res.file_url.startsWith('/') || res.file_url.startsWith('http'))) return res.file_url;
+    if (typeof res.file_url === 'string' && (res.file_url.startsWith('/') || res.file_url.startsWith('http'))) {
+      return res.file_url;
+    }
     if (res.message) {
-      if (typeof res.message === 'string' && (res.message.startsWith('/') || res.message.startsWith('http'))) return res.message;
-      if (typeof res.message.file_url === 'string' && (res.message.file_url.startsWith('/') || res.message.file_url.startsWith('http'))) return res.message.file_url;
-      if (typeof res.message.name === 'string' && (res.message.name.startsWith('/') || res.message.name.startsWith('http'))) return res.message.name;
+      return extractFileUrl(res.message);
     }
     return null;
   };
 
   const uploadImageFile = async (file: File): Promise<string> => {
-    // 1. Primary Method: Standard Frappe multipart/form-data upload using fetch
     try {
       const formData = new FormData();
       formData.append('file', file, file.name);
@@ -264,13 +352,11 @@ export const MenuPage: React.FC = () => {
       formData.append('is_private', '0');
 
       const baseUrl = import.meta.env?.VITE_FRAPPE_BASE_URL || '';
-      const uploadEndpoint = `${baseUrl}/api/method/upload_file`;
-
-      const response = await fetch(uploadEndpoint, {
+      const response = await fetch(`${baseUrl}/api/method/upload_file`, {
         method: 'POST',
         body: formData,
         headers: {
-          'Accept': 'application/json',
+          Accept: 'application/json',
           'X-Frappe-CSRF-Token': (window as any).csrf_token || '',
         },
         credentials: 'include',
@@ -281,18 +367,17 @@ export const MenuPage: React.FC = () => {
         const url = extractFileUrl(resJson);
         if (url) return url;
       }
-    } catch (err) {
-      console.warn('multipart FormData upload failed, falling back to call("upload_file")', err);
+    } catch {
+      // Fallback to base64 RPC below
     }
 
-    // 2. Fallback: call upload_file RPC using base64 with explicit file_name
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.onerror = () => reject(new Error('Falha ao ler o arquivo de imagem.'));
       reader.onload = async (event) => {
         const dataUrl = event.target?.result as string;
         if (!dataUrl) {
-          reject(new Error('Failed to read image data'));
+          reject(new Error('Dados de imagem inválidos.'));
           return;
         }
         try {
@@ -304,12 +389,9 @@ export const MenuPage: React.FC = () => {
             is_private: 0,
           });
           const url = extractFileUrl(uploadRes);
-          if (url) {
-            resolve(url);
-          } else {
-            reject(new Error('A resposta do envio não retornou uma URL válida de imagem'));
-          }
-        } catch (err: any) {
+          if (url) resolve(url);
+          else reject(new Error('O servidor não retornou o endereço da imagem.'));
+        } catch (err) {
           reject(err);
         }
       };
@@ -320,689 +402,1088 @@ export const MenuPage: React.FC = () => {
   const handleImageFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
     if (file.size > 5 * 1024 * 1024) {
-      showToast.error('A imagem deve ter no máximo 5 MB');
+      showToast.error('A imagem deve ter no máximo 5 MB.');
+      e.target.value = '';
       return;
     }
-
     setUploadingImage(true);
     try {
       const fileUrl = await uploadImageFile(file);
-      setNewItem(prev => ({
+      setProductForm((prev) => ({
         ...prev,
         image: fileUrl,
         image_name: file.name,
       }));
-      showToast.success('Imagem enviada com sucesso');
+      showToast.success('Imagem enviada com sucesso.');
     } catch (err: any) {
-      console.error('Failed to upload image', err);
-      showToast.error(`Falha ao enviar imagem: ${err.message || 'Erro no servidor'}`);
+      showToast.error(parseFrappeError(err, 'Falha ao enviar a imagem.'));
       e.target.value = '';
     } finally {
       setUploadingImage(false);
     }
   };
 
-  const openAddMenuDrawer = () => {
-    setNewMenu({
-      menu_name: '',
-      branch: activeBranchId !== 'all' ? activeBranchId : '',
-      price_list: '',
-    });
-    setNewMenuRows([createEmptyRow()]);
-    setCreatingItemForRowIndex(null);
-    setDrawerMode('add-menu');
+  const handleQuickToggleAvailability = async (
+    itemCode: string,
+    itemLabel: string,
+    currentlyDisabled: boolean
+  ) => {
+    const nextDisabled = currentlyDisabled ? 0 : 1;
+    setTogglingCode(itemCode);
+    // Optimistic UI update
+    setProducts((prev) =>
+      prev.map((p) => (p.item === itemCode ? { ...p, disabled: nextDisabled } : p))
+    );
+    setAddons((prev) =>
+      prev.map((a) => (a.item === itemCode ? { ...a, disabled: nextDisabled } : a))
+    );
+
+    try {
+      await call('ury.ury.api.menu_sync.toggle_menu_item_availability', {
+        item_code: itemCode,
+        disabled: nextDisabled,
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+      });
+      showToast.success(
+        nextDisabled
+          ? `“${itemLabel}” marcado como esgotado no PDV e no WhatsApp.`
+          : `“${itemLabel}” reativado no PDV e no WhatsApp.`
+      );
+    } catch (err) {
+      // Revert optimistic state
+      setProducts((prev) =>
+        prev.map((p) => (p.item === itemCode ? { ...p, disabled: currentlyDisabled ? 1 : 0 } : p))
+      );
+      setAddons((prev) =>
+        prev.map((a) => (a.item === itemCode ? { ...a, disabled: currentlyDisabled ? 1 : 0 } : a))
+      );
+      showToast.error(parseFrappeError(err, 'Não foi possível alterar a disponibilidade.'));
+    } finally {
+      setTogglingCode(null);
+    }
   };
 
-  const openAddCourseDrawer = (fromAddItem = false) => {
-    setNewCourseName('');
-    setNewCourseIcon('');
-    setReturnToAddItemFromCourse(fromAddItem);
-    setDrawerMode('add-course');
-  };
+  const handleSaveProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = productForm.item_name.trim();
+    if (!cleanName) {
+      showToast.error('Informe o nome do produto.');
+      return;
+    }
+    const parsedRate = parsePriceInput(productForm.rate);
+    if (Number.isNaN(parsedRate)) {
+      showToast.error('Informe um preço válido em reais.');
+      return;
+    }
+    if (productForm.adding_new_course && !productForm.new_course_name.trim()) {
+      showToast.error('Informe o nome da nova categoria.');
+      return;
+    }
 
-  const closeDrawer = () => {
-    setPreviewImageUrl(null);
-    if (returnToAddItemFromCourse) {
-      setReturnToAddItemFromCourse(false);
-      setDrawerMode('add-item');
-    } else if (creatingItemForRowIndex !== null) {
-      setCreatingItemForRowIndex(null);
-      setDrawerMode('add-menu');
-    } else {
+    setSaving(true);
+    try {
+      await call('ury.ury.api.menu_sync.save_menu_product', {
+        item_code: editingProductCode || undefined,
+        item_name: cleanName,
+        rate: parsedRate,
+        course: productForm.adding_new_course ? undefined : productForm.course,
+        new_course_name: productForm.adding_new_course
+          ? productForm.new_course_name.trim()
+          : undefined,
+        new_course_accepts_meat_point: productForm.new_course_accepts_meat_point ? 1 : 0,
+        description: productForm.description.trim(),
+        image: productForm.image,
+        special_dish: productForm.special_dish ? 1 : 0,
+        disabled: productForm.available ? 0 : 1,
+        addon_items: JSON.stringify(productForm.addon_items),
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+      });
+      await loadMenuData(false);
+      showToast.success(
+        editingProductCode
+          ? 'Produto atualizado e sincronizado com PDV e WhatsApp.'
+          : 'Produto adicionado ao cardápio.'
+      );
       setDrawerMode('none');
+    } catch (err) {
+      showToast.error(parseFrappeError(err, 'Falha ao salvar o produto.'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleSaveItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newItem.item_name || !newItem.rate) return;
-    if (creatingItemForRowIndex === null && !newItem.target_menu) return;
+  const handleDeleteItem = async (itemCode: string, itemLabel: string) => {
+    if (!window.confirm(`Remover “${itemLabel}” do cardápio?`)) return;
+    setDeletingCode(itemCode);
+    try {
+      await call('ury.ury.api.menu_sync.delete_menu_product', {
+        item_code: itemCode,
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+      });
+      await loadMenuData(false);
+      showToast.success(`“${itemLabel}” removido do cardápio.`);
+    } catch (err) {
+      showToast.error(parseFrappeError(err, 'Não foi possível remover o item.'));
+    } finally {
+      setDeletingCode(null);
+    }
+  };
 
-    // Ensure image is a valid URL and not raw base64 data
-    const sanitizedImage = newItem.image ? newItem.image.trim() : '';
-    if (sanitizedImage.startsWith('data:') || sanitizedImage.startsWith('blob:')) {
-      showToast.error('Dados de imagem inválidos. Envie a imagem novamente.');
+  const handleSaveAddon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = addonForm.addon_name.trim();
+    if (!cleanName) {
+      showToast.error('Informe o nome do adicional.');
+      return;
+    }
+    const parsedRate = parsePriceInput(addonForm.rate);
+    if (Number.isNaN(parsedRate)) {
+      showToast.error('Informe um preço válido para o adicional.');
       return;
     }
 
-    setSavingItem(true);
-    let resolvedCourse = newItem.course;
-
+    setSaving(true);
     try {
-      // If adding a new course inline, create it first
-      if (newItem.is_adding_new_course && newItem.new_course_name.trim()) {
-        try {
-          await call('frappe.client.insert', {
-            doc: {
-              doctype: 'URY Menu Course',
-              course: newItem.new_course_name.trim(),
-            },
-          });
-          resolvedCourse = newItem.new_course_name.trim();
-          await fetchCourses();
-        } catch (err) {
-          console.error('Failed to create course', err);
-        }
-      }
-
-      if (editingItem) {
-        const res = await call<any>('frappe.client.get', { doctype: 'URY Menu', name: newItem.target_menu });
-        const menuDoc = res.message || res;
-        const rowIndex = menuDoc.items.findIndex((row: any) => row.name === editingItem.name);
-        if (rowIndex === -1) {
-          showToast.error('Não foi possível encontrar o item para atualizar');
-          return;
-        }
-        menuDoc.items[rowIndex].item_name = newItem.item_name;
-        menuDoc.items[rowIndex].rate = parseFloat(newItem.rate);
-        menuDoc.items[rowIndex].course = resolvedCourse;
-        menuDoc.items[rowIndex].image = sanitizedImage || undefined;
-        menuDoc.items[rowIndex].special_dish = newItem.special_dish ? 1 : 0;
-        menuDoc.items[rowIndex].disabled = newItem.disabled ? 1 : 0;
-        await call('frappe.client.save', { doc: menuDoc });
-
-        if (editingItem.item) {
-          try {
-            await call('frappe.client.set_value', {
-              doctype: 'Item',
-              name: editingItem.item,
-              fieldname: {
-                image: sanitizedImage,
-                custom_course: resolvedCourse,
-                standard_rate: parseFloat(newItem.rate),
-              },
-            });
-          } catch (err) {
-            console.error('Failed to update Item doc image', err);
-          }
-        }
-      } else {
-        const insertRes = await call<any>('frappe.client.insert', {
-          doc: {
-            doctype: 'Item',
-            item_code: newItem.item_name,
-            item_name: newItem.item_name,
-            item_group: 'All Item Groups',
-            stock_uom: 'Nos',
-            standard_rate: parseFloat(newItem.rate),
-            is_sales_item: 1,
-            is_stock_item: 0,
-            custom_course: resolvedCourse,
-            image: sanitizedImage || undefined,
-          },
-        });
-        const createdItem = insertRes.message || insertRes;
-
-        await fetchAllItems();
-
-        if (creatingItemForRowIndex !== null) {
-          const updatedRows = [...newMenuRows];
-          updatedRows[creatingItemForRowIndex] = {
-            ...updatedRows[creatingItemForRowIndex],
-            item: createdItem.name,
-            item_name: newItem.item_name,
-            price: parseFloat(newItem.rate) || 0,
-          };
-          setNewMenuRows(updatedRows);
-          
-          setCreatingItemForRowIndex(null);
-          setDrawerMode('add-menu');
-        } else {
-          const res = await call<any>('frappe.client.get', { doctype: 'URY Menu', name: newItem.target_menu });
-          const menuDoc = res.message || res;
-          if (!menuDoc.items) menuDoc.items = [];
-          menuDoc.items.push({
-            item: createdItem.name,
-            item_name: newItem.item_name,
-            course: resolvedCourse,
-            rate: parseFloat(newItem.rate),
-            image: sanitizedImage || undefined,
-            special_dish: newItem.special_dish ? 1 : 0,
-            disabled: newItem.disabled ? 1 : 0,
-          });
-          await call('frappe.client.save', { doc: menuDoc });
-        }
-      }
-
-      // Refresh both allItems and menu items so list view updates immediately with new/replaced/removed image
-      await Promise.all([
-        fetchAllItems(),
-        creatingItemForRowIndex === null ? fetchMenuItems(selectedMenu) : Promise.resolve(),
-      ]);
-
-      showToast.success('Item salvo com sucesso');
-      if (creatingItemForRowIndex === null) {
-        closeDrawer();
-      }
+      await call('ury.ury.api.menu_sync.save_menu_addon', {
+        addon_code: editingAddonCode || undefined,
+        addon_name: cleanName,
+        rate: parsedRate,
+        disabled: addonForm.available ? 0 : 1,
+        linked_items: JSON.stringify(addonForm.linked_items),
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+      });
+      await loadMenuData(false);
+      showToast.success(
+        editingAddonCode
+          ? 'Adicional atualizado no PDV e no WhatsApp.'
+          : 'Adicional cadastrado com sucesso.'
+      );
+      setDrawerMode('none');
     } catch (err) {
-      console.error('Failed to save Item', err);
-      showToast.error('Falha ao salvar o item');
+      showToast.error(parseFrappeError(err, 'Falha ao salvar o adicional.'));
     } finally {
-      setSavingItem(false);
+      setSaving(false);
     }
   };
 
-  const handleSaveMenu = async (e: React.FormEvent) => {
+  const handleToggleCategoryMeatPoint = async (cat: MenuCategoryRecord) => {
+    const nextVal = !cat.accepts_meat_point;
+    setTogglingCategory(cat.name);
+    setCategories((prev) =>
+      prev.map((c) => (c.name === cat.name ? { ...c, accepts_meat_point: nextVal } : c))
+    );
+    try {
+      await call('ury.ury.api.menu_sync.save_menu_category', {
+        existing_name: cat.name,
+        course_name: cat.name,
+        accepts_meat_point: nextVal ? 1 : 0,
+        icon: cat.icon,
+      });
+      await loadMenuData(false);
+      showToast.success(
+        nextVal
+          ? `Ponto da carne ativado para “${cat.label}”.`
+          : `Ponto da carne desativado para “${cat.label}”.`
+      );
+    } catch (err) {
+      setCategories((prev) =>
+        prev.map((c) =>
+          c.name === cat.name ? { ...c, accepts_meat_point: cat.accepts_meat_point } : c
+        )
+      );
+      showToast.error(parseFrappeError(err, 'Não foi possível atualizar a categoria.'));
+    } finally {
+      setTogglingCategory(null);
+    }
+  };
+
+  const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newMenu.menu_name || !newMenu.branch) {
-      showToast.error('Nome do Cardápio e Filial são campos obrigatórios');
+    const cleanName = categoryForm.course_name.trim();
+    if (!cleanName) {
+      showToast.error('Informe o nome da categoria.');
       return;
     }
 
-    const validRows = newMenuRows.filter(r => r.item);
-    if (validRows.length === 0) {
-      showToast.error('Adicione pelo menos um item ao cardápio');
+    setSaving(true);
+    try {
+      const targetCourseName =
+        editingCategoryName &&
+        categories.find((c) => c.name === editingCategoryName)?.label === cleanName
+          ? editingCategoryName
+          : cleanName;
+
+      await call('ury.ury.api.menu_sync.save_menu_category', {
+        existing_name: editingCategoryName || undefined,
+        course_name: targetCourseName,
+        accepts_meat_point: categoryForm.accepts_meat_point ? 1 : 0,
+        icon: categoryForm.icon,
+      });
+      await loadMenuData(false);
+      showToast.success('Categoria salva com sucesso.');
+      setDrawerMode('none');
+    } catch (err) {
+      showToast.error(parseFrappeError(err, 'Falha ao salvar a categoria.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSaveStoreSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const fee = parsePriceInput(storeForm.default_delivery_fee || '0');
+    if (Number.isNaN(fee)) {
+      showToast.error('Informe uma taxa de entrega válida.');
       return;
     }
-
-    setSavingMenu(true);
+    setSaving(true);
     try {
-      const itemsPayload = validRows.map(row => {
-        const matchedItem = allItems.find(i => i.name === row.item);
-        return {
-          item: row.item,
-          item_name: row.item_name || (matchedItem ? matchedItem.item_name : ''),
-          rate: parseFloat(row.price as any) || 0,
-          course: matchedItem?.custom_course || undefined,
-        };
+      await call('ury.ury.api.menu_sync.save_store_menu_settings', {
+        whatsapp_phone: storeForm.whatsapp_phone.trim(),
+        default_delivery_fee: fee,
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
       });
-
-      const createdMenuName = newMenu.menu_name;
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'URY Menu',
-          name: createdMenuName,
-          menu_name: createdMenuName,
-          branch: newMenu.branch,
-          items: itemsPayload,
-        },
-      });
-      await fetchMenus();
-      setSelectedMenu(createdMenuName);
-      showToast.success('Cardápio salvo com sucesso');
-      closeDrawer();
+      await loadMenuData(false);
+      showToast.success('WhatsApp e taxa de entrega atualizados no cardápio digital.');
+      setDrawerMode('none');
     } catch (err) {
-      console.error('Failed to create URY Menu', err);
-      showToast.error('Falha ao salvar o cardápio');
+      showToast.error(parseFrappeError(err, 'Falha ao salvar configurações da loja.'));
     } finally {
-      setSavingMenu(false);
+      setSaving(false);
     }
   };
 
-  const handleBulkUploadParsed = async (parsedRows: { name: string; course: string; price: number }[]) => {
-    showToast.info('Processando itens importados...');
-    const resolvedRows: MenuItemRow[] = [];
-    let updatedAllItems = [...allItems];
-    let createdCount = 0;
-    
+  const handleBulkUploadParsed = async (
+    parsedRows: { name: string; course: string; price: number }[]
+  ) => {
+    setSaving(true);
     try {
-      for (const row of parsedRows) {
-        if (!row.name) continue;
-        
-        const isDuplicateInSelection = resolvedRows.some(r => r.item_name.toLowerCase() === row.name.toLowerCase());
-        if (isDuplicateInSelection) continue;
-
-        const isDuplicateInForm = newMenuRows.some(r => r.item_name.toLowerCase() === row.name.toLowerCase());
-        if (isDuplicateInForm) continue;
-
-        let matched = updatedAllItems.find(i => i.name.toLowerCase() === row.name.toLowerCase() || i.item_name.toLowerCase() === row.name.toLowerCase());
-        
-        let itemCode = '';
-        let itemName = '';
-        
-        if (matched) {
-          itemCode = matched.name;
-          itemName = matched.item_name || matched.name;
-        } else {
-          let resolvedCourse = row.course;
-          if (resolvedCourse) {
-            const courseExists = availableCourses.some(c => c.name.toLowerCase() === resolvedCourse.toLowerCase());
-            if (!courseExists) {
-              try {
-                await call('frappe.client.insert', {
-                  doc: {
-                    doctype: 'URY Menu Course',
-                    course: resolvedCourse,
-                  },
-                });
-                await fetchCourses();
-              } catch (err) {
-                console.error('Failed to create course', err);
-              }
-            }
-          }
-
-          const insertRes = await call<any>('frappe.client.insert', {
-            doc: {
-              doctype: 'Item',
-              item_code: row.name,
-              item_name: row.name,
-              item_group: 'All Item Groups',
-              stock_uom: 'Nos',
-              standard_rate: row.price || 0,
-              is_sales_item: 1,
-              is_stock_item: 0,
-              custom_course: resolvedCourse || undefined,
-            },
-          });
-          const createdItem = insertRes.message || insertRes;
-          itemCode = createdItem.name;
-          itemName = createdItem.item_name || row.name;
-          
-          updatedAllItems.push({
-            name: itemCode,
-            item_name: itemName,
-            standard_rate: row.price,
-            custom_course: resolvedCourse,
-          });
-          createdCount++;
-        }
-        
-        resolvedRows.push({
-          id: `row-${Math.random().toString(36).substr(2, 9)}`,
-          item: itemCode,
-          item_name: itemName,
-          price: row.price || '',
-        });
-      }
-
-      await fetchAllItems();
-
-      const cleanedInitialRows = newMenuRows.filter(r => r.item);
-      setNewMenuRows([...cleanedInitialRows, ...resolvedRows]);
-      
-      if (createdCount > 0) {
-        showToast.success(`${parsedRows.length} itens processados com sucesso (${createdCount} novos criados).`);
-      } else {
-        showToast.success(`${parsedRows.length} itens processados com sucesso.`);
-      }
-    } catch (err) {
-      console.error('Error processing bulk upload', err);
-      showToast.error('Falha ao processar alguns itens importados');
-    }
-  };
-
-  const handleSaveCourse = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newCourseName.trim()) return;
-    const createdCourse = newCourseName.trim();
-    setSavingCourse(true);
-    try {
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'URY Menu Course',
-          course: createdCourse,
-          icon: newCourseIcon || undefined,
-        },
+      const res = await call<any>('ury.ury.api.menu_sync.import_menu_items_bulk', {
+        rows: JSON.stringify(parsedRows),
+        branch: activeBranchId !== 'all' ? activeBranchId : undefined,
       });
-      await fetchCourses();
-      showToast.success('Categoria salva com sucesso');
-      if (returnToAddItemFromCourse) {
-        setNewItem(prev => ({ ...prev, course: createdCourse }));
-        setReturnToAddItemFromCourse(false);
-        setDrawerMode('add-item');
-      } else {
-        closeDrawer();
-      }
+      const stats = res?.message || res;
+      await loadMenuData(false);
+      showToast.success(
+        `Importação concluída: ${stats?.created || 0} novos e ${stats?.updated || 0} atualizados.`
+      );
+      setDrawerMode('none');
     } catch (err) {
-      console.error('Failed to create Course', err);
-      showToast.error('Falha ao salvar a categoria');
+      showToast.error(parseFrappeError(err, 'Falha ao importar planilha de itens.'));
     } finally {
-      setSavingCourse(false);
+      setSaving(false);
     }
   };
 
-  const COURSE_LABELS_PTBR: Record<string, string> = {
-    'main course': 'Hambúrgueres',
-    'main courses': 'Hambúrgueres',
-    'main course(s)': 'Hambúrgueres',
-    starters: 'Porções & Entradas',
-    beverages: 'Bebidas',
-    desserts: 'Sobremesas',
+  const toggleProductAddonSelection = (addonCode: string) => {
+    setProductForm((prev) => ({
+      ...prev,
+      addon_items: prev.addon_items.includes(addonCode)
+        ? prev.addon_items.filter((c) => c !== addonCode)
+        : [...prev.addon_items, addonCode],
+    }));
   };
 
-  const formatCourseLabel = (course?: string | null): string => {
-    if (!course) return '';
-    return COURSE_LABELS_PTBR[course.trim().toLowerCase()] || course;
+  const toggleAddonProductLink = (productCode: string) => {
+    setAddonForm((prev) => ({
+      ...prev,
+      linked_items: prev.linked_items.includes(productCode)
+        ? prev.linked_items.filter((c) => c !== productCode)
+        : [...prev.linked_items, productCode],
+    }));
   };
 
-  const filteredItems = items.filter((item) => {
-    const matchesSearch = (item.item_name || item.item || '').toLowerCase().includes(search.toLowerCase());
-    const matchesGroup = categoryFilter === 'all' || item.course === categoryFilter;
-    return matchesSearch && matchesGroup;
-  });
-
-  const categories = Array.from(
-    new Set([
-      ...availableCourses.map((c) => c.name),
-      ...(items.map((i) => i.course).filter(Boolean) as string[])
-    ])
+  const hasWhatsAppConfigured = Boolean(
+    String(storeConfig.whatsapp_phone || '').replace(/\D/g, '')
   );
 
-
   const drawerTitle =
-    drawerMode === 'add-item' ? 'Adicionar Item ao Cardápio'
-    : drawerMode === 'edit-item' ? 'Editar Item do Cardápio'
-    : drawerMode === 'add-menu' ? 'Adicionar Novo Cardápio'
-    : drawerMode === 'add-course' ? 'Adicionar Nova Etapa'
-    : '';
+    drawerMode === 'product'
+      ? editingProductCode
+        ? 'Editar Produto'
+        : 'Novo Produto'
+      : drawerMode === 'addon'
+        ? editingAddonCode
+          ? 'Editar Adicional'
+          : 'Novo Adicional'
+        : drawerMode === 'category'
+          ? editingCategoryName
+            ? 'Editar Categoria'
+            : 'Nova Categoria'
+          : drawerMode === 'store-settings'
+            ? 'WhatsApp e Entrega do Cardápio'
+            : drawerMode === 'bulk-import'
+              ? 'Importar Produtos via CSV'
+              : '';
 
   return (
-    <div className="space-y-4 max-w-[1600px] mx-auto">
-
-      {/* Section: Menu Selector — Partition Style */}
-      <div className="flex flex-col md:flex-row items-center justify-between gap-4 pb-3 border-b border-gray-200 -mx-6 px-6 -mt-6 pt-6">
-        <div className="flex items-center gap-3 w-full md:w-auto">
-          <div className="w-full sm:w-48">
-            <SearchableSelect
-              id="selected-menu"
-              value={selectedMenu}
-              options={[
-                { value: 'all', label: 'Todos os Itens do Cardápio' },
-                ...menus.map((m) => ({ value: m.name, label: m.menu_name || m.name }))
-              ]}
-              placeholder="Selecionar Cardápio..."
-              onChange={(_, val) => setSelectedMenu(val)}
-            />
+    <div className="space-y-5 max-w-[1600px] mx-auto">
+      {/* Status Strip: Cardápio Único Sincronizado (/pos + /menu) */}
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <div className="flex items-center gap-2 font-semibold text-gray-900">
+            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+            <span>Cardápio sincronizado com PDV e WhatsApp</span>
           </div>
 
-          <div className="w-full sm:w-48">
-            <SearchableSelect
-              id="category-filter"
-              value={categoryFilter}
-              options={[
-                { value: 'all', label: 'Todas as Categorias' },
-                ...categories.map((c) => ({ value: c, label: formatCourseLabel(c) }))
-              ]}
-              placeholder="Selecionar Categoria..."
-              onChange={(_, val) => setCategoryFilter(val)}
-            />
-          </div>
+          <button
+            type="button"
+            onClick={openStoreSettingsDrawer}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+              hasWhatsAppConfigured
+                ? 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+            )}
+          >
+            <MessageCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>
+              {hasWhatsAppConfigured
+                ? `WhatsApp: ${formatPhonePreview(storeConfig.whatsapp_phone)}`
+                : 'Configurar WhatsApp de pedidos'}
+            </span>
+          </button>
 
-          <div className="flex items-center bg-gray-100 p-1 rounded-lg shrink-0">
-            <button
-              onClick={() => setViewMode('grid')}
-              className={`p-1.5 rounded-md transition-all flex items-center justify-center ${viewMode === 'grid' ? 'bg-white shadow-sm text-primary' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              <LayoutGrid className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setViewMode('list')}
-              className={`p-1.5 rounded-md transition-all flex items-center justify-center ${viewMode === 'list' ? 'bg-white shadow-sm text-primary' : 'text-gray-500 hover:text-gray-700'}`}
-            >
-              <List className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={openStoreSettingsDrawer}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-200 transition-colors cursor-pointer tabular-nums"
+          >
+            <Truck className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+            <span>
+              Entrega:{' '}
+              {storeConfig.default_delivery_fee > 0
+                ? formatCurrency(storeConfig.default_delivery_fee)
+                : 'Grátis / A combinar'}
+            </span>
+          </button>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="relative w-full md:w-56">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-            <Input
-              type="text"
-              placeholder="Buscar itens..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="pl-9 bg-gray-50 border-gray-200 w-full"
-            />
-          </div>
-
+        <div className="flex flex-wrap items-center gap-2">
           <Button
+            type="button"
             variant="outline"
-            onClick={() => openAddCourseDrawer(false)}
-            className="border-gray-300 text-gray-700 font-semibold flex items-center gap-1.5 whitespace-nowrap"
+            size="sm"
+            onClick={() => setDrawerMode('bulk-import')}
+            className="h-8 text-xs font-medium text-gray-600 border-gray-200"
           >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Etapa</span>
+            <Upload className="w-3.5 h-3.5 mr-1.5" />
+            <span>Importar CSV</span>
           </Button>
 
-          <Button
-            variant="outline"
-            onClick={openAddMenuDrawer}
-            className="border-gray-300 text-gray-700 font-semibold flex items-center gap-1.5 whitespace-nowrap"
+          <a
+            href={storeConfig.public_menu_url || '/menu'}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-8 items-center gap-1.5 rounded-md border border-gray-200 bg-gray-50 px-3 text-xs font-semibold text-gray-700 hover:bg-gray-100 hover:text-gray-900 transition-colors"
           >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Cardápio</span>
-          </Button>
-
-          <Button
-            onClick={openAddItemDrawer}
-            disabled={menus.length === 0}
-            className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center gap-1.5 shadow-xs whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Item</span>
-          </Button>
+            <span>Abrir Cardápio Digital</span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
         </div>
       </div>
 
-      {/* Content Area */}
-      {loading ? (
-        <div className="py-24 flex items-center justify-center bg-white rounded-xl border border-gray-100 shadow-sm">
-          <Spinner className="w-8 h-8 text-primary" />
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <Card className="p-16 flex flex-col items-center justify-center text-center rounded-xl border border-gray-100 shadow-sm bg-white">
-          <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center mb-5">
-            <Utensils className="w-8 h-8 text-primary" />
-          </div>
-          <h3 className="text-xl font-bold text-gray-900 mb-2">Nenhum Item Encontrado</h3>
-          <p className="text-gray-500 mb-8 max-w-sm">
-            {search || categoryFilter !== 'all'
-              ? 'Não encontramos nenhum item correspondente aos seus filtros.'
-              : 'Seu cardápio está vazio. Comece adicionando itens deliciosos para seus clientes!'}
-          </p>
-          <Button
-            onClick={openAddItemDrawer}
-            disabled={menus.length === 0}
-            className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center gap-1.5 shadow-xs px-6"
+      {/* Navigation Tabs + Primary Toolbar (3 core controls on Products view) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label="Seções do cardápio"
+          className="inline-flex items-center rounded-lg bg-gray-100 p-1 self-start"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'products'}
+            onClick={() => setActiveTab('products')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
+              activeTab === 'products'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            )}
           >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Item ao Cardápio</span>
-          </Button>
-        </Card>
-      ) : viewMode === 'grid' ? (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-          {filteredItems.map((item, idx) => (
-            <div key={item.name || idx} className="bg-white rounded-lg shadow-sm overflow-hidden transition-shadow relative h-56 flex flex-col group">
-              <div className="h-24 w-full shrink-0">
-                {getItemImage(item) ? (
-                  <img
-                    src={getItemImage(item)}
-                    alt={item.item_name}
-                    className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                    onClick={() => setPreviewImageUrl(getItemImage(item) || null)}
-                    title="Clique para visualizar imagem"
-                  />
-                ) : (
-                  <div className="w-full h-full bg-gray-200 flex items-center justify-center text-2xl text-gray-400 font-medium select-none">
-                    {(item.item_name || 'IT').slice(0, 2).toUpperCase()}
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 p-3 flex flex-col">
-                <h3 className="font-medium text-gray-900 text-sm leading-5 line-clamp-2" title={item.item_name}>
-                  {item.item_name}
-                </h3>
-                <div className="h-5 mt-1">
-                  <p className="text-xs text-gray-500 truncate" title={formatCourseLabel(item.course)}>{formatCourseLabel(item.course) || ' '}</p>
-                </div>
-                <div className="mt-auto pt-2 flex items-center justify-between">
-                  <span className="text-sm font-semibold text-gray-900 tabular-nums">
-                    {formatCurrency(item.rate || 0)}
-                  </span>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); openEditItemDrawer(item); }}
-                    className="p-1.5 text-gray-400 hover:text-primary hover:bg-primary/5 rounded-md transition-colors -mr-1.5 -mb-1.5"
-                    title="Editar Item"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden overflow-x-auto">
-          <table className="w-full text-left text-sm text-gray-600 min-w-[600px]">
-            <thead className="bg-gray-50/80 border-b border-gray-100 text-xs uppercase text-gray-500 font-bold tracking-wider">
-              <tr>
-                <th className="px-6 py-4">Nome do Item</th>
-                <th className="px-6 py-4">Etapa</th>
-                <th className="px-6 py-4">Preço Padrão</th>
-                <th className="px-6 py-4 text-center">Especial</th>
-                <th className="px-6 py-4 text-center">Desativado</th>
-                <th className="px-6 py-4 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {filteredItems.map((item, idx) => (
-                <tr key={item.name || idx} className="transition-colors">
-                  <td className="px-6 py-4 font-semibold text-gray-900">
-                    <div className="flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-md bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden border border-gray-100">
-                        {getItemImage(item) ? (
-                          <img
-                            src={getItemImage(item)}
-                            alt={item.item_name}
-                            className="w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity"
-                            onClick={() => setPreviewImageUrl(getItemImage(item) || null)}
-                            title="Clique para visualizar imagem"
-                          />
-                        ) : (
-                          <Utensils className="w-4 h-4 text-gray-400" />
-                        )}
-                      </div>
-                      {item.item_name}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <Badge variant="outline" className="border-gray-200 bg-gray-50 text-gray-600 text-xs font-medium">
-                      {formatCourseLabel(item.course) || 'Nenhuma'}
-                    </Badge>
-                  </td>
-                  <td className="px-6 py-4 font-bold text-primary">{formatCurrency(item.rate || 0)}</td>
-                  <td className="px-6 py-4">
-                    <div className="flex justify-center">
-                      {item.special_dish ? <Check className="w-4 h-4 text-green-500" /> : <X className="w-4 h-4 text-gray-300" />}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4">
-                    <div className="flex justify-center">
-                      {item.disabled ? <Check className="w-4 h-4 text-red-500" /> : <X className="w-4 h-4 text-gray-300" />}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <Button variant="ghost" size="sm" onClick={() => openEditItemDrawer(item)} className="text-gray-500 hover:text-primary">
-                      <Edit2 className="w-4 h-4" />
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+            <Utensils className="w-4 h-4" />
+            <span>Produtos</span>
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 tabular-nums">
+              {products.length}
+            </span>
+          </button>
 
-      {/* Add/Edit Item Drawer */}
-      <SideDrawer
-        isOpen={drawerMode === 'add-item' || drawerMode === 'edit-item'}
-        onClose={closeDrawer}
-        title={drawerTitle}
-      >
-        <form onSubmit={handleSaveItem} className="space-y-5 text-sm">
-          {creatingItemForRowIndex === null && (
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Cardápio de Destino <span className="text-red-500">*</span></label>
-              <SearchableSelect
-                id="target_menu"
-                value={newItem.target_menu}
-                onChange={(_, value) => setNewItem({ ...newItem, target_menu: value })}
-                options={menus.map(m => ({ value: m.name, label: m.menu_name || m.name }))}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'addons'}
+            onClick={() => setActiveTab('addons')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
+              activeTab === 'addons'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            )}
+          >
+            <PlusCircle className="w-4 h-4" />
+            <span>Adicionais</span>
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 tabular-nums">
+              {addons.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'categories'}
+            onClick={() => setActiveTab('categories')}
+            className={cn(
+              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-sm font-semibold transition-colors cursor-pointer',
+              activeTab === 'categories'
+                ? 'bg-white text-gray-900 shadow-xs'
+                : 'text-gray-600 hover:text-gray-900'
+            )}
+          >
+            <Layers className="w-4 h-4" />
+            <span>Categorias</span>
+            <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-bold text-gray-600 tabular-nums">
+              {categories.length}
+            </span>
+          </button>
+        </div>
+
+        {/* Enxuto: Busca + Filtro de Categoria + Ação Principal */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+          {activeTab !== 'categories' && (
+            <div className="relative w-full sm:w-60">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <Input
+                type="search"
+                placeholder={
+                  activeTab === 'products'
+                    ? 'Buscar produto ou ingrediente...'
+                    : 'Buscar adicional...'
+                }
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="Buscar no cardápio"
+                className="pl-9 bg-white border-gray-200 w-full h-9"
               />
             </div>
           )}
 
-          {/* Item Name & Upload Image Row */}
-          <div className="flex items-end gap-3">
-            <div className="flex-1">
-              <label className="block font-semibold text-gray-700 mb-1.5">
-                Nome do Item <span className="text-red-500">*</span>
+          {activeTab === 'products' && (
+            <div className="w-full sm:w-52">
+              <SearchableSelect
+                id="category-filter"
+                value={categoryFilter}
+                options={[
+                  { value: 'all', label: 'Todas as Categorias' },
+                  ...categories.map((c) => ({ value: c.name, label: c.label })),
+                ]}
+                placeholder="Filtrar categoria..."
+                onChange={(_, val) => setCategoryFilter(val || 'all')}
+              />
+            </div>
+          )}
+
+          {activeTab === 'products' && (
+            <Button
+              type="button"
+              onClick={openNewProductDrawer}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap h-9 px-4"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Novo Produto</span>
+            </Button>
+          )}
+
+          {activeTab === 'addons' && (
+            <Button
+              type="button"
+              onClick={openNewAddonDrawer}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap h-9 px-4"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Novo Adicional</span>
+            </Button>
+          )}
+
+          {activeTab === 'categories' && (
+            <Button
+              type="button"
+              onClick={openNewCategoryDrawer}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap h-9 px-4"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Nova Categoria</span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Main Content */}
+      {loading ? (
+        <div className="py-20 flex items-center justify-center bg-white rounded-xl border border-gray-200 shadow-xs">
+          <Spinner className="w-8 h-8 text-primary" />
+        </div>
+      ) : loadError ? (
+        <Card className="p-8 bg-white border border-gray-200 rounded-xl">
+          <StateMessage
+            variant="error"
+            title="Falha ao carregar o cardápio"
+            description={loadError}
+            actionLabel="Tentar novamente"
+            onAction={() => void loadMenuData(true)}
+          />
+        </Card>
+      ) : activeTab === 'products' ? (
+        filteredProducts.length === 0 ? (
+          <Card className="p-12 bg-white border border-gray-200 rounded-xl">
+            <StateMessage
+              variant="empty"
+              title={
+                search || categoryFilter !== 'all'
+                  ? 'Nenhum produto encontrado para este filtro'
+                  : 'Nenhum produto cadastrado no cardápio'
+              }
+              description={
+                search || categoryFilter !== 'all'
+                  ? 'Limpe a busca ou troque a categoria selecionada para ver todos os produtos.'
+                  : 'Cadastre os lanches, porções e bebidas da loja. Tudo ficará disponível imediatamente no PDV e no WhatsApp.'
+              }
+              actionLabel={
+                search || categoryFilter !== 'all' ? 'Limpar filtros' : 'Novo Produto'
+              }
+              onAction={() => {
+                if (search || categoryFilter !== 'all') {
+                  setSearch('');
+                  setCategoryFilter('all');
+                } else {
+                  openNewProductDrawer();
+                }
+              }}
+            />
+          </Card>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-700">
+                <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-semibold tracking-wider">
+                  <tr>
+                    <th className="px-4 sm:px-6 py-3.5">Produto</th>
+                    <th className="px-4 py-3.5 hidden md:table-cell">Categoria</th>
+                    <th className="px-4 py-3.5 hidden lg:table-cell">Personalização</th>
+                    <th className="px-4 py-3.5 text-right">Preço</th>
+                    <th className="px-4 py-3.5 text-center">Status de Venda</th>
+                    <th className="px-4 sm:px-6 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredProducts.map((item) => {
+                    const isPaused = Boolean(item.disabled);
+                    const isBusy = togglingCode === item.item;
+                    return (
+                      <tr
+                        key={item.row_name || item.item}
+                        className={cn(
+                          'transition-colors hover:bg-gray-50/70',
+                          isPaused && 'bg-gray-50/60'
+                        )}
+                      >
+                        <td className="px-4 sm:px-6 py-3.5">
+                          <div className="flex items-start sm:items-center gap-3">
+                            <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200">
+                              {item.image ? (
+                                <img
+                                  src={item.image}
+                                  alt={item.item_name}
+                                  className={cn(
+                                    'w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity',
+                                    isPaused && 'grayscale opacity-60'
+                                  )}
+                                  onClick={() => setPreviewImageUrl(item.image)}
+                                  title="Ampliar foto"
+                                />
+                              ) : (
+                                <Utensils className="w-4 h-4 text-gray-400" />
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={cn(
+                                    'font-semibold text-gray-900',
+                                    isPaused && 'line-through text-gray-500'
+                                  )}
+                                >
+                                  {item.item_name}
+                                </span>
+                                {Boolean(item.special_dish) && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                                    <Sparkles className="w-3 h-3" />
+                                    Destaque
+                                  </span>
+                                )}
+                              </div>
+                              {item.description ? (
+                                <p className="text-xs text-gray-500 line-clamp-1 mt-0.5 max-w-md">
+                                  {item.description}
+                                </p>
+                              ) : (
+                                <p className="text-xs text-gray-400 mt-0.5 md:hidden">
+                                  {item.course_label}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 hidden md:table-cell">
+                          <Badge
+                            variant="outline"
+                            className="border-gray-200 bg-gray-50 text-gray-700 text-xs font-medium"
+                          >
+                            {item.course_label || 'Geral'}
+                          </Badge>
+                        </td>
+
+                        <td className="px-4 py-3.5 hidden lg:table-cell">
+                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-gray-600">
+                            {item.accepts_meat_point && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-orange-50 px-2 py-0.5 font-medium text-orange-800">
+                                <Flame className="w-3 h-3" />
+                                Ponto da carne
+                              </span>
+                            )}
+                            {item.addon_items.length > 0 ? (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 font-medium text-gray-700 tabular-nums">
+                                +{item.addon_items.length}{' '}
+                                {item.addon_items.length === 1 ? 'adicional' : 'adicionais'}
+                              </span>
+                            ) : (
+                              !item.accepts_meat_point && (
+                                <span className="text-gray-400">Padrão</span>
+                              )
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="px-4 py-3.5 text-right font-bold text-gray-900 tabular-nums whitespace-nowrap">
+                          {formatCurrency(item.rate)}
+                        </td>
+
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center justify-center gap-2">
+                            <Switch
+                              checked={!isPaused}
+                              disabled={isBusy}
+                              onCheckedChange={() =>
+                                void handleQuickToggleAvailability(
+                                  item.item,
+                                  item.item_name,
+                                  isPaused
+                                )
+                              }
+                              aria-label={
+                                isPaused
+                                  ? `Ativar ${item.item_name}`
+                                  : `Pausar ${item.item_name} como esgotado`
+                              }
+                            />
+                            <span
+                              className={cn(
+                                'text-xs font-semibold min-w-[72px]',
+                                isPaused ? 'text-red-700' : 'text-emerald-700'
+                              )}
+                            >
+                              {isPaused ? 'Esgotado' : 'Disponível'}
+                            </span>
+                          </div>
+                        </td>
+
+                        <td className="px-4 sm:px-6 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditProductDrawer(item)}
+                              aria-label={`Editar ${item.item_name}`}
+                              title="Editar produto"
+                              className="text-gray-500 hover:text-primary h-8 w-8 p-0"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={deletingCode === item.item}
+                              onClick={() => void handleDeleteItem(item.item, item.item_name)}
+                              aria-label={`Remover ${item.item_name}`}
+                              title="Remover do cardápio"
+                              className="text-gray-400 hover:text-red-600 h-8 w-8 p-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : activeTab === 'addons' ? (
+        filteredAddons.length === 0 ? (
+          <Card className="p-12 bg-white border border-gray-200 rounded-xl">
+            <StateMessage
+              variant="empty"
+              title="Nenhum adicional cadastrado"
+              description="Cadastre itens extras pagos (como Bacon, Carne extra ou Cheddar) para liberar a escolha no PDV e no Cardápio Digital."
+              actionLabel="Novo Adicional"
+              onAction={openNewAddonDrawer}
+            />
+          </Card>
+        ) : (
+          <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-700">
+                <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-semibold tracking-wider">
+                  <tr>
+                    <th className="px-6 py-3.5">Adicional</th>
+                    <th className="px-4 py-3.5">Produtos Vinculados</th>
+                    <th className="px-4 py-3.5 text-right">Valor Extra</th>
+                    <th className="px-4 py-3.5 text-center">Status de Venda</th>
+                    <th className="px-6 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredAddons.map((addon) => {
+                    const isPaused = Boolean(addon.disabled);
+                    const isBusy = togglingCode === addon.item;
+                    return (
+                      <tr
+                        key={addon.row_name || addon.item}
+                        className={cn(
+                          'transition-colors hover:bg-gray-50/70',
+                          isPaused && 'bg-gray-50/60'
+                        )}
+                      >
+                        <td className="px-6 py-3.5 font-semibold text-gray-900">
+                          <span className={cn(isPaused && 'line-through text-gray-500')}>
+                            {addon.item_name}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3.5 text-xs text-gray-600 tabular-nums">
+                          {addon.linked_items.length > 0 ? (
+                            <span>
+                              Disponível em <strong>{addon.linked_items.length}</strong>{' '}
+                              {addon.linked_items.length === 1 ? 'produto' : 'produtos'}
+                            </span>
+                          ) : (
+                            <span className="text-amber-700">
+                              Nenhum produto marcado — clique em editar para vincular
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right font-bold text-gray-900 tabular-nums whitespace-nowrap">
+                          + {formatCurrency(addon.rate)}
+                        </td>
+                        <td className="px-4 py-3.5">
+                          <div className="flex items-center justify-center gap-2">
+                            <Switch
+                              checked={!isPaused}
+                              disabled={isBusy}
+                              onCheckedChange={() =>
+                                void handleQuickToggleAvailability(
+                                  addon.item,
+                                  addon.item_name,
+                                  isPaused
+                                )
+                              }
+                              aria-label={
+                                isPaused
+                                  ? `Ativar adicional ${addon.item_name}`
+                                  : `Pausar adicional ${addon.item_name}`
+                              }
+                            />
+                            <span
+                              className={cn(
+                                'text-xs font-semibold min-w-[72px]',
+                                isPaused ? 'text-red-700' : 'text-emerald-700'
+                              )}
+                            >
+                              {isPaused ? 'Esgotado' : 'Disponível'}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="px-6 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditAddonDrawer(addon)}
+                              aria-label={`Editar adicional ${addon.item_name}`}
+                              className="text-gray-500 hover:text-primary h-8 w-8 p-0"
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={deletingCode === addon.item}
+                              onClick={() => void handleDeleteItem(addon.item, addon.item_name)}
+                              aria-label={`Remover adicional ${addon.item_name}`}
+                              className="text-gray-400 hover:text-red-600 h-8 w-8 p-0"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )
+      ) : (
+        /* Categories View */
+        <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
+          {categories.length === 0 ? (
+            <div className="p-12">
+              <StateMessage
+                variant="empty"
+                title="Nenhuma categoria cadastrada"
+                description="Crie categorias como Hambúrgueres, Porções e Bebidas para organizar o cardápio."
+                actionLabel="Nova Categoria"
+                onAction={openNewCategoryDrawer}
+              />
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm text-gray-700">
+                <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-semibold tracking-wider">
+                  <tr>
+                    <th className="px-6 py-3.5">Categoria</th>
+                    <th className="px-4 py-3.5 text-center">Produtos</th>
+                    <th className="px-4 py-3.5 text-center">Pedir Ponto da Carne</th>
+                    <th className="px-6 py-3.5 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {categories.map((cat) => (
+                    <tr key={cat.name} className="hover:bg-gray-50/70 transition-colors">
+                      <td className="px-6 py-3.5 font-semibold text-gray-900">
+                        <div className="flex items-center gap-2.5">
+                          <Tag className="w-4 h-4 text-gray-400 shrink-0" />
+                          <span>{cat.label}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 text-center tabular-nums">
+                        <Badge variant="outline" className="border-gray-200 bg-gray-50 text-gray-700">
+                          {cat.item_count} {cat.item_count === 1 ? 'item' : 'itens'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <div className="flex items-center justify-center gap-2">
+                          <Switch
+                            checked={cat.accepts_meat_point}
+                            disabled={togglingCategory === cat.name}
+                            onCheckedChange={() => void handleToggleCategoryMeatPoint(cat)}
+                            aria-label={`Alternar ponto da carne em ${cat.label}`}
+                          />
+                          <span className="text-xs font-medium text-gray-600 min-w-[96px]">
+                            {cat.accepts_meat_point ? 'Sim (Hambúrguer)' : 'Não'}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="px-6 py-3.5 text-right">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => openEditCategoryDrawer(cat)}
+                          aria-label={`Editar categoria ${cat.label}`}
+                          className="text-gray-500 hover:text-primary h-8 w-8 p-0"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Drawer: Add / Edit Product */}
+      <SideDrawer
+        isOpen={drawerMode === 'product'}
+        onClose={closeDrawer}
+        title={drawerTitle}
+      >
+        <form onSubmit={handleSaveProduct} className="space-y-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label htmlFor="prod-name" className="block font-semibold text-gray-700 mb-1.5">
+                Nome do Produto <span className="text-red-500">*</span>
               </label>
               <Input
-                value={newItem.item_name}
-                onChange={(e) => setNewItem({ ...newItem, item_name: e.target.value })}
+                id="prod-name"
+                value={productForm.item_name}
+                onChange={(e) => setProductForm((p) => ({ ...p, item_name: e.target.value }))}
+                placeholder="Ex.: Duplo Cheddar Bacon"
                 required
-                className="font-medium w-full"
               />
             </div>
 
-            <div className="shrink-0 h-10 flex items-center">
-              {newItem.image ? (
-                <div
-                  className="flex items-center gap-1.5 px-2.5 py-1.5 bg-gray-50 border border-gray-200 rounded-md text-xs font-medium text-gray-700 max-w-[170px]"
-                >
-                  <span
-                    className="truncate font-medium text-gray-700 select-none"
-                    title={newItem.image_name || newItem.image}
-                  >
-                    {newItem.image_name || (newItem.image.split('/').pop()?.split('?')[0] || 'attached_image.png')}
+            <div>
+              <label htmlFor="prod-rate" className="block font-semibold text-gray-700 mb-1.5">
+                Preço (R$) <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="prod-rate"
+                inputMode="decimal"
+                value={productForm.rate}
+                onChange={(e) => setProductForm((p) => ({ ...p, rate: e.target.value }))}
+                placeholder="34,90"
+                required
+                className="tabular-nums font-semibold"
+              />
+            </div>
+          </div>
+
+          {/* Category Select or Inline Creation */}
+          <div>
+            <div className="flex items-center justify-between mb-1.5">
+              <label htmlFor="prod-course" className="font-semibold text-gray-700">
+                Categoria
+              </label>
+              <button
+                type="button"
+                onClick={() =>
+                  setProductForm((p) => ({
+                    ...p,
+                    adding_new_course: !p.adding_new_course,
+                  }))
+                }
+                className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+              >
+                {productForm.adding_new_course ? 'Escolher existente' : '+ Nova categoria'}
+              </button>
+            </div>
+
+            {productForm.adding_new_course ? (
+              <div className="space-y-2.5 rounded-lg border border-gray-200 bg-gray-50 p-3">
+                <Input
+                  value={productForm.new_course_name}
+                  onChange={(e) =>
+                    setProductForm((p) => ({ ...p, new_course_name: e.target.value }))
+                  }
+                  placeholder="Nome da categoria (ex.: Combos Artesanais)"
+                />
+                <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-gray-700">
+                  <Switch
+                    checked={productForm.new_course_accepts_meat_point}
+                    onCheckedChange={(checked) =>
+                      setProductForm((p) => ({
+                        ...p,
+                        new_course_accepts_meat_point: checked,
+                      }))
+                    }
+                  />
+                  <span>Perguntar ponto da carne nesta categoria</span>
+                </label>
+              </div>
+            ) : (
+              <SearchableSelect
+                id="prod-course"
+                value={productForm.course}
+                onChange={(_, value) => {
+                  const nextCourse = value || '';
+                  setProductForm((prev) => ({
+                    ...prev,
+                    course: nextCourse,
+                    addon_items:
+                      !editingProductCode && courseAcceptsMeatPoint(nextCourse)
+                        ? defaultBurgerAddons
+                        : prev.addon_items,
+                  }));
+                }}
+                options={[
+                  { value: '', label: 'Sem categoria específica' },
+                  ...categories.map((c) => ({ value: c.name, label: c.label })),
+                ]}
+                placeholder="Selecione a categoria..."
+              />
+            )}
+          </div>
+
+          {/* Description / Ingredients */}
+          <div>
+            <label htmlFor="prod-desc" className="block font-semibold text-gray-700 mb-1.5">
+              Descrição / Ingredientes
+            </label>
+            <Textarea
+              id="prod-desc"
+              rows={2}
+              value={productForm.description}
+              onChange={(e) => setProductForm((p) => ({ ...p, description: e.target.value }))}
+              placeholder="Ex.: Pão brioche selado na manteiga, 2 blends de 120g, cheddar inglês e bacon crocante."
+            />
+          </div>
+
+          {/* Image Upload */}
+          <div>
+            <span className="block font-semibold text-gray-700 mb-1.5">Foto do Produto</span>
+            <div className="flex items-center gap-3">
+              {productForm.image ? (
+                <div className="flex items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-2 flex-1 min-w-0">
+                  <img
+                    src={productForm.image}
+                    alt="Prévia"
+                    className="h-11 w-11 rounded-md object-cover shrink-0 border border-gray-200"
+                  />
+                  <span className="text-xs font-medium text-gray-700 truncate flex-1">
+                    {productForm.image_name || 'Foto selecionada'}
                   </span>
-                  <button
+                  <Button
                     type="button"
-                    onClick={() => setNewItem(prev => ({ ...prev, image: '', image_name: '' }))}
-                    className="p-0.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-200/60 transition-colors shrink-0"
-                    title="Remover imagem"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setProductForm((p) => ({ ...p, image: '', image_name: '' }))
+                    }
+                    className="h-7 px-2 text-xs text-red-600 hover:text-red-700"
                   >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                    Remover
+                  </Button>
                 </div>
               ) : (
                 <label
-                  className={`flex items-center gap-1.5 px-2.5 py-2 text-xs font-semibold text-gray-600 hover:text-primary cursor-pointer transition-colors rounded-md hover:bg-primary/5 focus-within:ring-2 focus-within:ring-primary/20 shrink-0 group ${uploadingImage ? 'pointer-events-none opacity-60' : ''}`}
-                  title="Enviar Imagem"
+                  className={cn(
+                    'flex items-center justify-center gap-2 rounded-lg border border-dashed border-gray-300 bg-gray-50 px-4 py-3 text-xs font-semibold text-gray-600 hover:border-primary hover:text-primary transition-colors cursor-pointer w-full',
+                    uploadingImage && 'opacity-60 pointer-events-none'
+                  )}
                 >
-                  <span>{uploadingImage ? 'Enviando...' : 'Enviar Imagem'}</span>
                   {uploadingImage ? (
-                    <Spinner className="w-3.5 h-3.5 text-primary shrink-0" />
+                    <>
+                      <Spinner className="w-4 h-4 text-primary" />
+                      <span>Enviando imagem...</span>
+                    </>
                   ) : (
-                    <svg
-                      xmlns="http://www.w3.org/2000/svg"
-                      width="16"
-                      height="16"
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      className="lucide lucide-paperclip-icon lucide-paperclip text-gray-500 group-hover:text-primary transition-colors shrink-0"
-                    >
-                      <path d="m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551" />
-                    </svg>
+                    <>
+                      <Upload className="w-4 h-4" />
+                      <span>Enviar foto (JPG, PNG ou WebP até 5 MB)</span>
+                    </>
                   )}
                   <input
                     type="file"
@@ -1016,316 +1497,411 @@ export const MenuPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Course field */}
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Etapa</label>
-            <SearchableSelect
-              id="course"
-              value={newItem.course}
-              onChange={(_, value) => {
-                if (value === 'CREATE_NEW_COURSE') {
-                  openAddCourseDrawer(true);
-                } else {
-                  setNewItem({ ...newItem, course: value });
+          {/* Add-ons Checklist */}
+          {addons.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="font-semibold text-gray-700">
+                  Adicionais permitidos neste produto
+                </span>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProductForm((p) => ({
+                        ...p,
+                        addon_items: addons.map((a) => a.item),
+                      }))
+                    }
+                    className="font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    Marcar todos
+                  </button>
+                  <span className="text-gray-300">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setProductForm((p) => ({ ...p, addon_items: [] }))}
+                    className="font-medium text-gray-500 hover:underline cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-40 overflow-y-auto rounded-lg border border-gray-200 p-2.5 bg-gray-50/50">
+                {addons.map((addon) => {
+                  const checked = productForm.addon_items.includes(addon.item);
+                  return (
+                    <button
+                      key={addon.item}
+                      type="button"
+                      onClick={() => toggleProductAddonSelection(addon.item)}
+                      className={cn(
+                        'flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors cursor-pointer',
+                        checked
+                          ? 'border-primary bg-primary/5 text-gray-900 font-semibold'
+                          : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                      )}
+                    >
+                      <span className="truncate">{addon.item_name}</span>
+                      <span className="inline-flex items-center gap-1 shrink-0 tabular-nums text-gray-500">
+                        +{formatCurrency(addon.rate)}
+                        {checked && <Check className="w-3.5 h-3.5 text-primary" />}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Flags */}
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-gray-200 bg-gray-50/70 px-3.5 py-2.5">
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <Switch
+                checked={productForm.special_dish}
+                onCheckedChange={(checked) =>
+                  setProductForm((p) => ({ ...p, special_dish: checked }))
                 }
-              }}
-              options={[
-                { value: '', label: 'Nenhuma' },
-                ...availableCourses.map(c => ({ value: c.name, label: formatCourseLabel(c.name) })),
-                { value: 'CREATE_NEW_COURSE', label: '+ Criar Nova Categoria' }
-              ]}
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Preço Padrão (R$) <span className="text-red-500">*</span></label>
-            <Input
-              type="number"
-              value={newItem.rate}
-              onChange={(e) => setNewItem({ ...newItem, rate: e.target.value })}
-              required
-              className="font-medium"
-            />
-          </div>
-
-          <div className="flex items-center gap-6 pt-2">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  className="sr-only peer"
-                  checked={newItem.special_dish}
-                  onChange={(e) => setNewItem({ ...newItem, special_dish: e.target.checked })}
-                />
-                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
-              </div>
-              <span className="text-sm font-medium text-gray-700">Prato Especial</span>
+              />
+              <span className="text-xs font-semibold text-gray-700">
+                Destacar em “Mais pedidos”
+              </span>
             </label>
-            
-            <label className="flex items-center gap-3 cursor-pointer">
-              <div className="relative">
-                <input
-                  type="checkbox"
-                  className="sr-only peer"
-                  checked={newItem.disabled}
-                  onChange={(e) => setNewItem({ ...newItem, disabled: e.target.checked })}
-                />
-                <div className="w-9 h-5 bg-gray-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary"></div>
-              </div>
-              <span className="text-sm font-medium text-gray-700">Desativado</span>
+
+            <label className="flex items-center gap-2.5 cursor-pointer">
+              <Switch
+                checked={productForm.available}
+                onCheckedChange={(checked) =>
+                  setProductForm((p) => ({ ...p, available: checked }))
+                }
+              />
+              <span className="text-xs font-semibold text-gray-700">
+                Disponível para venda
+              </span>
             </label>
           </div>
 
-          <div className="pt-6 flex justify-end gap-3 border-t mt-8 border-gray-100">
-            <Button type="button" variant="outline" onClick={closeDrawer} className="font-semibold" disabled={savingItem}>Cancelar</Button>
-            <Button type="submit" disabled={savingItem} className="bg-primary hover:bg-primary/90 text-white font-semibold shadow-xs flex items-center gap-2">
-              {editingItem ? 'Salvar Alterações' : 'Criar Item'}
+          <div className="pt-4 flex justify-end gap-2.5 border-t border-gray-100">
+            <Button type="button" variant="outline" onClick={closeDrawer} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving || uploadingImage}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold"
+            >
+              {saving
+                ? 'Salvando...'
+                : editingProductCode
+                  ? 'Salvar Alterações'
+                  : 'Cadastrar Produto'}
             </Button>
           </div>
         </form>
       </SideDrawer>
 
-      {/* Add New Menu Drawer */}
+      {/* Drawer: Add / Edit Add-on */}
       <SideDrawer
-        isOpen={drawerMode === 'add-menu'}
+        isOpen={drawerMode === 'addon'}
         onClose={closeDrawer}
-        title="Adicionar Novo Cardápio"
+        title={drawerTitle}
       >
-        <form onSubmit={handleSaveMenu} className="space-y-5 text-sm">
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Nome do Cardápio <span className="text-red-500">*</span></label>
-            <Input
-              value={newMenu.menu_name}
-              onChange={(e) => setNewMenu({ ...newMenu, menu_name: e.target.value })}
-              required
-              className="font-medium"
-            />
-          </div>
-
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Filial <span className="text-red-500">*</span></label>
-            <SearchableSelect
-              id="branch"
-              value={newMenu.branch}
-              onChange={(_, value) => setNewMenu({ ...newMenu, branch: value })}
-              options={branchOptions.map(b => ({ value: b.name, label: b.title || b.name }))}
-              placeholder="Selecionar Filial..."
-            />
-          </div>
-
-          {/* Menu Items Section */}
-          <div className="space-y-4 pt-2">
-            <div className="flex flex-col">
-              <label className="block font-semibold text-gray-700 text-sm">
-                Itens do Cardápio <span className="text-red-500">*</span>
+        <form onSubmit={handleSaveAddon} className="space-y-4 text-sm">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="sm:col-span-2">
+              <label htmlFor="addon-name" className="block font-semibold text-gray-700 mb-1.5">
+                Nome do Adicional <span className="text-red-500">*</span>
               </label>
-              <span className="text-xs text-gray-500 mt-0.5">
-                Adicione itens e defina o preço personalizado para este cardápio
+              <Input
+                id="addon-name"
+                value={addonForm.addon_name}
+                onChange={(e) => setAddonForm((p) => ({ ...p, addon_name: e.target.value }))}
+                placeholder="Ex.: Bacon crocante"
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="addon-rate" className="block font-semibold text-gray-700 mb-1.5">
+                Valor (R$) <span className="text-red-500">*</span>
+              </label>
+              <Input
+                id="addon-rate"
+                inputMode="decimal"
+                value={addonForm.rate}
+                onChange={(e) => setAddonForm((p) => ({ ...p, rate: e.target.value }))}
+                placeholder="8,00"
+                required
+                className="tabular-nums font-semibold"
+              />
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2.5 cursor-pointer rounded-lg border border-gray-200 bg-gray-50/70 px-3.5 py-2.5">
+            <Switch
+              checked={addonForm.available}
+              onCheckedChange={(checked) =>
+                setAddonForm((p) => ({ ...p, available: checked }))
+              }
+            />
+            <span className="text-xs font-semibold text-gray-700">
+              Disponível para venda no PDV e no Cardápio Digital
+            </span>
+          </label>
+
+          {products.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="font-semibold text-gray-700">
+                  Liberar este adicional em quais produtos?
+                </span>
+                <div className="flex items-center gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddonForm((p) => ({
+                        ...p,
+                        linked_items: products
+                          .filter((prod) => prod.accepts_meat_point)
+                          .map((prod) => prod.item),
+                      }))
+                    }
+                    className="font-medium text-primary hover:underline cursor-pointer"
+                  >
+                    Só hambúrgueres
+                  </button>
+                  <span className="text-gray-300">·</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddonForm((p) => ({
+                        ...p,
+                        linked_items: products.map((prod) => prod.item),
+                      }))
+                    }
+                    className="font-medium text-gray-600 hover:underline cursor-pointer"
+                  >
+                    Todos
+                  </button>
+                  <span className="text-gray-300">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setAddonForm((p) => ({ ...p, linked_items: [] }))}
+                    className="font-medium text-gray-500 hover:underline cursor-pointer"
+                  >
+                    Nenhum
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5 max-h-52 overflow-y-auto rounded-lg border border-gray-200 p-2.5 bg-gray-50/50">
+                {products.map((prod) => {
+                  const checked = addonForm.linked_items.includes(prod.item);
+                  return (
+                    <button
+                      key={prod.item}
+                      type="button"
+                      onClick={() => toggleAddonProductLink(prod.item)}
+                      className={cn(
+                        'flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2 text-left text-xs transition-colors cursor-pointer',
+                        checked
+                          ? 'border-primary bg-primary/5 text-gray-900 font-semibold'
+                          : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
+                      )}
+                    >
+                      <span className="truncate">
+                        {prod.item_name}{' '}
+                        <span className="font-normal text-gray-400">
+                          · {prod.course_label}
+                        </span>
+                      </span>
+                      {checked && <Check className="w-4 h-4 text-primary shrink-0" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <div className="pt-4 flex justify-end gap-2.5 border-t border-gray-100">
+            <Button type="button" variant="outline" onClick={closeDrawer} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold"
+            >
+              {saving
+                ? 'Salvando...'
+                : editingAddonCode
+                  ? 'Salvar Adicional'
+                  : 'Cadastrar Adicional'}
+            </Button>
+          </div>
+        </form>
+      </SideDrawer>
+
+      {/* Drawer: Add / Edit Category */}
+      <SideDrawer
+        isOpen={drawerMode === 'category'}
+        onClose={closeDrawer}
+        title={drawerTitle}
+      >
+        <form onSubmit={handleSaveCategory} className="space-y-4 text-sm">
+          <div>
+            <label htmlFor="cat-name" className="block font-semibold text-gray-700 mb-1.5">
+              Nome da Categoria <span className="text-red-500">*</span>
+            </label>
+            <Input
+              id="cat-name"
+              value={categoryForm.course_name}
+              onChange={(e) =>
+                setCategoryForm((p) => ({ ...p, course_name: e.target.value }))
+              }
+              placeholder="Ex.: Hambúrgueres Artesanais"
+              required
+            />
+          </div>
+
+          <label className="flex items-start gap-3 cursor-pointer rounded-lg border border-gray-200 bg-gray-50 p-3.5">
+            <Switch
+              checked={categoryForm.accepts_meat_point}
+              onCheckedChange={(checked) =>
+                setCategoryForm((p) => ({ ...p, accepts_meat_point: checked }))
+              }
+              className="mt-0.5"
+            />
+            <div>
+              <span className="block text-sm font-semibold text-gray-800">
+                Perguntar Ponto da Carne
+              </span>
+              <span className="block text-xs text-gray-500 mt-0.5">
+                Exibe as opções Mal passado, Ao ponto e Bem passado no PDV e no Cardápio Digital.
               </span>
             </div>
+          </label>
 
-            <div className="space-y-3">
-              {/* Header Row */}
-              <div className="flex gap-3 text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                <div className="flex-[3]">Item</div>
-                <div className="flex-[1.5]">Preço (R$)</div>
-                {newMenuRows.length > 1 && <div className="w-9 shrink-0"></div>}
-              </div>
-
-              {newMenuRows.map((row, index) => {
-                const options = [
-                  ...allItems.map(i => ({ value: i.name, label: i.item_name || i.name })),
-                  { value: 'CREATE_NEW_ITEM', label: '+ Criar Novo Item' }
-                ];
-
-                return (
-                  <div key={row.id} className="flex items-center gap-3 relative" style={{ zIndex: 50 - index }}>
-                    <div className="flex-[3]">
-                      <SearchableSelect
-                        id={`row-item-${index}`}
-                        value={row.item}
-                        options={options}
-                        placeholder="Selecionar Item..."
-                        onChange={(_, value) => {
-                          if (value === 'CREATE_NEW_ITEM') {
-                            setCreatingItemForRowIndex(index);
-                            setNewItem({
-                              item_name: '',
-                              rate: '',
-                              course: '',
-                              image: '',
-                              image_name: '',
-                              new_course_name: '',
-                              is_adding_new_course: false,
-                              target_menu: '',
-                              special_dish: false,
-                              disabled: false,
-                            });
-                            setDrawerMode('add-item');
-                          } else {
-                            const isDup = newMenuRows.some((r, rIdx) => r.item === value && rIdx !== index);
-                            if (isDup) {
-                              showToast.error("Este item já foi adicionado a este cardápio");
-                              return;
-                            }
-                            
-                            const selectedItem = allItems.find(i => i.name === value);
-                            const updatedRows = [...newMenuRows];
-                            updatedRows[index] = {
-                              ...updatedRows[index],
-                              item: value,
-                              item_name: selectedItem ? selectedItem.item_name : '',
-                              price: selectedItem?.standard_rate || '',
-                            };
-                            setNewMenuRows(updatedRows);
-                          }
-                        }}
-                      />
-                    </div>
-
-                    <div className="flex-[1.5]">
-                      <Input
-                        type="number"
-                        min={0}
-                        value={row.price}
-                        placeholder="0.00"
-                        onChange={(e) => {
-                          const updatedRows = [...newMenuRows];
-                          updatedRows[index] = {
-                            ...updatedRows[index],
-                            price: e.target.value === '' ? '' : parseFloat(e.target.value) || 0,
-                          };
-                          setNewMenuRows(updatedRows);
-                        }}
-                        required
-                        className="w-full text-sm bg-white"
-                      />
-                    </div>
-
-                    {newMenuRows.length > 1 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        onClick={() => {
-                          setNewMenuRows(newMenuRows.filter((_, idx) => idx !== index));
-                        }}
-                        className="text-red-500 hover:text-red-700 hover:bg-red-50 p-2 h-auto shrink-0"
-                        title="Excluir Linha"
-                      >
-                        <Trash2 className="w-5 h-5" />
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
+          <div className="pt-4 flex justify-end gap-2.5 border-t border-gray-100">
+            <Button type="button" variant="outline" onClick={closeDrawer} disabled={saving}>
+              Cancelar
+            </Button>
             <Button
-              type="button"
-              variant="outline"
-              onClick={() => setNewMenuRows([...newMenuRows, createEmptyRow()])}
-              className="w-full py-2 border-dashed border-primary text-primary hover:bg-primary/5 flex items-center justify-center gap-1.5 text-xs font-semibold"
+              type="submit"
+              disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold"
             >
-              <Plus className="w-4 h-4" />
-              <span>Adicionar Item</span>
-            </Button>
-          </div>
-
-          {/* Bulk Upload Section */}
-          <div className="pt-4 border-t border-gray-100">
-            <MenuBulkUpload
-              onItemsParsed={handleBulkUploadParsed}
-              title="Importação em Lote (Opcional)"
-              subtitle="Importe itens a partir de um arquivo CSV"
-            />
-          </div>
-
-          <div className="pt-6 flex justify-end gap-3 border-t mt-8 border-gray-100">
-            <Button type="button" variant="outline" onClick={closeDrawer} className="font-semibold" disabled={savingMenu}>Cancelar</Button>
-            <Button type="submit" disabled={savingMenu} className="bg-primary hover:bg-primary/90 text-white font-semibold shadow-xs flex items-center gap-2">
-              Criar Cardápio
+              {saving ? 'Salvando...' : 'Salvar Categoria'}
             </Button>
           </div>
         </form>
       </SideDrawer>
 
-      {/* Add New Course Drawer */}
+      {/* Drawer: Store WhatsApp & Default Delivery Fee */}
       <SideDrawer
-        isOpen={drawerMode === 'add-course'}
+        isOpen={drawerMode === 'store-settings'}
         onClose={closeDrawer}
-        title="Adicionar Nova Etapa"
+        title={drawerTitle}
       >
-        <form onSubmit={handleSaveCourse} className="space-y-5 text-sm">
+        <form onSubmit={handleSaveStoreSettings} className="space-y-4 text-sm">
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Nome da Etapa <span className="text-red-500">*</span></label>
+            <label htmlFor="store-whatsapp" className="block font-semibold text-gray-700 mb-1.5">
+              WhatsApp Oficial de Pedidos (com DDD)
+            </label>
             <Input
-              value={newCourseName}
-              onChange={(e) => setNewCourseName(e.target.value)}
-              required
-              className="font-medium"
+              id="store-whatsapp"
+              type="tel"
+              value={storeForm.whatsapp_phone}
+              onChange={(e) =>
+                setStoreForm((p) => ({ ...p, whatsapp_phone: e.target.value }))
+              }
+              placeholder="Ex.: (11) 99999-9999"
             />
+            <p className="text-xs text-gray-500 mt-1">
+              Número para onde os pedidos montados pelos clientes em <code>/menu</code> serão enviados.
+            </p>
           </div>
 
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Ícone</label>
-            <SearchableSelect
-              id="course-icon"
-              value={newCourseIcon}
-              onChange={(_, value) => setNewCourseIcon(value)}
-              placeholder="Selecionar Ícone..."
-              options={[
-                { value: '', label: 'Nenhum' },
-                { value: 'Utensils', label: 'Talheres (Utensils)' },
-                { value: 'Coffee', label: 'Café / Bebida Quente (Coffee)' },
-                { value: 'IceCream', label: 'Sorvete / Sobremesa (Ice Cream)' },
-                { value: 'Salad', label: 'Salada (Salad)' },
-                { value: 'Pizza', label: 'Pizza' },
-                { value: 'Beef', label: 'Carne (Beef)' },
-                { value: 'Fish', label: 'Peixe / Frutos do Mar (Fish)' },
-                { value: 'Wine', label: 'Vinho / Bebidas (Wine)' },
-                { value: 'Soup', label: 'Sopa / Caldo (Soup)' },
-                { value: 'Sandwich', label: 'Lanche / Hambúrguer (Sandwich)' },
-              ]}
+            <label htmlFor="store-fee" className="block font-semibold text-gray-700 mb-1.5">
+              Taxa de Entrega Padrão (R$)
+            </label>
+            <Input
+              id="store-fee"
+              inputMode="decimal"
+              value={storeForm.default_delivery_fee}
+              onChange={(e) =>
+                setStoreForm((p) => ({ ...p, default_delivery_fee: e.target.value }))
+              }
+              placeholder="0,00"
+              className="tabular-nums font-semibold"
             />
+            <p className="text-xs text-gray-500 mt-1">
+              Exibida automaticamente no resumo de entrega do Cardápio Digital e sugerida no PDV. Use 0 para entrega grátis.
+            </p>
           </div>
 
-          <div className="pt-6 flex justify-end gap-3 border-t mt-8 border-gray-100">
-            <Button type="button" variant="outline" onClick={closeDrawer} className="font-semibold" disabled={savingCourse}>Cancelar</Button>
-            <Button type="submit" disabled={savingCourse} className="bg-primary hover:bg-primary/90 text-white font-semibold shadow-xs flex items-center gap-2">
-              Criar Etapa
+          <div className="pt-4 flex justify-end gap-2.5 border-t border-gray-100">
+            <Button type="button" variant="outline" onClick={closeDrawer} disabled={saving}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold"
+            >
+              {saving ? 'Salvando...' : 'Salvar Configurações'}
             </Button>
           </div>
         </form>
       </SideDrawer>
 
-      {/* Reusable Image Preview Modal */}
-      {previewImageUrl && createPortal(
-        <div
-          className="fixed inset-0 bg-black/80 backdrop-blur-xs z-[9999] flex items-center justify-center p-4 animate-in fade-in duration-200"
-          onClick={() => setPreviewImageUrl(null)}
-        >
+      {/* Drawer: Bulk CSV Import */}
+      <SideDrawer
+        isOpen={drawerMode === 'bulk-import'}
+        onClose={closeDrawer}
+        title={drawerTitle}
+      >
+        <div className="space-y-4 text-sm">
+          <p className="text-gray-600">
+            Envie uma planilha CSV com colunas de nome, categoria e preço para cadastrar ou atualizar vários produtos de uma só vez no cardápio principal.
+          </p>
+          <MenuBulkUpload
+            onItemsParsed={handleBulkUploadParsed}
+            title="Arquivo CSV do Cardápio"
+            subtitle="Selecione ou arraste sua planilha .csv"
+          />
+        </div>
+      </SideDrawer>
+
+      {/* Lightbox Image Preview */}
+      {previewImageUrl &&
+        createPortal(
           <div
-            className="relative max-w-4xl max-h-[85vh] flex items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 bg-black/80 backdrop-blur-xs z-[9999] flex items-center justify-center p-4"
+            onClick={() => setPreviewImageUrl(null)}
           >
-            <button
-              type="button"
-              onClick={() => setPreviewImageUrl(null)}
-              className="absolute top-3 right-3 p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full transition-colors shadow-md z-10 cursor-pointer"
-              title="Fechar pré-visualização"
-              aria-label="Fechar pré-visualização"
+            <div
+              className="relative max-w-3xl max-h-[85vh] flex items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
             >
-              <X className="w-5 h-5" />
-            </button>
-            <img
-              src={previewImageUrl}
-              alt="Pré-visualização da imagem"
-              className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl select-none"
-            />
-          </div>
-        </div>,
-        document.body
-      )}
+              <button
+                type="button"
+                onClick={() => setPreviewImageUrl(null)}
+                className="absolute top-3 right-3 p-1.5 bg-black/60 hover:bg-black/80 text-white rounded-full transition-colors shadow-md z-10 cursor-pointer"
+                aria-label="Fechar pré-visualização"
+              >
+                <X className="w-5 h-5" />
+              </button>
+              <img
+                src={previewImageUrl}
+                alt="Foto do produto"
+                className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl select-none"
+              />
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };

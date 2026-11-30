@@ -1,52 +1,181 @@
 {
   "restaurantName": "Péricles Burger",
-  "whatsappPhone": "",
+  "restaurant_name": "Péricles Burger",
+  "branch": "Pericles Burger",
+  "menuName": "Default Menu",
+  "menu_name": "Default Menu",
+  "whatsappPhone": "(11) 98888-7777",
+  "whatsapp_phone": "(11) 98888-7777",
+  "deliveryFee": 0.0,
+  "delivery_fee": 0.0,
   "currency": "BRL",
+  "updatedAt": "2026-11-29T21:55:41.465208",
+  "categories": [
+    {
+      "id": "Main Course",
+      "label": "Hambúrgueres",
+      "icon": "",
+      "acceptsMeatPoint": true
+    },
+    {
+      "id": "Starters",
+      "label": "Porções & Entradas",
+      "icon": "",
+      "acceptsMeatPoint": false
+    },
+    {
+      "id": "Beverages",
+      "label": "Bebidas",
+      "icon": "",
+      "acceptsMeatPoint": false
+    }
+  ],
+  "addOns": [
+    {
+      "id": "Mais uma carne",
+      "name": "Mais uma carne",
+      "price": 12.0
+    },
+    {
+      "id": "Bacon",
+      "name": "Bacon",
+      "price": 8.0
+    },
+    {
+      "id": "Cebola caramelizada",
+      "name": "Cebola caramelizada",
+      "price": 6.0
+    },
+    {
+      "id": "Mais queijo",
+      "name": "Mais queijo",
+      "price": 6.0
+    }
+  ],
   "items": [
     {
-      "id": "burger",
-      "name": "Burger Péricles",
-      "description": "Nosso novo burger que leva o nome da casa!",
+      "id": "Pizza",
+      "item": "Pizza",
+      "name": "Pizza",
+      "item_name": "Pizza",
+      "description": "",
       "category": "Hambúrgueres",
-      "price": 20,
-      "image": "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=240&q=80",
-      "available": true
+      "course": "Main Course",
+      "course_label": "Hambúrgueres",
+      "price": 250.0,
+      "rate": 250.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": true,
+      "addOnIds": [
+        "Mais uma carne",
+        "Bacon",
+        "Cebola caramelizada",
+        "Mais queijo"
+      ]
     },
     {
-      "id": "pizza",
-      "name": "Duplo Cheddar",
-      "description": "Duas carnes de 120gr com nosso delícioso molho cheddar!",
+      "id": "Burger",
+      "item": "Burger",
+      "name": "Burger",
+      "item_name": "Burger",
+      "description": "",
       "category": "Hambúrgueres",
-      "price": 50,
-      "image": "https://images.unsplash.com/photo-1571091718767-18b5b1457add?w=240&q=80",
-      "available": true
+      "course": "Main Course",
+      "course_label": "Hambúrgueres",
+      "price": 180.0,
+      "rate": 180.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": true,
+      "addOnIds": [
+        "Mais uma carne",
+        "Bacon",
+        "Cebola caramelizada",
+        "Mais queijo"
+      ]
     },
     {
-      "id": "fries",
-      "name": "Batata Frita",
-      "description": "Porção de batatas fritas",
-      "category": "Entradas",
-      "price": 25,
-      "image": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?w=640&q=85",
-      "available": true
+      "id": "Fries",
+      "item": "Fries",
+      "name": "Fries",
+      "item_name": "Fries",
+      "description": "",
+      "category": "Porções & Entradas",
+      "course": "Starters",
+      "course_label": "Porções & Entradas",
+      "price": 80.0,
+      "rate": 80.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": false,
+      "addOnIds": []
     },
     {
-      "id": "wings",
+      "id": "Wings",
+      "item": "Wings",
       "name": "Wings",
-      "description": "Porção de asas de frango",
-      "category": "Entradas",
-      "price": 120,
-      "image": "https://images.unsplash.com/photo-1527477396000-e27163b481c2?w=240&q=80",
-      "available": true
+      "item_name": "Wings",
+      "description": "",
+      "category": "Porções & Entradas",
+      "course": "Starters",
+      "course_label": "Porções & Entradas",
+      "price": 120.0,
+      "rate": 120.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": false,
+      "addOnIds": []
     },
     {
-      "id": "coffee",
+      "id": "Coffee",
+      "item": "Coffee",
       "name": "Coffee",
-      "description": "Café",
+      "item_name": "Coffee",
+      "description": "",
       "category": "Bebidas",
-      "price": 60,
-      "image": "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=240&q=80",
-      "available": true
+      "course": "Beverages",
+      "course_label": "Bebidas",
+      "price": 60.0,
+      "rate": 60.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": false,
+      "addOnIds": []
+    },
+    {
+      "id": "Burguinho",
+      "item": "Burguinho",
+      "name": "Burguinho",
+      "item_name": "Burguinho",
+      "description": "",
+      "category": "Bebidas",
+      "course": "Beverages",
+      "course_label": "Bebidas",
+      "price": 10.0,
+      "rate": 10.0,
+      "image": "",
+      "item_image": "",
+      "featured": false,
+      "special_dish": 0,
+      "available": true,
+      "acceptsMeatPoint": false,
+      "addOnIds": []
     }
   ]
 }

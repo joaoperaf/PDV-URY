@@ -159,25 +159,31 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
   if (!selectedItem) return null;
 
   const addonDetails: Array<{ id: string; name: string; price: number }> = Array.isArray(
-    itemDoc?.custom_pos_add_on_items
+    selectedItem.addons
   )
-    ? itemDoc.custom_pos_add_on_items
-        .map((entry: any) => {
-          const menuAddon = menuItems.find((menuItem: any) => menuItem.item === entry.item);
-          return menuAddon
-            ? {
-                id: menuAddon.item,
-                name: menuAddon.item_name,
-                price: Number(menuAddon.price),
-              }
-            : {
-                id: entry.item,
-                name: entry.item,
-                price: 0,
-              };
-        })
-        .filter(Boolean)
-    : [];
+    ? selectedItem.addons.map((addon) => ({
+        id: addon.id,
+        name: addon.name,
+        price: Number(addon.price || 0),
+      }))
+    : Array.isArray(itemDoc?.custom_pos_add_on_items)
+      ? itemDoc.custom_pos_add_on_items
+          .map((entry: any) => {
+            const menuAddon = menuItems.find((menuItem: any) => menuItem.item === entry.item);
+            return menuAddon
+              ? {
+                  id: menuAddon.item,
+                  name: menuAddon.item_name,
+                  price: Number(menuAddon.price),
+                }
+              : {
+                  id: entry.item,
+                  name: entry.item,
+                  price: 0,
+                };
+          })
+          .filter(Boolean)
+      : [];
 
   const variantDetails: Array<{ id: string; name: string; price: number }> = Array.isArray(
     itemDoc?.custom_pos_item_variants
@@ -200,7 +206,15 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
         .filter(Boolean)
     : [];
 
-  const showBurgerOptions = !isBeverageOrDessert(
+  const showMeatPointOptions =
+    typeof selectedItem.accepts_meat_point === 'boolean'
+      ? selectedItem.accepts_meat_point
+      : !isBeverageOrDessert(
+          selectedItem.course_label || selectedItem.course,
+          selectedItem.item_name || selectedItem.name
+        );
+
+  const showQuickNoteChips = !isBeverageOrDessert(
     selectedItem.course_label || selectedItem.course,
     selectedItem.item_name || selectedItem.name
   );
@@ -365,6 +379,11 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
                   </>
                 )}
               </div>
+              {selectedItem.description ? (
+                <p className="text-xs text-gray-500 line-clamp-2 mt-0.5">
+                  {selectedItem.description}
+                </p>
+              ) : null}
             </div>
           </div>
 
@@ -414,8 +433,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             </div>
           )}
 
-          {/* Ponto da Carne (para hambúrgueres e lanches) */}
-          {showBurgerOptions && (
+          {/* Ponto da Carne (para categorias configuradas no cardápio) */}
+          {showMeatPointOptions && (
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2 flex items-center gap-1.5">
                 <Flame className="w-3.5 h-3.5 text-orange-500" />
@@ -446,7 +465,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
           )}
 
           {/* Adicionais com quantidade */}
-          {isItemLoading ? (
+          {isItemLoading && !Array.isArray(selectedItem.addons) ? (
             <div className="text-xs text-gray-400 py-1">{t('product_dialog.loading_addons')}</div>
           ) : addonDetails.length > 0 ? (
             <div>
@@ -509,7 +528,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
               {t('product_dialog.special_instructions')}
             </h3>
-            {showBurgerOptions && (
+            {showQuickNoteChips && (
               <div className="flex flex-wrap gap-1.5 mb-2.5">
                 {quickNoteOptions.map((opt) => {
                   const active = selectedQuickNotes.includes(opt.label);

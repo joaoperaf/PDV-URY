@@ -12,6 +12,8 @@
   "company",
   "invoice_series_prefix",
   "aggregator_series_prefix",
+  "whatsapp_phone",
+  "default_delivery_fee",
   "column_break_4",
   "address",
   "branch",
@@ -109,6 +111,17 @@
    "fieldname": "aggregator_series_prefix",
    "fieldtype": "Data",
    "label": "Aggregator Series Prefix"
+  },
+  {
+   "fieldname": "whatsapp_phone",
+   "fieldtype": "Data",
+   "label": "WhatsApp Phone"
+  },
+  {
+   "default": "0",
+   "fieldname": "default_delivery_fee",
+   "fieldtype": "Currency",
+   "label": "Default Delivery Fee"
   },
   {
    "default": "0",

@@ -9,9 +9,11 @@
  "field_order": [
   "item",
   "item_name",
+  "description",
   "rate",
   "special_dish",
   "disabled",
+  "is_addon",
   "course_icon",
   "course"
  ],
@@ -29,6 +31,11 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Item Name"
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
   },
   {
    "fieldname": "rate",
@@ -49,6 +56,12 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Disabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_addon",
+   "fieldtype": "Check",
+   "label": "Is Add On"
   },
   {
    "fieldname": "course",

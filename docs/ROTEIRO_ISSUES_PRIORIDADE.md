@@ -15,7 +15,7 @@
 - [x] **3º · Issue [#39](https://github.com/joaoperaf/PDV-URY/issues/39) — Varredura Final 100% PT-BR (PDV, Painel e Backend)** *(Concluída — PR #42)*
   - **O que resolve:** Traduz todos os avisos, abas (`Tab 1` → `Pedido 1`), modais (`Remove Cart`), cargos e erros de API que ainda sobraram em inglês.
 
-- [ ] **4º · Issue [#33](https://github.com/joaoperaf/PDV-URY/issues/33) — Cardápio Único Sincronizado (`/ury/menu` + WhatsApp `/menu`)**
+- [x] **4º · Issue [#33](https://github.com/joaoperaf/PDV-URY/issues/33) — Cardápio Único Sincronizado (`/ury/menu` + WhatsApp `/menu`)** *(Concluída)*
   - **O que resolve:** Junta os dois cardápios em um só: alterou preço, foto, descrição, adicional ou clicou em **"Pausar item esgotado"** no painel, atualiza na hora o PDV e o Cardápio Digital do WhatsApp (já com o número oficial da loja).
 
 ---

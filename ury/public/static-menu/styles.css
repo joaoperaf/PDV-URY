@@ -320,4 +320,6 @@ main { min-width: 0; padding: 0; scroll-margin-top: 76px; }
 .cart-empty-action { margin-top: 8px; min-height: 44px; border: 1px solid #e8c98f; border-radius: 12px; padding: 0 18px; background: white; color: #8f3f08; font-weight: 700; cursor: pointer; }
 .whatsapp-button:disabled { opacity: .5; cursor: not-allowed; }
 .whatsapp-button:disabled + .whatsapp-hint { opacity: .55; }
+.media-placeholder { display: grid; place-items: center; color: #b58d5e; background: linear-gradient(145deg, #f8ecdc 0%, #efe0cc 100%); }
+.media-placeholder svg { width: 34%; height: 34%; max-width: 52px; max-height: 52px; opacity: .82; }
 [hidden] { display: none !important; }
