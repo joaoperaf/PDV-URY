@@ -20,7 +20,10 @@ export const Footer: React.FC = () => {
           <NavLink
             to="/dashboard"
             className={({ isActive }) =>
-              cn(linkBase, isActive && 'text-blue-600 font-semibold')
+              cn(
+                linkBase,
+                isActive && 'bg-blue-50 text-blue-700 font-semibold ring-1 ring-blue-200/80',
+              )
             }
           >
             <Home className="w-5 h-5" aria-hidden="true" />

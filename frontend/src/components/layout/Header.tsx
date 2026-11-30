@@ -44,6 +44,7 @@ export const Header: React.FC<HeaderProps> = ({
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [userInfo, setUserInfo] = useState({ fullName: 'Administrador', email: '' });
+  const [isTechnicalAdmin, setIsTechnicalAdmin] = useState(false);
 
   const userMenuRef = useRef<HTMLDivElement>(null);
   const branchMenuRef = useRef<HTMLDivElement>(null);
@@ -81,10 +82,14 @@ export const Header: React.FC<HeaderProps> = ({
         const userId = await getLoggedUser();
         if (userId) {
           const roles = await getUserRoles(userId);
+          const roleList = Array.isArray(roles.roles) ? roles.roles : [];
           setUserInfo({
             fullName: roles.full_name || userId,
             email: userId,
           });
+          setIsTechnicalAdmin(
+            userId === 'Administrator' || roleList.includes('System Manager')
+          );
         }
       } catch (e) {
         console.error('Failed to fetch user', e);
@@ -178,8 +183,8 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Section: Branch Selector, Notifications & User Profile */}
         <div className="flex items-center gap-1 sm:gap-3 min-w-0">
-          {/* Global Branch Switcher */}
-          {branches.length > 0 && (
+          {/* Global Branch Switcher (only when operating multiple branches) */}
+          {branches.length > 1 && (
             <div className="relative min-w-0" ref={branchMenuRef}>
               <button
                 type="button"
@@ -291,31 +296,35 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 <div className="py-1.5">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsUserMenuOpen(false);
-                      window.location.href = '/app';
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
-                  >
-                    <Monitor className="w-4 h-4 text-slate-600" aria-hidden="true" />
-                    <span>Ir para o ERP (Desk)</span>
-                  </button>
+                  {isTechnicalAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          window.location.href = '/app';
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                      >
+                        <Monitor className="w-4 h-4 text-slate-600" aria-hidden="true" />
+                        <span>Ir para o ERP (Desk)</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsUserMenuOpen(false);
-                      handleClearCache();
-                    }}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
-                  >
-                    <RefreshCw className="w-4 h-4 text-slate-600" aria-hidden="true" />
-                    <span>Limpar Cache</span>
-                  </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        onClick={() => {
+                          setIsUserMenuOpen(false);
+                          handleClearCache();
+                        }}
+                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                      >
+                        <RefreshCw className="w-4 h-4 text-slate-600" aria-hidden="true" />
+                        <span>Limpar Cache</span>
+                      </button>
+                    </>
+                  )}
 
                   <button
                     type="button"

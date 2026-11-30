@@ -82,6 +82,20 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-30] — Issue #34: Dashboard Direto ao Ponto (`/ury/dashboard`), Filtro Ontem / Data Específica, Gráfico Temporal Unificado e Limpeza de Loja Única
+- **Status: CONCLUÍDO (2026-11-30). Branch `feat/issue-34-streamlined-dashboard` validada de ponta a ponta (unit tests, TypeScript, build, detector visual e E2E ao vivo).**
+- **Filtro `Ontem`, Data Específica e Formatação PT-BR no Backend (`ury/ury/api/dashboard.py`, `frontend/src/services/dashboard.ts` — `DASH-03`):**
+  - Estendido `_resolve_period_dates` para suportar `yesterday` (*Ontem* — comparando com anteontem e exibindo curva horária real) e `custom` (*Data específica* via calendário — comparando com o dia anterior e exibindo curva horária), além de `today`, `7d` e `30d`.
+  - Traduzidos na origem os nomes dos meios de pagamento (`Cash` -> `Dinheiro`, `Credit Card` -> `Cartão de Crédito`, `ifood` -> `iFood (Online)`) e grupos genéricos (`All Item Groups` -> `Cardápio`) nos gráficos do dashboard.
+- **Cabeçalho Limpo para Loja Única e Restrição de Controles Técnicos (`Header.tsx`, `BranchContext.tsx`, `DashboardPage.tsx`):**
+  - Ocultados automaticamente o seletor global *Todas as Filiais* no topo e o badge redundante de filial ao lado de *Painel Operacional* quando existe apenas 1 unidade cadastrada (forçando `activeBranchId` na unidade única em `BranchContext.tsx`).
+  - Restringidos os botões técnicos *Ir para o ERP (Desk)* (`/app`) e *Limpar Cache* no menu de usuário exclusivamente a `Administrator` / `System Manager`.
+  - Compactada a faixa verde de confirmação quando não há alertas críticos (`DASH-01`), dando mais espaço útil imediato para indicadores e gráficos.
+- **Fusão dos Gráficos Temporais, Movimentações com `#Número` Curto e Barra Inferior (`AnalyticsCharts.tsx`, `ReportWidgets.tsx`, `Footer.tsx` — `DASH-07`, `DASH-08`):**
+  - Fundidos *Evolução de Vendas/Pedidos* e *Horários de Maior Movimento* em um único painel temporal inteligente (curva horária direta em dias únicos destacando a barra dourada de pico; evolução diária com chave rápida `Por Dia` | `Pico de Horário` em `7d`/`30d`), acompanhado apenas de **Canais de Venda**, **Top 5 Produtos** e **Meios de Pagamento** em linhas planas (sem cards aninhados).
+  - Simplificada a tabela *Movimentações Recentes* para priorizar apenas o número curto do pedido (`#12`, mantendo o código interno apenas no tooltip `title`), unificar `Consolidado`/`Pago` como **Pago** e reforçado o destaque visual da aba ativa na barra inferior global (`/ury` e `/pos`).
+- **Validação:** `py_compile`, 23 testes unitários passando (`test_dashboard_periods.py`, `test_ury_dashboard.py` e `test_store_settings.py`), `npx tsc --noEmit` (`0` erros), `yarn build` em `frontend/` e `pos/`, `impeccable detect` (`0` alertas), `git diff --check` limpo e E2E completo em Chrome headless (`1280x950` e `390x844`).
+
 ### [2026-11-30] — Issue #35: Limpeza dos Cadastros de Loja (`/ury/branch`), Regras do Caixa (`/ury/pos-profile`), Equipe (`/ury/user`) e Indicador de Backup
 - **Status: CONCLUÍDO (2026-11-30). Branch `feat/issue-35-clean-store-pos-team` validada de ponta a ponta (unit tests, TypeScript, build, detector visual e E2E ao vivo com operadores novos).**
 - **Backend Centralizado de Configurações e Backup (`ury/ury/api/store_settings.py`, `ury/ury/doctype/ury_restaurant/ury_restaurant.json`, `ury/ury/api/menu_sync.py` — `CAD-07`, `CAD-08`, `CFG-01` a `CFG-04`, `RET-02`):**
@@ -395,8 +409,9 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Roteiro Pente Fino — 2º (#32):** Venda rápida em 1 tela no PDV (*Cobrar e Enviar*, cliente balcão opcional, endereço/taxa no Delivery, ponto da carne, abertura só em dinheiro e chips de cancelamento) — concluído e mergeado (PR #41).
 - [x] **Roteiro Pente Fino — 3º (#39):** Varredura final 100% PT-BR em pacotes compartilhados, PDV, Painel `/ury`, `/menu` e Backend Python — concluído e mergeado (PR #42).
 - [x] **Roteiro Pente Fino — 4º (#33):** Cardápio Único Sincronizado (`/ury/menu` + `/pos` + WhatsApp `/menu`), adicionais, ponto da carne por categoria, pausa rápida e pré-pedido com WhatsApp/taxa da loja — concluído e mergeado (PR #44).
-- [x] **Roteiro Pente Fino — 5º (#35):** Limpeza dos Cadastros: Loja, Regras do Caixa, Equipe (3 cargos + senha na hora + vínculo automático) e status de Backup — concluído.
-- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#34` (Dashboard direto ao ponto) -> `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
+- [x] **Roteiro Pente Fino — 5º (#35):** Limpeza dos Cadastros: Loja, Regras do Caixa, Equipe (3 cargos + senha na hora + vínculo automático) e status de Backup — concluído e mergeado (PR #45).
+- [x] **Roteiro Pente Fino — 6º (#34):** Dashboard direto ao ponto (filtro Ontem + data específica, fusão dos gráficos temporais, loja única limpa e restrição de `/app`) — concluído.
+- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
