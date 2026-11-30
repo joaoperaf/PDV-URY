@@ -14,7 +14,6 @@ import {
   Store,
   BarChart3,
   ArrowLeft,
-  Grid,
   X,
 } from 'lucide-react';
 
@@ -37,9 +36,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 const SETTINGS_ITEMS: NavItem[] = [
-  { label: 'Perfil de PDV', path: '/pos-profile', icon: SlidersHorizontal },
-  { label: 'Usuários', path: '/user', icon: Users },
-  { label: 'Unid. de Produção (KDS)', path: '/production-unit', icon: Grid },
+  { label: 'Regras do Caixa', path: '/pos-profile', icon: SlidersHorizontal },
+  { label: 'Equipe', path: '/user', icon: Users },
 ];
 
 const reportGroups = groupReports(reportsRegistry);

@@ -1,971 +1,858 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBranchContext } from '../../context/BranchContext';
-import { Printer, Shield, Settings2, Plus, X, ArrowLeft, Edit2, Eye, Layers, Save } from 'lucide-react';
-import { Card, Button, Badge, Input, Spinner, showToast } from '@ury/ui';
+import {
+  SlidersHorizontal,
+  Save,
+  RotateCcw,
+  Plus,
+  Trash2,
+  Printer,
+  CreditCard,
+  Check,
+} from 'lucide-react';
+import { Button, Input, Spinner, StateMessage, showToast } from '@ury/ui';
 import { Switch } from '../../components/ui/switch';
-import { call } from '@ury/core';
-import SideDrawer from '../../components/layout/SideDrawer';
-import { SearchableSelect } from '../../components/common/SearchableSelect';
+import { call, parseFrappeError } from '@ury/core';
+import {
+  BackupStatusBanner,
+  BackupStatusData,
+} from '../../components/common/BackupStatusBanner';
 
-interface PosProfileRecord {
+interface ProfileSummary {
   name: string;
-  branch?: string;
-  company?: string;
-  warehouse?: string;
-  selling_price_list?: string;
-  print_format?: string;
-  custom_enable_discount?: number;
-  custom_multiple_cashier_configuration?: number;
-  custom_enable_kot_reprint?: number;
-  custom_daily_pos_close?: number;
-  custom_edit_order_type?: number;
-  paid_limit?: number;
-  table_attention_time?: number;
-  custom_reset_order_number_daily?: number;
-  disabled?: number;
-  applicable_for_users?: ApplicableUser[];
-  payments?: PaymentMode[];
+  branch: string;
+  disabled: boolean;
 }
 
-interface PaymentMode {
-  mode_of_payment?: string;
-  default?: number;
+interface PaymentMethodRow {
+  mode_of_payment: string;
+  label: string;
+  default: boolean;
 }
 
-interface ApplicableUser {
-  name?: string;
-  user?: string;
-  default?: number;
+interface PosRulesProfile {
+  name: string;
+  branch: string;
+  company: string;
+  disabled: boolean;
+  enable_discount: boolean;
+  require_daily_close: boolean;
+  reset_order_number_daily: boolean;
+  kitchen_warning_minutes: number;
+  enable_kot_reprint: boolean;
+  print_format: string;
+  qz_print: boolean;
+  qz_host: string;
+  payments: PaymentMethodRow[];
 }
 
-type DetailTab = 'details' | 'print_settings' | 'users_payments';
+interface PaymentOption {
+  value: string;
+  label: string;
+}
+
+interface PosRulesResponse {
+  profiles: ProfileSummary[];
+  profile: PosRulesProfile | null;
+  available_payment_modes: PaymentOption[];
+  quick_payment_presets: string[];
+  available_print_formats: string[];
+  backup: BackupStatusData;
+}
+
+interface RulesFormState {
+  enable_discount: boolean;
+  require_daily_close: boolean;
+  reset_order_number_daily: boolean;
+  kitchen_warning_minutes: string;
+  enable_kot_reprint: boolean;
+  print_format: string;
+  qz_print: boolean;
+  qz_host: string;
+  payments: PaymentMethodRow[];
+}
+
+const KITCHEN_TIME_PRESETS = [10, 15, 20, 25];
+
+function toFormState(profile: PosRulesProfile): RulesFormState {
+  return {
+    enable_discount: !!profile.enable_discount,
+    require_daily_close: !!profile.require_daily_close,
+    reset_order_number_daily: !!profile.reset_order_number_daily,
+    kitchen_warning_minutes: String(profile.kitchen_warning_minutes || 15),
+    enable_kot_reprint: !!profile.enable_kot_reprint,
+    print_format: profile.print_format || '',
+    qz_print: !!profile.qz_print,
+    qz_host: profile.qz_host || '',
+    payments: (profile.payments || []).map((p) => ({ ...p })),
+  };
+}
+
+function serializeForm(state: RulesFormState): string {
+  return JSON.stringify({
+    enable_discount: state.enable_discount,
+    require_daily_close: state.require_daily_close,
+    reset_order_number_daily: state.reset_order_number_daily,
+    kitchen_warning_minutes: parseInt(state.kitchen_warning_minutes || '15', 10) || 15,
+    enable_kot_reprint: state.enable_kot_reprint,
+    print_format: state.print_format.trim(),
+    qz_print: state.qz_print,
+    qz_host: state.qz_host.trim(),
+    payments: state.payments.map((p) => ({
+      mode: p.mode_of_payment.trim().toLowerCase(),
+      default: !!p.default,
+    })),
+  });
+}
 
 export const PosProfilePage: React.FC = () => {
-  const { activeBranchId, branches = [] } = useBranchContext();
-  const [profiles, setProfiles] = useState<PosProfileRecord[]>([]);
-  const [selectedProfile, setSelectedProfile] = useState<PosProfileRecord | null>(null);
-  const [isEditMode, setIsEditMode] = useState<boolean>(false);
+  const { activeBranchId } = useBranchContext();
+
+  const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
+  const [selectedProfileName, setSelectedProfileName] = useState<string>('');
+  const [profile, setProfile] = useState<PosRulesProfile | null>(null);
+  const [availableModes, setAvailableModes] = useState<PaymentOption[]>([]);
+  const [quickPresets, setQuickPresets] = useState<string[]>([
+    'PIX',
+    'Dinheiro',
+    'Cartão de Crédito',
+    'Cartão de Débito',
+  ]);
+  const [printFormats, setPrintFormats] = useState<string[]>([]);
+  const [backup, setBackup] = useState<BackupStatusData | null>(null);
+
+  const [form, setForm] = useState<RulesFormState | null>(null);
+  const [initialForm, setInitialForm] = useState<RulesFormState | null>(null);
+  const [customPaymentName, setCustomPaymentName] = useState<string>('');
+
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
-  const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>('details');
+  const [refreshingBackup, setRefreshingBackup] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Form state for selected profile editing
-  const [profileForm, setProfileForm] = useState<Record<string, any>>({});
-  const [originalProfileForm, setOriginalProfileForm] = useState<Record<string, any>>({});
-  const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
-  const [addForm, setAddForm] = useState({
-    name: '', company: '', warehouse: '', branch: activeBranchId === 'all' ? '' : activeBranchId, custom_kot_naming_series: '',
-    selling_price_list: '', print_format: '',
-    applicable_for_users: [{ user: '', default: 0 }], payments: [{ mode_of_payment: '', default: 0 }]
-  });
-  const [options, setOptions] = useState<any>({ companies: [], warehouses: [], users: [], payments: [] });
-
-  useEffect(() => {
-    setAddForm(prev => ({
-      ...prev,
-      branch: activeBranchId === 'all' ? '' : activeBranchId
-    }));
-  }, [activeBranchId]);
-
-  const openAddDrawer = () => {
-    setAddForm({
-      name: '',
-      company: options.companies[0]?.name || '',
-      warehouse: options.warehouses[0]?.name || '',
-      branch: activeBranchId === 'all' ? '' : activeBranchId,
-      custom_kot_naming_series: '',
-      selling_price_list: '',
-      print_format: '',
-      applicable_for_users: [{ user: '', default: 0 }],
-      payments: [{ mode_of_payment: '', default: 0 }]
-    });
-    setIsAddDrawerOpen(true);
-  };
-
-  const fetchOptions = async () => {
-    try {
-      const [companies, warehouses, users, payments] = await Promise.all([
-        call<any>('frappe.client.get_list', { doctype: 'Company', fields: ['name'] }),
-        call<any>('frappe.client.get_list', { doctype: 'Warehouse', fields: ['name'] }),
-        call<any>('frappe.client.get_list', { doctype: 'User', filters: [['name', 'not in', ['Administrator', 'Guest']]], fields: ['name', 'full_name'] }),
-        call<any>('frappe.client.get_list', { doctype: 'Mode of Payment', fields: ['name'] }),
-      ]);
-      setOptions({
-        companies: companies.message || companies || [],
-        warehouses: warehouses.message || warehouses || [],
-        users: users.message || users || [],
-        payments: payments.message || payments || []
-      });
-    } catch (e) {
-      console.error('Failed to load options', e);
-    }
-  };
-
-  const handleAddProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    try {
-      let defaultCurrency = '';
-      let defaultCostCenter = '';
-      if (addForm.company) {
-        try {
-          const compDoc = await call<any>('frappe.client.get', {
-            doctype: 'Company',
-            name: addForm.company
-          });
-          const comp = compDoc.message || compDoc;
-          defaultCurrency = comp.default_currency || '';
-          defaultCostCenter = comp.default_cost_center || '';
-        } catch (e) {
-          console.error("Failed to fetch company details", e);
+  const loadRules = useCallback(
+    async (targetProfileName?: string) => {
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const res = await call<any>('ury.ury.api.store_settings.get_pos_rules', {
+          branch: activeBranchId !== 'all' ? activeBranchId : undefined,
+          profile_name: targetProfileName || undefined,
+        });
+        const payload: PosRulesResponse = res?.message ?? res;
+        setProfiles(payload.profiles || []);
+        setAvailableModes(payload.available_payment_modes || []);
+        if (payload.quick_payment_presets?.length) {
+          setQuickPresets(payload.quick_payment_presets);
         }
+        setPrintFormats(payload.available_print_formats || []);
+        setBackup(payload.backup || null);
 
-        if (!defaultCostCenter) {
-          try {
-            const ccList = await call<any>('frappe.client.get_list', {
-              doctype: 'Cost Center',
-              filters: [['company', '=', addForm.company], ['is_group', '=', 0]],
-              fields: ['name'],
-              limit: 1
-            });
-            const records = ccList.message || ccList || [];
-            if (records.length > 0) {
-              defaultCostCenter = records[0].name;
-            }
-          } catch (e) {
-            console.error("Failed to fetch cost center list", e);
-          }
+        if (payload.profile) {
+          setProfile(payload.profile);
+          setSelectedProfileName(payload.profile.name);
+          const mapped = toFormState(payload.profile);
+          setForm(mapped);
+          setInitialForm(mapped);
+        } else {
+          setProfile(null);
+          setForm(null);
+          setInitialForm(null);
         }
+      } catch (err) {
+        setLoadError(
+          parseFrappeError(err, 'Não foi possível carregar as regras do caixa.')
+        );
+      } finally {
+        setLoading(false);
       }
-
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'POS Profile',
-          name: addForm.name,
-          pos_profile_name: addForm.name,
-          company: addForm.company,
-          warehouse: addForm.warehouse,
-          branch: addForm.branch || undefined,
-          selling_price_list: addForm.selling_price_list || 'Standard Selling',
-          currency: defaultCurrency || undefined,
-          cost_center: defaultCostCenter || undefined,
-          print_format: addForm.print_format || undefined,
-          custom_kot_naming_series: addForm.custom_kot_naming_series || undefined,
-          applicable_for_users: addForm.applicable_for_users.filter(u => u.user).map(u => ({ user: u.user, default: u.default })),
-          payments: addForm.payments.filter(p => p.mode_of_payment).map(p => ({ mode_of_payment: p.mode_of_payment, default: p.default }))
-        }
-      });
-      showToast.success('Perfil de PDV criado com sucesso');
-      setIsAddDrawerOpen(false);
-      fetchProfiles();
-    } catch (err: any) {
-      showToast.error(err.message || 'Falha ao criar Perfil de PDV');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const fetchProfiles = async () => {
-    setLoading(true);
-    try {
-      const list = await call<any>('frappe.client.get_list', {
-        doctype: 'POS Profile',
-        filters: activeBranchId !== 'all' ? [['branch', '=', activeBranchId]] : [],
-        fields: ['name', 'branch', 'company', 'warehouse', 'selling_price_list', 'print_format',
-          'custom_enable_discount', 'custom_multiple_cashier_configuration',
-          'custom_enable_kot_reprint', 'custom_daily_pos_close', 'custom_edit_order_type',
-          'paid_limit', 'table_attention_time', 'custom_reset_order_number_daily', 'disabled'],
-        limit: 50,
-      });
-      const records = list.message || list || [];
-      setProfiles(records);
-    } catch {
-      setProfiles([]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchProfileDetails = async (profileName: string) => {
-    try {
-      const res = await call<any>('frappe.client.get', {
-        doctype: 'POS Profile',
-        name: profileName,
-      });
-      const profile = res.message || res;
-      setSelectedProfile(profile);
-      const initialForm = {
-        company: profile.company || '',
-        warehouse: profile.warehouse || '',
-        selling_price_list: profile.selling_price_list || '',
-        print_format: profile.print_format || '',
-        custom_enable_discount: profile.custom_enable_discount || 0,
-        custom_enable_kot_reprint: profile.custom_enable_kot_reprint || 0,
-        custom_multiple_cashier_configuration: profile.custom_multiple_cashier_configuration || 0,
-        custom_daily_pos_close: profile.custom_daily_pos_close || 0,
-        custom_edit_order_type: profile.custom_edit_order_type || 0,
-        paid_limit: profile.paid_limit || '',
-        table_attention_time: profile.table_attention_time || '',
-        custom_reset_order_number_daily: profile.custom_reset_order_number_daily || 0,
-        applicable_for_users: profile.applicable_for_users || [],
-        payments: profile.payments || [],
-      };
-      setProfileForm(initialForm);
-      setOriginalProfileForm(initialForm);
-    } catch {
-      setSelectedProfile(null);
-    }
-  };
+    },
+    [activeBranchId]
+  );
 
   useEffect(() => {
-    fetchProfiles();
-    fetchOptions();
-  }, [activeBranchId]);
+    loadRules();
+  }, [loadRules]);
 
-  // View Mode: Open read-only detail view
-  const handleProfileView = (profile: PosProfileRecord) => {
-    setIsEditMode(false);
-    setActiveDetailTab('details');
-    fetchProfileDetails(profile.name);
+  const handleRefreshBackup = async () => {
+    setRefreshingBackup(true);
+    try {
+      const res = await call<any>('ury.ury.api.store_settings.get_backup_status');
+      const payload: BackupStatusData = res?.message ?? res;
+      setBackup(payload);
+      showToast.success('Status de backup atualizado');
+    } catch (err) {
+      showToast.error(
+        parseFrappeError(err, 'Não foi possível atualizar o status do backup.')
+      );
+    } finally {
+      setRefreshingBackup(false);
+    }
   };
 
-  // Direct Edit Mode: Open editable detail view
-  const handleProfileEdit = (profile: PosProfileRecord) => {
-    setIsEditMode(true);
-    setActiveDetailTab('details');
-    fetchProfileDetails(profile.name);
-  };
+  const isDirty = useMemo(() => {
+    if (!form || !initialForm) return false;
+    return serializeForm(form) !== serializeForm(initialForm);
+  }, [form, initialForm]);
 
-  const handleSaveProfile = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!selectedProfile) return;
-
-    const getNormalizedProfileData = (form: Record<string, any>) => {
+  const resolveModeEntry = useCallback(
+    (nameOrLabel: string): PaymentMethodRow => {
+      const cleaned = nameOrLabel.trim();
+      const match = availableModes.find(
+        (m) =>
+          m.value.toLowerCase() === cleaned.toLowerCase() ||
+          m.label.toLowerCase() === cleaned.toLowerCase()
+      );
+      if (match) {
+        return {
+          mode_of_payment: match.value,
+          label: match.label,
+          default: false,
+        };
+      }
       return {
-        company: form.company || '',
-        warehouse: form.warehouse || '',
-        selling_price_list: form.selling_price_list || '',
-        print_format: form.print_format || '',
-        custom_enable_discount: form.custom_enable_discount ? 1 : 0,
-        custom_enable_kot_reprint: form.custom_enable_kot_reprint ? 1 : 0,
-        custom_multiple_cashier_configuration: form.custom_multiple_cashier_configuration ? 1 : 0,
-        custom_daily_pos_close: form.custom_daily_pos_close ? 1 : 0,
-        custom_edit_order_type: form.custom_edit_order_type ? 1 : 0,
-        paid_limit: form.paid_limit || '',
-        table_attention_time: form.table_attention_time || '',
-        custom_reset_order_number_daily: form.custom_reset_order_number_daily ? 1 : 0,
-        applicable_for_users: (form.applicable_for_users || [])
-          .filter((u: any) => u.user)
-          .map((u: any) => ({ user: u.user, default: u.default ? 1 : 0 })),
-        payments: (form.payments || [])
-          .filter((p: any) => p.mode_of_payment)
-          .map((p: any) => ({ mode_of_payment: p.mode_of_payment, default: p.default ? 1 : 0 })),
+        mode_of_payment: cleaned,
+        label: cleaned,
+        default: false,
       };
-    };
+    },
+    [availableModes]
+  );
 
-    const originalNorm = getNormalizedProfileData(originalProfileForm);
-    const currentNorm = getNormalizedProfileData(profileForm);
+  const hasPaymentMode = useCallback(
+    (candidate: string): boolean => {
+      if (!form) return false;
+      const target = candidate.trim().toLowerCase();
+      return form.payments.some(
+        (p) =>
+          p.mode_of_payment.toLowerCase() === target ||
+          p.label.toLowerCase() === target
+      );
+    },
+    [form]
+  );
 
-    if (JSON.stringify(originalNorm) === JSON.stringify(currentNorm)) {
-      showToast.warning('Nenhuma alteração no documento');
+  const handleAddPaymentMode = (rawName: string) => {
+    const cleaned = rawName.trim();
+    if (!cleaned || !form) return;
+
+    if (hasPaymentMode(cleaned)) {
+      showToast.warning('Esta forma de pagamento já está habilitada no caixa.');
+      return;
+    }
+
+    const nextRow = resolveModeEntry(cleaned);
+    setForm((prev) => {
+      if (!prev) return prev;
+      const isFirst = prev.payments.length === 0;
+      return {
+        ...prev,
+        payments: [
+          ...prev.payments,
+          { ...nextRow, default: isFirst ? true : false },
+        ],
+      };
+    });
+    setCustomPaymentName('');
+  };
+
+  const handleSetDefaultPayment = (index: number) => {
+    setForm((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        payments: prev.payments.map((row, idx) => ({
+          ...row,
+          default: idx === index,
+        })),
+      };
+    });
+  };
+
+  const handleRemovePayment = (index: number) => {
+    setForm((prev) => {
+      if (!prev) return prev;
+      if (prev.payments.length <= 1) {
+        showToast.warning('Mantenha pelo menos uma forma de pagamento ativa no caixa.');
+        return prev;
+      }
+      const next = prev.payments.filter((_, idx) => idx !== index);
+      if (!next.some((p) => p.default) && next.length > 0) {
+        next[0] = { ...next[0], default: true };
+      }
+      return { ...prev, payments: next };
+    });
+  };
+
+  const handleReset = () => {
+    if (initialForm) {
+      setForm({
+        ...initialForm,
+        payments: initialForm.payments.map((p) => ({ ...p })),
+      });
+    }
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile || !form) return;
+
+    const warningMinutes = parseInt(form.kitchen_warning_minutes, 10);
+    if (!Number.isFinite(warningMinutes) || warningMinutes < 1 || warningMinutes > 180) {
+      showToast.error('Informe um tempo de alerta da cozinha entre 1 e 180 minutos.');
+      return;
+    }
+
+    if (form.payments.length === 0) {
+      showToast.error('Adicione pelo menos uma forma de pagamento.');
       return;
     }
 
     setSaving(true);
     try {
-      await call('frappe.client.set_value', {
-        doctype: 'POS Profile',
-        name: selectedProfile.name,
-        fieldname: {
-          company: profileForm.company,
-          warehouse: profileForm.warehouse,
-          selling_price_list: profileForm.selling_price_list,
-          print_format: profileForm.print_format,
-          custom_enable_discount: profileForm.custom_enable_discount,
-          custom_enable_kot_reprint: profileForm.custom_enable_kot_reprint,
-          custom_multiple_cashier_configuration: profileForm.custom_multiple_cashier_configuration,
-          custom_daily_pos_close: profileForm.custom_daily_pos_close,
-          custom_edit_order_type: profileForm.custom_edit_order_type,
-          paid_limit: profileForm.paid_limit,
-          table_attention_time: profileForm.table_attention_time,
-          custom_reset_order_number_daily: profileForm.custom_reset_order_number_daily,
-        },
+      const res = await call<any>('ury.ury.api.store_settings.save_pos_rules', {
+        profile_name: profile.name,
+        enable_discount: form.enable_discount ? 1 : 0,
+        require_daily_close: form.require_daily_close ? 1 : 0,
+        reset_order_number_daily: form.reset_order_number_daily ? 1 : 0,
+        kitchen_warning_minutes: warningMinutes,
+        enable_kot_reprint: form.enable_kot_reprint ? 1 : 0,
+        print_format: form.print_format.trim(),
+        qz_print: form.qz_print ? 1 : 0,
+        qz_host: form.qz_host.trim(),
+        payments: form.payments.map((p) => ({
+          mode_of_payment: p.mode_of_payment,
+          default: p.default ? 1 : 0,
+        })),
       });
-
-      if (profileForm.applicable_for_users && profileForm.applicable_for_users.length > 0) {
-        await call('frappe.client.set_value', {
-          doctype: 'POS Profile',
-          name: selectedProfile.name,
-          fieldname: {
-            applicable_for_users: profileForm.applicable_for_users.filter((u: any) => u.user),
-          },
-        });
+      const payload: PosRulesResponse = res?.message ?? res;
+      setAvailableModes(payload.available_payment_modes || []);
+      if (payload.backup) setBackup(payload.backup);
+      if (payload.profile) {
+        setProfile(payload.profile);
+        const mapped = toFormState(payload.profile);
+        setForm(mapped);
+        setInitialForm(mapped);
       }
-      if (profileForm.payments && profileForm.payments.length > 0) {
-        await call('frappe.client.set_value', {
-          doctype: 'POS Profile',
-          name: selectedProfile.name,
-          fieldname: {
-            payments: profileForm.payments.filter((p: any) => p.mode_of_payment),
-          },
-        });
-      }
-
-      showToast.success('Perfil de PDV salvo com sucesso');
-      fetchProfiles();
-      setIsEditMode(false); // Return to read-only View Mode after successful save
-    } catch (err: any) {
-      showToast.error(err.message || 'Falha ao salvar Perfil de PDV');
-      // Remains in Edit Mode if save fails
+      showToast.success('Regras do caixa salvas com sucesso');
+    } catch (err) {
+      showToast.error(
+        parseFrappeError(err, 'Não foi possível salvar as regras do caixa.')
+      );
     } finally {
       setSaving(false);
     }
   };
 
-  // Render POS Profile Detail Page View
-  if (selectedProfile) {
+  if (loading) {
     return (
-      <div className="space-y-6">
-        {/* Navigation & Action Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-gray-200">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedProfile(null)}
-              className="text-gray-700 hover:text-primary flex items-center gap-1.5 shadow-2xs"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Voltar</span>
-            </Button>
-            <div className="h-5 w-px bg-gray-200" />
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">Perfil de PDV: {selectedProfile.name}</h2>
-              <p className="text-xs text-gray-500">
-                Empresa: {selectedProfile.company || 'Restaurante URY'} &bull; Filial: {selectedProfile.branch || 'Principal'}
-              </p>
-            </div>
-          </div>
-          {isEditMode ? (
-            <Button
-              type="button"
-              onClick={() => handleSaveProfile()}
-              disabled={saving}
-              className="w-24 h-9 bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center shadow-xs shrink-0 rounded-md"
-            >
-              <Save className="w-4 h-4 mr-1.5 shrink-0" />
-              <span>Salvar</span>
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={() => setIsEditMode(true)}
-              className="w-24 h-9 bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center shadow-xs shrink-0 rounded-md"
-            >
-              <Edit2 className="w-4 h-4 mr-1.5 shrink-0" />
-              <span>Editar</span>
-            </Button>
-          )}
-        </div>
-
-        {/* Detail Tabs */}
-        <div className="flex items-center gap-1 p-1 bg-gray-100 rounded-lg w-fit">
-          <button
-            onClick={() => setActiveDetailTab('details')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-              activeDetailTab === 'details' ? 'bg-white text-primary shadow-xs font-bold' : 'text-gray-600 hover:bg-gray-200/60'
-            }`}
-          >
-            <Settings2 className="w-4 h-4" />
-            <span>Detalhes</span>
-          </button>
-          <button
-            onClick={() => setActiveDetailTab('print_settings')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-              activeDetailTab === 'print_settings' ? 'bg-white text-primary shadow-xs font-bold' : 'text-gray-600 hover:bg-gray-200/60'
-            }`}
-          >
-            <Printer className="w-4 h-4" />
-            <span>Configurações de Impressão</span>
-          </button>
-          <button
-            onClick={() => setActiveDetailTab('users_payments')}
-            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all ${
-              activeDetailTab === 'users_payments' ? 'bg-white text-primary shadow-xs font-bold' : 'text-gray-600 hover:bg-gray-200/60'
-            }`}
-          >
-            <Shield className="w-4 h-4" />
-            <span>Usuários e Pagamentos</span>
-          </button>
-        </div>
-
-        {/* Tab Contents */}
-        <Card className="p-6 bg-white border border-gray-200 rounded-lg shadow-xs">
-          <form onSubmit={handleSaveProfile} className="space-y-6 text-sm">
-            {/* DETAILS TAB */}
-            {activeDetailTab === 'details' && (
-              <div className="space-y-6">
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Configurações Gerais
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Empresa</label>
-                      <SearchableSelect
-                        id="profile_company"
-                        disabled={!isEditMode}
-                        value={profileForm.company || ''}
-                        onChange={(_, val) => setProfileForm(p => ({ ...p, company: val }))}
-                        options={[
-                          { value: '', label: 'Selecionar Empresa' },
-                          ...options.companies.map((c: any) => ({ value: c.name, label: c.name }))
-                        ]}
-                        placeholder="Selecionar Empresa"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Almoxarifado / Estoque</label>
-                      <SearchableSelect
-                        id="profile_warehouse"
-                        disabled={!isEditMode}
-                        value={profileForm.warehouse || ''}
-                        onChange={(_, val) => setProfileForm(p => ({ ...p, warehouse: val }))}
-                        options={[
-                          { value: '', label: 'Selecionar Almoxarifado' },
-                          ...options.warehouses.map((w: any) => ({ value: w.name, label: w.name }))
-                        ]}
-                        placeholder="Selecionar Almoxarifado"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Lista de Preços</label>
-                      <Input
-                        disabled={!isEditMode}
-                        value={profileForm.selling_price_list || ''}
-                        onChange={(e) => setProfileForm(p => ({ ...p, selling_price_list: e.target.value }))}
-                        placeholder="Tabela de Preços Padrão"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Formato de Impressão</label>
-                      <Input
-                        disabled={!isEditMode}
-                        value={profileForm.print_format || ''}
-                        onChange={(e) => setProfileForm(p => ({ ...p, print_format: e.target.value }))}
-                        placeholder="Padrão"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Opções e Funcionalidades
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {[
-                      { key: 'custom_enable_discount', label: 'Habilitar Descontos por Item' },
-                      { key: 'custom_enable_kot_reprint', label: 'Habilitar Reimpressão de Comanda (KOT)' },
-                      { key: 'custom_multiple_cashier_configuration', label: 'Habilitar Múltiplos Caixas Simultâneos' },
-                      { key: 'custom_daily_pos_close', label: 'Exigir Fechamento Diário de Caixa' },
-                      { key: 'custom_edit_order_type', label: 'Permitir Edição do Tipo de Pedido' },
-                      { key: 'custom_reset_order_number_daily', label: 'Reiniciar Numeração de Pedidos Diariamente' },
-                    ].map(({ key, label }) => (
-                      <div key={key} className="flex items-center gap-2 p-3 rounded-lg border border-gray-100 bg-gray-50/50">
-                        <Switch
-                          id={key}
-                          disabled={!isEditMode}
-                          checked={!!profileForm[key]}
-                          onCheckedChange={(checked) => setProfileForm(p => ({ ...p, [key]: checked ? 1 : 0 }))}
-                        />
-                        <label htmlFor={key} className="font-medium text-gray-700 cursor-pointer text-xs">{label}</label>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Configurações Numéricas
-                  </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Limite de Faturas Pagas Exibidas</label>
-                      <Input
-                        type="number"
-                        disabled={!isEditMode}
-                        value={profileForm.paid_limit || ''}
-                        onChange={(e) => setProfileForm(p => ({ ...p, paid_limit: e.target.value }))}
-                        placeholder="Ex: 10"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Tempo de Alerta de Mesa (minutos)</label>
-                      <Input
-                        type="number"
-                        disabled={!isEditMode}
-                        value={profileForm.table_attention_time || ''}
-                        onChange={(e) => setProfileForm(p => ({ ...p, table_attention_time: e.target.value }))}
-                        placeholder="Ex: 15"
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* PRINT SETTINGS TAB */}
-            {activeDetailTab === 'print_settings' && (
-              <div className="space-y-6">
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Impressora e Configuração QZ
-                  </h4>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block font-semibold text-gray-700 mb-1.5">Formato de Impressão Padrão</label>
-                      <Input
-                        disabled={!isEditMode}
-                        value={profileForm.print_format || ''}
-                        onChange={(e) => setProfileForm(p => ({ ...p, print_format: e.target.value }))}
-                        placeholder="Padrão"
-                      />
-                    </div>
-
-                    <div className="p-4 rounded-lg bg-gray-50 border border-gray-200 text-xs space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-gray-900 flex items-center gap-1.5">
-                          <Printer className="w-4 h-4 text-primary" />
-                          Impressão Térmica QZ Tray & Roteamento de Cozinha (KOT)
-                        </span>
-                        <Badge variant="outline" className="border-primary/20 bg-primary/10 text-primary">
-                          Pronto para Impressão Direta
-                        </Badge>
-                      </div>
-                      <p className="text-gray-600">
-                        As configurações de impressora de conta e de cozinha (KOT) são carregadas automaticamente a partir do Perfil de PDV e dos Mapeamentos de Impressora URY.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* USERS & PAYMENTS TAB */}
-            {activeDetailTab === 'users_payments' && (
-              <div className="space-y-6">
-                {/* Applicable For Users */}
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Usuários Habilitados
-                  </h4>
-                  <div className="space-y-2 mb-3">
-                    {(profileForm.applicable_for_users || []).map((row: any, idx: number) => (
-                      <div key={idx} className="flex gap-2 items-center">
-                        <div className="flex-1">
-                          <SearchableSelect
-                            id={`user_${idx}`}
-                            disabled={!isEditMode}
-                            value={row.user || ''}
-                            onChange={(_, val) => {
-                              const newRows = [...(profileForm.applicable_for_users || [])];
-                              newRows[idx].user = val;
-                              setProfileForm({...profileForm, applicable_for_users: newRows});
-                            }}
-                            options={[
-                              { value: '', label: 'Selecionar Usuário' },
-                              ...options.users.map((u: any) => ({ value: u.name, label: u.full_name || u.name }))
-                            ]}
-                            placeholder="Selecionar Usuário"
-                          />
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                          <Switch
-                            disabled={!isEditMode}
-                            checked={row.default === 1}
-                            onCheckedChange={checked => {
-                              const newRows = [...(profileForm.applicable_for_users || [])];
-                              newRows[idx].default = checked ? 1 : 0;
-                              setProfileForm({...profileForm, applicable_for_users: newRows});
-                            }}
-                          />
-                          <span>Padrão</span>
-                        </div>
-                        {isEditMode && (
-                          <button type="button" className="text-gray-400 hover:text-red-500 p-1" onClick={() => {
-                            const newRows = (profileForm.applicable_for_users || []).filter((_: any, i: number) => i !== idx);
-                            setProfileForm({...profileForm, applicable_for_users: newRows});
-                          }}>
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {isEditMode && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="text-primary border-primary/20 hover:bg-primary/5 text-xs flex items-center gap-1"
-                      onClick={() => setProfileForm({...profileForm, applicable_for_users: [...(profileForm.applicable_for_users || []), {user:'', default:0}]})}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Adicionar Usuário</span>
-                    </Button>
-                  )}
-                </div>
-
-                {/* Mode of Payment */}
-                <div>
-                  <h4 className="font-bold text-gray-700 text-xs uppercase tracking-wider mb-3 pb-2 border-b border-gray-100">
-                    Formas de Pagamento
-                  </h4>
-                  <div className="space-y-2 mb-3">
-                    {(profileForm.payments || []).map((row: any, idx: number) => (
-                      <div key={idx} className="flex gap-2 items-center">
-                        <div className="flex-1">
-                          <SearchableSelect
-                            id={`payment_${idx}`}
-                            disabled={!isEditMode}
-                            value={row.mode_of_payment || ''}
-                            onChange={(_, val) => {
-                              const newRows = [...(profileForm.payments || [])];
-                              newRows[idx].mode_of_payment = val;
-                              setProfileForm({...profileForm, payments: newRows});
-                            }}
-                            options={[
-                              { value: '', label: 'Selecionar Forma de Pagamento' },
-                              ...options.payments.map((p: any) => ({ value: p.name, label: p.name }))
-                            ]}
-                            placeholder="Selecionar Forma de Pagamento"
-                          />
-                        </div>
-                        <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                          <Switch
-                            disabled={!isEditMode}
-                            checked={row.default === 1}
-                            onCheckedChange={checked => {
-                              const newRows = [...(profileForm.payments || [])];
-                              newRows[idx].default = checked ? 1 : 0;
-                              setProfileForm({...profileForm, payments: newRows});
-                            }}
-                          />
-                          <span>Padrão</span>
-                        </div>
-                        {isEditMode && (
-                          <button type="button" className="text-gray-400 hover:text-red-500 p-1" onClick={() => {
-                            const newRows = (profileForm.payments || []).filter((_: any, i: number) => i !== idx);
-                            setProfileForm({...profileForm, payments: newRows});
-                          }}>
-                            <X className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  {isEditMode && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      className="text-primary border-primary/20 hover:bg-primary/5 text-xs flex items-center gap-1"
-                      onClick={() => setProfileForm({...profileForm, payments: [...(profileForm.payments || []), {mode_of_payment:'', default:0}]})}
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Adicionar Pagamento</span>
-                    </Button>
-                  )}
-                </div>
-              </div>
-            )}
-          </form>
-        </Card>
+      <div
+        role="status"
+        aria-busy="true"
+        className="py-20 flex items-center justify-center rounded-xl border border-slate-200 bg-white"
+      >
+        <Spinner message="Carregando regras do caixa..." />
       </div>
     );
   }
 
-  // Render Main POS Profile List View
+  if (loadError) {
+    return (
+      <StateMessage
+        variant="error"
+        title="Falha ao carregar as regras do caixa"
+        description={loadError}
+        actionLabel="Tentar novamente"
+        onAction={() => loadRules(selectedProfileName || undefined)}
+        className="rounded-xl border border-slate-200 bg-white"
+      />
+    );
+  }
+
+  if (!profile || !form) {
+    return (
+      <StateMessage
+        variant="empty"
+        title="Nenhum caixa configurado"
+        description="Não encontramos um perfil de caixa ativo para esta unidade."
+        actionLabel="Recarregar"
+        onAction={() => loadRules()}
+        className="rounded-xl border border-slate-200 bg-white"
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="flex flex-col md:flex-row items-center justify-end gap-4 pb-3 border-b border-gray-200 -mx-6 px-6 -mt-6 pt-6">
-        <Button
-          onClick={openAddDrawer}
-          className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center space-x-1.5 shadow-xs"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Adicionar Perfil</span>
-        </Button>
+    <div className="max-w-4xl space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <SlidersHorizontal className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Regras do Caixa</h1>
+            <p className="text-sm text-slate-600 mt-0.5">
+              Comportamento do PDV, tempo limite da cozinha, meios de pagamento e impressão.
+            </p>
+          </div>
+        </div>
       </div>
 
-      {/* Profiles List View */}
-      {loading ? (
-        <div className="py-16 flex items-center justify-center bg-white rounded-lg border border-gray-200">
-          <Spinner className="w-8 h-8 text-primary" />
-        </div>
-      ) : profiles.length === 0 ? (
-        <Card className="p-12 flex flex-col items-center justify-center text-center rounded-lg border border-gray-200 shadow-sm bg-white">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <Layers className="w-6 h-6 text-primary" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">Nenhum Perfil de PDV Configurado</h3>
-          <p className="text-gray-500 mb-6 max-w-sm">
-            Crie um Perfil de PDV para gerenciar terminais de faturamento e permissões de operadores de caixa.
-          </p>
-          <Button
-            onClick={openAddDrawer}
-            className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center space-x-1.5 shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Perfil</span>
-          </Button>
-        </Card>
-      ) : (
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-500 font-semibold">
-              <tr>
-                <th className="px-6 py-4">Perfil de PDV</th>
-                <th className="px-6 py-4">Almoxarifado / Estoque</th>
-                <th className="px-6 py-4">Lista de Preços</th>
-                <th className="px-6 py-4">Status de Ativação</th>
-                <th className="px-6 py-4 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {profiles.map((p) => (
-                <tr
-                  key={p.name}
-                  className="hover:bg-gray-50/50 transition-colors"
-                >
-                  <td className="px-6 py-4 font-semibold text-gray-900">{p.name}</td>
-                  <td className="px-6 py-4 text-gray-600">{p.warehouse || p.company || '-'}</td>
-                  <td className="px-6 py-4 text-gray-600">{p.selling_price_list || 'Standard Selling'}</td>
-                  <td className="px-6 py-4">
-                    <Badge variant={!p.disabled ? "success" : "outline"} size="sm">
-                      {!p.disabled ? 'Ativo' : 'Inativo'}
-                    </Badge>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleProfileView(p)}
-                        className="text-gray-500 hover:text-primary p-1.5 h-8 w-8"
-                        title="Visualizar Perfil"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleProfileEdit(p)}
-                        className="text-gray-500 hover:text-primary p-1.5 h-8 w-8"
-                        title="Editar Perfil"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Multi-profile selector only if > 1 POS Profile exists */}
+      {profiles.length > 1 && (
+        <div
+          role="group"
+          aria-label="Selecionar terminal de caixa"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {profiles.map((p) => {
+            const active = p.name === selectedProfileName;
+            return (
+              <button
+                key={p.name}
+                type="button"
+                aria-pressed={active}
+                onClick={() => loadRules(p.name)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {p.name}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Add POS Profile Drawer */}
-      <SideDrawer
-        isOpen={isAddDrawerOpen}
-        onClose={() => setIsAddDrawerOpen(false)}
-        title="Adicionar Perfil de PDV"
+      <form
+        onSubmit={handleSave}
+        className="rounded-xl border border-slate-200 bg-white shadow-xs divide-y divide-slate-200"
       >
-        <form onSubmit={handleAddProfile} className="space-y-6 text-sm">
+        {/* Section 1: Operational Rules */}
+        <section className="p-6 space-y-5">
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Nome do Perfil <span className="text-red-500">*</span></label>
-            <Input required value={addForm.name} onChange={e => setAddForm({...addForm, name: e.target.value})} />
+            <h2 className="text-base font-semibold text-slate-900">
+              Funcionamento Diário e Cozinha
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Defina o que o operador pode fazer no caixa e quando uma comanda entra em alerta de atraso.
+            </p>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Empresa <span className="text-red-500">*</span></label>
-              <SearchableSelect
-                id="add_profile_company"
-                value={addForm.company}
-                onChange={(_, val) => setAddForm({...addForm, company: val})}
-                options={[
-                  { value: '', label: 'Selecionar Empresa' },
-                  ...options.companies.map((c: any) => ({ value: c.name, label: c.name }))
-                ]}
-                placeholder="Selecionar Empresa"
+
+          <div className="divide-y divide-slate-100 border-y border-slate-100">
+            <div className="py-3.5 flex items-center justify-between gap-4">
+              <div>
+                <label
+                  htmlFor="rule-enable-discount"
+                  className="text-sm font-medium text-slate-900 cursor-pointer"
+                >
+                  Habilitar Descontos no Pagamento
+                </label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Permite conceder desconto em R$ ou % ao cobrar um pedido no caixa.
+                </p>
+              </div>
+              <Switch
+                id="rule-enable-discount"
+                checked={form.enable_discount}
+                onCheckedChange={(checked) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, enable_discount: checked } : prev
+                  )
+                }
               />
             </div>
+
+            <div className="py-3.5 flex items-center justify-between gap-4">
+              <div>
+                <label
+                  htmlFor="rule-daily-close"
+                  className="text-sm font-medium text-slate-900 cursor-pointer"
+                >
+                  Exigir Fechamento Diário de Caixa
+                </label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Solicita encerrar o turno de dia anterior antes de iniciar um novo expediente.
+                </p>
+              </div>
+              <Switch
+                id="rule-daily-close"
+                checked={form.require_daily_close}
+                onCheckedChange={(checked) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, require_daily_close: checked } : prev
+                  )
+                }
+              />
+            </div>
+
+            <div className="py-3.5 flex items-center justify-between gap-4">
+              <div>
+                <label
+                  htmlFor="rule-reset-daily"
+                  className="text-sm font-medium text-slate-900 cursor-pointer"
+                >
+                  Reiniciar Nº do Pedido Diariamente
+                </label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Recomeça a senha/comanda do dia em #1 a cada abertura diária.
+                </p>
+              </div>
+              <Switch
+                id="rule-reset-daily"
+                checked={form.reset_order_number_daily}
+                onCheckedChange={(checked) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, reset_order_number_daily: checked } : prev
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <div className="max-w-sm space-y-2 pt-1">
+            <label
+              htmlFor="rule-kitchen-warning"
+              className="block text-sm font-medium text-slate-800"
+            >
+              Tempo de Alerta da Cozinha (minutos)
+            </label>
+            <div className="flex items-center gap-3">
+              <Input
+                id="rule-kitchen-warning"
+                type="number"
+                min={1}
+                max={180}
+                value={form.kitchen_warning_minutes}
+                onChange={(e) =>
+                  setForm((prev) =>
+                    prev
+                      ? { ...prev, kitchen_warning_minutes: e.target.value }
+                      : prev
+                  )
+                }
+                className="w-28 rounded-lg tabular-nums"
+              />
+              <div
+                role="group"
+                aria-label="Atalhos de tempo da cozinha"
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {KITCHEN_TIME_PRESETS.map((mins) => {
+                  const isSelected =
+                    parseInt(form.kitchen_warning_minutes, 10) === mins;
+                  return (
+                    <button
+                      key={mins}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setForm((prev) =>
+                          prev
+                            ? { ...prev, kitchen_warning_minutes: String(mins) }
+                            : prev
+                        )
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors ${
+                        isSelected
+                          ? 'bg-primary text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {mins} min
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <p className="text-xs text-slate-600">
+              Acima desse tempo, o pedido fica destacado como atrasado no KDS e nos alertas do painel.
+            </p>
+          </div>
+        </section>
+
+        {/* Section 2: Accepted Payment Methods */}
+        <section className="p-6 space-y-5">
+          <div className="flex items-start gap-2.5">
+            <CreditCard className="w-4 h-4 text-slate-700 mt-1 shrink-0" aria-hidden="true" />
             <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Filial</label>
-              {activeBranchId === 'all' ? (
-                <SearchableSelect
-                  id="add_profile_branch"
-                  value={addForm.branch}
-                  onChange={(_, val) => setAddForm({...addForm, branch: val})}
-                  options={[
-                    { value: '', label: 'Selecionar Filial' },
-                    ...branches.map((b: any) => ({ value: b.name, label: b.name }))
-                  ]}
-                  placeholder="Selecionar Filial"
+              <h2 className="text-base font-semibold text-slate-900">
+                Formas de Pagamento Aceitas
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Escolha quais meios aparecem na cobrança do PDV e qual vem selecionado por padrão.
+              </p>
+            </div>
+          </div>
+
+          {/* Quick-add presets */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-600">
+              Atalhos rápidos:
+            </span>
+            {quickPresets.map((preset) => {
+              const alreadyAdded = hasPaymentMode(preset);
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={alreadyAdded}
+                  onClick={() => handleAddPaymentMode(preset)}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                    alreadyAdded
+                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-default'
+                      : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
+                  }`}
+                >
+                  {alreadyAdded ? (
+                    <Check className="w-3 h-3" aria-hidden="true" />
+                  ) : (
+                    <Plus className="w-3 h-3" aria-hidden="true" />
+                  )}
+                  <span>{preset}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Payment Rows */}
+          <div className="divide-y divide-slate-200 rounded-lg border border-slate-200">
+            {form.payments.map((row, idx) => (
+              <div
+                key={`${row.mode_of_payment}-${idx}`}
+                className="px-4 py-3 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <span className="text-sm font-medium text-slate-900">
+                    {row.label || row.mode_of_payment}
+                  </span>
+                  {row.label &&
+                    row.label.toLowerCase() !==
+                      row.mode_of_payment.toLowerCase() && (
+                      <span className="ml-2 text-xs text-slate-600">
+                        ({row.mode_of_payment})
+                      </span>
+                    )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={row.default}
+                    onClick={() => handleSetDefaultPayment(idx)}
+                    className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                      row.default
+                        ? 'bg-primary text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    {row.default ? 'Padrão no caixa' : 'Definir padrão'}
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-label={`Remover ${row.label || row.mode_of_payment}`}
+                    onClick={() => handleRemovePayment(idx)}
+                    className="p-1.5 rounded-md text-slate-600 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Add Custom Mode */}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-2.5 max-w-md">
+            <div className="flex-1 space-y-1.5">
+              <label
+                htmlFor="custom-payment-input"
+                className="block text-xs font-medium text-slate-700"
+              >
+                Outra forma de pagamento
+              </label>
+              <Input
+                id="custom-payment-input"
+                value={customPaymentName}
+                onChange={(e) => setCustomPaymentName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddPaymentMode(customPaymentName);
+                  }
+                }}
+                placeholder="Ex: Vale-Refeição"
+                className="rounded-lg"
+              />
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!customPaymentName.trim()}
+              onClick={() => handleAddPaymentMode(customPaymentName)}
+              className="border-slate-200 text-slate-800 shrink-0"
+            >
+              <Plus className="w-4 h-4 mr-1" aria-hidden="true" />
+              <span>Incluir</span>
+            </Button>
+          </div>
+        </section>
+
+        {/* Section 3: Printing */}
+        <section className="p-6 space-y-5">
+          <div className="flex items-start gap-2.5">
+            <Printer className="w-4 h-4 text-slate-700 mt-1 shrink-0" aria-hidden="true" />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Impressão de Cupons e Comandas
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Configure reimpressão e conexão direta com impressora térmica USB/Rede (QZ Tray).
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100 border-y border-slate-100">
+            <div className="py-3.5 flex items-center justify-between gap-4">
+              <div>
+                <label
+                  htmlFor="rule-kot-reprint"
+                  className="text-sm font-medium text-slate-900 cursor-pointer"
+                >
+                  Permitir Reimpressão de Comanda
+                </label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Libera reimprimir a via da cozinha/entrega em pedidos já lançados.
+                </p>
+              </div>
+              <Switch
+                id="rule-kot-reprint"
+                checked={form.enable_kot_reprint}
+                onCheckedChange={(checked) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, enable_kot_reprint: checked } : prev
+                  )
+                }
+              />
+            </div>
+
+            <div className="py-3.5 flex items-center justify-between gap-4">
+              <div>
+                <label
+                  htmlFor="rule-qz-print"
+                  className="text-sm font-medium text-slate-900 cursor-pointer"
+                >
+                  Impressão Térmica Direta (QZ Tray)
+                </label>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Quando desativado, utiliza a janela de impressão rápida do navegador.
+                </p>
+              </div>
+              <Switch
+                id="rule-qz-print"
+                checked={form.qz_print}
+                onCheckedChange={(checked) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, qz_print: checked } : prev
+                  )
+                }
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="rule-print-format"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Modelo de Cupom
+              </label>
+              <select
+                id="rule-print-format"
+                value={form.print_format}
+                onChange={(e) =>
+                  setForm((prev) =>
+                    prev ? { ...prev, print_format: e.target.value } : prev
+                  )
+                }
+                className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="">Padrão do Sistema</option>
+                {printFormats.map((pf) => (
+                  <option key={pf} value={pf}>
+                    {pf}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {form.qz_print && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="rule-qz-host"
+                  className="block text-sm font-medium text-slate-800"
+                >
+                  Endereço do QZ Tray (Host)
+                </label>
+                <Input
+                  id="rule-qz-host"
+                  value={form.qz_host}
+                  onChange={(e) =>
+                    setForm((prev) =>
+                      prev ? { ...prev, qz_host: e.target.value } : prev
+                    )
+                  }
+                  placeholder="localhost"
+                  className="rounded-lg font-mono text-xs"
                 />
-              ) : (
-                <Input value={addForm.branch} disabled />
-              )}
-            </div>
+              </div>
+            )}
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Almoxarifado / Estoque</label>
-              <SearchableSelect
-                id="add_profile_warehouse"
-                value={addForm.warehouse}
-                onChange={(_, val) => setAddForm({...addForm, warehouse: val})}
-                options={[
-                  { value: '', label: 'Selecionar Almoxarifado' },
-                  ...options.warehouses.map((w: any) => ({ value: w.name, label: w.name }))
-                ]}
-                placeholder="Selecionar Almoxarifado"
-              />
-            </div>
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Série de Numeração KOT</label>
-              <Input value={addForm.custom_kot_naming_series} onChange={e => setAddForm({...addForm, custom_kot_naming_series: e.target.value})} placeholder="Ex: KOT-.YYYY.-" />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Lista de Preços</label>
-              <Input value={addForm.selling_price_list} onChange={e => setAddForm({...addForm, selling_price_list: e.target.value})} placeholder="Tabela de Preços Padrão" />
-            </div>
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Formato de Impressão</label>
-              <Input value={addForm.print_format} onChange={e => setAddForm({...addForm, print_format: e.target.value})} placeholder="Padrão" />
-            </div>
-          </div>
+        </section>
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="font-semibold text-gray-700">Usuários Habilitados</label>
-            </div>
-            <div className="space-y-2 mb-3">
-              {addForm.applicable_for_users.map((row, idx) => (
-                <div key={idx} className="flex gap-2 items-center">
-                  <div className="flex-1">
-                    <SearchableSelect
-                      id={`add_user_${idx}`}
-                      value={row.user}
-                      onChange={(_, val) => {
-                        const newRows = [...addForm.applicable_for_users];
-                        newRows[idx].user = val;
-                        setAddForm({...addForm, applicable_for_users: newRows});
-                      }}
-                      options={[
-                        { value: '', label: 'Selecionar Usuário' },
-                        ...options.users.map((u: any) => ({ value: u.name, label: u.full_name || u.name }))
-                      ]}
-                      placeholder="Selecionar Usuário"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                    <Switch
-                      checked={row.default === 1}
-                      onCheckedChange={checked => {
-                        const newRows = [...addForm.applicable_for_users];
-                        newRows[idx].default = checked ? 1 : 0;
-                        setAddForm({...addForm, applicable_for_users: newRows});
-                      }}
-                    />
-                    <span>Padrão</span>
-                  </div>
-                  <button type="button" className="text-gray-400 hover:text-red-500 p-1" onClick={() => {
-                    const newRows = addForm.applicable_for_users.filter((_, i) => i !== idx);
-                    setAddForm({...addForm, applicable_for_users: newRows});
-                  }}><X className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
+        {/* Action Footer */}
+        <div className="px-6 py-4 bg-slate-50/70 rounded-b-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-slate-600">
+            {isDirty
+              ? 'Há alterações pendentes para salvar nas regras do caixa.'
+              : 'As regras do caixa estão sincronizadas com o PDV.'}
+          </p>
+
+          <div className="flex items-center justify-end gap-2.5">
+            {isDirty && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleReset}
+                disabled={saving}
+                className="text-slate-700 border-slate-200"
+              >
+                <RotateCcw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                <span>Desfazer</span>
+              </Button>
+            )}
             <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="text-primary border-primary/20 hover:bg-primary/5 text-xs flex items-center gap-1"
-              onClick={() => setAddForm({...addForm, applicable_for_users: [...addForm.applicable_for_users, {user:'', default:0}]})}
+              type="submit"
+              disabled={saving || !isDirty}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold px-5"
             >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Adicionar Usuário</span>
+              <Save className="w-4 h-4 mr-1.5" aria-hidden="true" />
+              <span>{saving ? 'Salvando...' : 'Salvar Regras'}</span>
             </Button>
           </div>
+        </div>
+      </form>
 
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="font-semibold text-gray-700">Formas de Pagamento</label>
-            </div>
-            <div className="space-y-2 mb-3">
-              {addForm.payments.map((row, idx) => (
-                <div key={idx} className="flex gap-2 items-center">
-                  <div className="flex-1">
-                    <SearchableSelect
-                      id={`add_payment_${idx}`}
-                      value={row.mode_of_payment}
-                      onChange={(_, val) => {
-                        const newRows = [...addForm.payments];
-                        newRows[idx].mode_of_payment = val;
-                        setAddForm({...addForm, payments: newRows});
-                      }}
-                      options={[
-                        { value: '', label: 'Selecionar Forma de Pagamento' },
-                        ...options.payments.map((p: any) => ({ value: p.name, label: p.name }))
-                      ]}
-                      placeholder="Selecionar Forma de Pagamento"
-                    />
-                  </div>
-                  <div className="flex items-center gap-1.5 text-xs text-gray-600">
-                    <Switch
-                      checked={row.default === 1}
-                      onCheckedChange={checked => {
-                        const newRows = [...addForm.payments];
-                        newRows[idx].default = checked ? 1 : 0;
-                        setAddForm({...addForm, payments: newRows});
-                      }}
-                    />
-                    <span>Padrão</span>
-                  </div>
-                  <button type="button" className="text-gray-400 hover:text-red-500 p-1" onClick={() => {
-                    const newRows = addForm.payments.filter((_, i) => i !== idx);
-                    setAddForm({...addForm, payments: newRows});
-                  }}><X className="w-4 h-4" /></button>
-                </div>
-              ))}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="text-primary border-primary/20 hover:bg-primary/5 text-xs flex items-center gap-1"
-              onClick={() => setAddForm({...addForm, payments: [...addForm.payments, {mode_of_payment:'', default:0}]})}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Adicionar Pagamento</span>
-            </Button>
-          </div>
-
-          <div className="pt-6 flex justify-end gap-3 border-t border-gray-100">
-            <Button type="button" variant="outline" onClick={() => setIsAddDrawerOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
-              Salvar
-            </Button>
-          </div>
-        </form>
-      </SideDrawer>
+      {/* Local Backup Indicator */}
+      <BackupStatusBanner
+        backup={backup}
+        onRefresh={handleRefreshBackup}
+        refreshing={refreshingBackup}
+      />
     </div>
   );
 };

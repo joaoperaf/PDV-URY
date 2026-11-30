@@ -88,6 +88,8 @@ def _resolve_store_context(branch: str | None = None) -> dict:
         )
 
     restaurant_fields = ["name", "active_menu", "branch", "company"]
+    if _has_column("URY Restaurant", "store_display_name"):
+        restaurant_fields.append("store_display_name")
     if _has_column("URY Restaurant", "whatsapp_phone"):
         restaurant_fields.append("whatsapp_phone")
     if _has_column("URY Restaurant", "default_delivery_fee"):
@@ -133,7 +135,12 @@ def _resolve_store_context(branch: str | None = None) -> dict:
                 update_modified=False,
             )
 
-    restaurant_display_name = restaurant_doc.get("name") or resolved_branch or "Péricles Burger"
+    restaurant_display_name = (
+        (restaurant_doc.get("store_display_name") or "").strip()
+        or restaurant_doc.get("name")
+        or resolved_branch
+        or "Péricles Burger"
+    )
     if restaurant_display_name.strip().lower() == "pericles burger":
         restaurant_display_name = "Péricles Burger"
 

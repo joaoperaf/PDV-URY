@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   checkPOSOpening,
   parseFrappeError,
@@ -71,6 +72,17 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
 
   const { posProfile, showVoluntaryClosing, setShowVoluntaryClosing } = usePOSStore();
   const { user } = useRootStore();
+  const location = useLocation();
+
+  const bypassShiftGate = useMemo(() => {
+    if (location.pathname.startsWith('/kitchen')) return true;
+    if (!user || user.name === 'Administrator') return false;
+    const roles = user.roles || [];
+    const hasCashierOrManager = roles.some((r) =>
+      ['URY Cashier', 'URY Manager', 'URY Admin', 'System Manager'].includes(r)
+    );
+    return !hasCashierOrManager && roles.includes('URY Captain');
+  }, [location.pathname, user]);
 
   const canAccessDesk = useMemo(() => hasDeskAccess(user), [user]);
 
@@ -212,10 +224,14 @@ const POSOpeningProvider = ({ children }: POSOpeningProviderProps) => {
   }, [clearBlockingState, checkPOSStatus]);
 
   useEffect(() => {
-    if (posProfile) {
+    if (posProfile && !bypassShiftGate) {
       checkPOSStatus();
     }
-  }, [posProfile, checkPOSStatus]);
+  }, [posProfile, bypassShiftGate, checkPOSStatus]);
+
+  if (bypassShiftGate) {
+    return <>{children}</>;
+  }
 
   if (isLoading) {
     return (

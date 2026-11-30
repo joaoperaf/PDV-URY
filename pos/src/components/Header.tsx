@@ -23,6 +23,18 @@ const Header = () => {
   const user = useRootStore((state: RootState) => state.user);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const location = useLocation();
+  const roles = user?.roles || [];
+  const isManager =
+    user?.name === 'Administrator' ||
+    roles.some((r) => ['URY Manager', 'URY Admin', 'System Manager'].includes(r));
+  const canAccessDesk =
+    user?.name === 'Administrator' || roles.includes('System Manager');
+  const isKitchenOnly =
+    !!user &&
+    !isManager &&
+    !roles.includes('URY Cashier') &&
+    roles.includes('URY Captain');
+  const canCloseShift = !isKitchenOnly && !location.pathname.startsWith('/kitchen');
   const { searchQuery, setSearchQuery, setShowVoluntaryClosing } = usePOSStore();
   const { orderSearchQuery, setOrderSearchQuery } = useRootStore();
   const [orderSearchInput, setOrderSearchInput] = useState(orderSearchQuery);
@@ -166,30 +178,36 @@ const Header = () => {
                   <p className="text-sm text-gray-500">{user?.name || ''}</p>
                 </div>
                 <div className="py-2">
-                  <Button
-                    variant="ghost"
-                    className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-                    onClick={handleCloseShift}
-                  >
-                    <Lock className="w-4 h-4 me-3" />
-                    {t('header.close_shift')}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-                    onClick={() => window.location.href = '/ury/dashboard'}
-                  >
-                    <Monitor className="w-4 h-4 me-3" />
-                    Painel de Gestão (/ury)
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
-                    onClick={() => window.location.href = '/app'}
-                  >
-                    <Monitor className="w-4 h-4 me-3" />
-                    {t('header.switch_to_desk')}
-                  </Button>
+                  {canCloseShift && (
+                    <Button
+                      variant="ghost"
+                      className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+                      onClick={handleCloseShift}
+                    >
+                      <Lock className="w-4 h-4 me-3" />
+                      {t('header.close_shift')}
+                    </Button>
+                  )}
+                  {isManager && (
+                    <Button
+                      variant="ghost"
+                      className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+                      onClick={() => (window.location.href = '/ury/dashboard')}
+                    >
+                      <Monitor className="w-4 h-4 me-3" />
+                      Painel de Gestão (/ury)
+                    </Button>
+                  )}
+                  {canAccessDesk && (
+                    <Button
+                      variant="ghost"
+                      className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"
+                      onClick={() => (window.location.href = '/app')}
+                    >
+                      <Monitor className="w-4 h-4 me-3" />
+                      {t('header.switch_to_desk')}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     className="flex justify-start items-center w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 transition-colors"

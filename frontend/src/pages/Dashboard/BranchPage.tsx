@@ -1,988 +1,537 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBranchContext } from '../../context/BranchContext';
-import { Save, Plus, X, Eye, Edit2, ArrowLeft, Building2, UtensilsCrossed, Map } from 'lucide-react';
-import { Card, Button, Input, Spinner, showToast } from '@ury/ui';
-import { Switch } from '../../components/ui/switch';
-import SideDrawer from '../../components/layout/SideDrawer';
-import { call, getLoggedUser } from '@ury/core';
-import { dashboardService } from '../../services/dashboard';
-import { SearchableSelect } from '../../components/common/SearchableSelect';
+import { Save, RotateCcw, ExternalLink, Store } from 'lucide-react';
+import { Button, Input, Spinner, StateMessage, showToast } from '@ury/ui';
+import { call, parseFrappeError } from '@ury/core';
+import {
+  BackupStatusBanner,
+  BackupStatusData,
+} from '../../components/common/BackupStatusBanner';
 
-interface BranchData {
-  name: string;
-  branch?: string;
-  branch_name?: string;
-  invoice_series_prefix?: string;
-  aggregator_series_prefix?: string;
-  tax_id?: string;
-  address?: string;
-  custom_no_taxes?: number;
-  default_menu?: string;
+interface BranchSummary {
+  branch_id: string;
+  store_name: string;
+  whatsapp_phone: string;
+  default_delivery_fee: number;
+  store_address: string;
 }
 
-interface RestaurantData {
-  name: string;
-  company?: string;
-  invoice_series_prefix?: string;
-  aggregator_series_prefix?: string;
-  whatsapp_phone?: string;
-  default_delivery_fee?: number;
-  address?: string;
-  active_menu?: string;
-  default_room?: string;
-  room_wise_menu?: number;
-  order_type_wise_menu?: number;
-  menu_for_room?: any[];
-  order_type_menu?: any[];
-  default_tax_template?: string;
-  tax_id?: string;
+interface StoreDetails {
+  branch_id: string;
+  restaurant_id: string;
+  company: string;
+  store_name: string;
+  whatsapp_phone: string;
+  contact_phone: string;
+  default_delivery_fee: number;
+  store_address: string;
+  tax_id: string;
+  active_menu: string;
+}
+
+interface StoreSettingsResponse {
+  branches: BranchSummary[];
+  store: StoreDetails | null;
+  backup: BackupStatusData;
+}
+
+interface StoreFormState {
+  store_name: string;
+  whatsapp_phone: string;
+  contact_phone: string;
+  default_delivery_fee: string;
+  store_address: string;
+  tax_id: string;
+}
+
+const DELIVERY_FEE_PRESETS = [
+  { label: 'Grátis', value: '0,00' },
+  { label: 'R$ 5,00', value: '5,00' },
+  { label: 'R$ 7,00', value: '7,00' },
+  { label: 'R$ 10,00', value: '10,00' },
+];
+
+function formatFeeInput(val: number | undefined | null): string {
+  const num = Number(val ?? 0);
+  if (!Number.isFinite(num) || num <= 0) return '0,00';
+  return num.toFixed(2).replace('.', ',');
+}
+
+function parseFeeValue(raw: string): number {
+  const normalized = String(raw || '0')
+    .replace(/[^\d.,-]/g, '')
+    .replace(',', '.');
+  const parsed = parseFloat(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return Math.round(parsed * 100) / 100;
+}
+
+function toFormState(store: StoreDetails): StoreFormState {
+  return {
+    store_name: store.store_name || '',
+    whatsapp_phone: store.whatsapp_phone || '',
+    contact_phone: store.contact_phone || '',
+    default_delivery_fee: formatFeeInput(store.default_delivery_fee),
+    store_address: store.store_address || '',
+    tax_id: store.tax_id || '',
+  };
 }
 
 export const BranchPage: React.FC = () => {
   const { activeBranchId } = useBranchContext();
-  const [branchList, setBranchList] = useState<BranchData[]>([]);
-  const [selectedBranch, setSelectedBranch] = useState<BranchData | null>(null);
-  const [isEditMode, setIsEditMode] = useState<boolean>(false);
 
-  const [branchData, setBranchData] = useState<BranchData | null>(null);
-  const [restaurantData, setRestaurantData] = useState<RestaurantData | null>(null);
+  const [branches, setBranches] = useState<BranchSummary[]>([]);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [store, setStore] = useState<StoreDetails | null>(null);
+  const [backup, setBackup] = useState<BackupStatusData | null>(null);
+
+  const [form, setForm] = useState<StoreFormState>({
+    store_name: '',
+    whatsapp_phone: '',
+    contact_phone: '',
+    default_delivery_fee: '0,00',
+    store_address: '',
+    tax_id: '',
+  });
+  const [initialForm, setInitialForm] = useState<StoreFormState | null>(null);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [refreshingBackup, setRefreshingBackup] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Branch form fields
-  const [branchForm, setBranchForm] = useState<Record<string, any>>({});
-  // Restaurant form fields
-  const [restaurantForm, setRestaurantForm] = useState<Record<string, any>>({});
-
-  // Linked data
-  const [menus, setMenus] = useState<{ name: string; menu_name?: string }[]>([]);
-  const [rooms, setRooms] = useState<{ name: string; room_name?: string }[]>([]);
-
-  const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
-  const [addForm, setAddForm] = useState({
-    branchName: '', company: '', invoicePrefix: 'INV-', aggregatorPrefix: 'AGG-', taxId: '', address: ''
-  });
-  const [companies, setCompanies] = useState<any[]>([]);
-
-  const fetchCompanies = async () => {
-    try {
-      const res = await call<any>('frappe.client.get_list', { doctype: 'Company', fields: ['name'] });
-      setCompanies(res.message || res || []);
-    } catch (e) {
-      console.error('Failed to load companies', e);
-    }
-  };
-
-  const fetchBranchList = async () => {
-    setLoading(true);
-    let list: BranchData[] = [];
-    try {
-      const res = await call<any>('frappe.client.get_list', {
-        doctype: 'Branch',
-        fields: ['name', 'branch', 'address', 'custom_no_taxes'],
-        limit_page_length: 100
-      });
-      list = Array.isArray(res) ? res : (res?.message || []);
-    } catch (e) {
-      console.error('Failed to load branch list', e);
+  const loadStoreSettings = useCallback(
+    async (targetBranch?: string) => {
+      setLoading(true);
+      setLoadError(null);
       try {
-        const fallbackRes = await call<any>('ury.ury.api.minimal.business_setup.get_branches');
-        const fallbackList = Array.isArray(fallbackRes) ? fallbackRes : (fallbackRes?.message || []);
-        if (Array.isArray(fallbackList) && fallbackList.length > 0) {
-          list = fallbackList.map((b: any) => ({
-            name: b.id || b.name,
-            branch: b.name || b.branch,
-            address: b.address || ''
-          }));
+        const branchParam =
+          targetBranch ||
+          (activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined);
+        const res = await call<any>('ury.ury.api.store_settings.get_store_settings', {
+          branch: branchParam,
+        });
+        const payload: StoreSettingsResponse = res?.message ?? res;
+        setBranches(payload.branches || []);
+        setBackup(payload.backup || null);
+
+        if (payload.store) {
+          setStore(payload.store);
+          setSelectedBranchId(payload.store.branch_id);
+          const mapped = toFormState(payload.store);
+          setForm(mapped);
+          setInitialForm(mapped);
+        } else {
+          setStore(null);
+          setInitialForm(null);
         }
-      } catch (fallbackErr) {
-        console.error('Fallback fetch branches failed', fallbackErr);
-      }
-    }
-
-    if (list.length > 0) {
-      try {
-        const restRes = await call<any>('frappe.client.get_list', {
-          doctype: 'URY Restaurant',
-          fields: ['branch', 'active_menu'],
-          limit_page_length: 100
-        });
-        const restaurantList = Array.isArray(restRes) ? restRes : (restRes?.message || []);
-        const menuMap: Record<string, string> = {};
-        restaurantList.forEach((r: any) => {
-          if (r.branch && r.active_menu) {
-            menuMap[r.branch] = r.active_menu;
-          }
-        });
-        list = list.map((b) => ({
-          ...b,
-          default_menu: menuMap[b.name] || (b.branch ? menuMap[b.branch] : '') || ''
-        }));
       } catch (err) {
-        console.error('Failed to map default menu names', err);
+        setLoadError(
+          parseFrappeError(err, 'Não foi possível carregar os dados da loja.')
+        );
+      } finally {
+        setLoading(false);
       }
-    }
-
-    setBranchList(list);
-    setLoading(false);
-  };
-
-  const fetchLinkedData = async () => {
-    try {
-      const [menuRes, roomRes] = await Promise.all([
-        dashboardService.getModuleRecords<{ name: string; menu_name?: string }>('URY Menu', 'all'),
-        dashboardService.getModuleRecords<{ name: string; room_name?: string }>('URY Room', 'all'),
-      ]);
-      setMenus(menuRes || []);
-      setRooms(roomRes || []);
-    } catch {
-      // silently ignore
-    }
-  };
+    },
+    [activeBranchId]
+  );
 
   useEffect(() => {
-    fetchCompanies();
-    fetchLinkedData();
-    fetchBranchList();
-  }, [activeBranchId]);
+    loadStoreSettings();
+  }, [loadStoreSettings]);
 
-  const fetchDetails = async (branchName: string) => {
-    setLoading(true);
+  const handleRefreshBackup = async () => {
+    setRefreshingBackup(true);
     try {
-      // Fetch Branch doc
-      const branchRes = await call<any>('frappe.client.get', {
-        doctype: 'Branch',
-        name: branchName,
-      });
-      const branch = branchRes.message || branchRes;
-      setBranchData(branch);
-      setBranchForm({
-        branch_name: branch.branch_name || branch.name || '',
-        address: branch.address || '',
-        custom_no_taxes: branch.custom_no_taxes || 0,
-      });
-
-      // Try fetch URY Restaurant linked to this branch
-      try {
-        const restaurantList = await call<any>('frappe.client.get_list', {
-          doctype: 'URY Restaurant',
-          filters: [['branch', '=', branchName]],
-          fields: ['name', 'company', 'invoice_series_prefix', 'aggregator_series_prefix',
-            'whatsapp_phone', 'default_delivery_fee',
-            'address', 'active_menu', 'default_room', 'room_wise_menu',
-            'order_type_wise_menu', 'menu_for_room', 'order_type_menu', 'default_tax_template'],
-          limit: 1,
-        });
-        const list = restaurantList.message || restaurantList;
-        if (list && list.length > 0) {
-          // Fetch the full doc for child tables
-          const restaurantRes = await call<any>('frappe.client.get', {
-            doctype: 'URY Restaurant',
-            name: list[0].name,
-          });
-          const restaurant = restaurantRes.message || restaurantRes;
-          setRestaurantData(restaurant);
-          setRestaurantForm({
-            invoice_series_prefix: restaurant.invoice_series_prefix || '',
-            aggregator_series_prefix: restaurant.aggregator_series_prefix || '',
-            whatsapp_phone: restaurant.whatsapp_phone || '',
-            default_delivery_fee:
-              restaurant.default_delivery_fee !== undefined && restaurant.default_delivery_fee !== null
-                ? String(restaurant.default_delivery_fee)
-                : '0',
-            tax_id: restaurant.tax_id || '',
-            active_menu: restaurant.active_menu || '',
-            default_room: restaurant.default_room || '',
-            room_wise_menu: restaurant.room_wise_menu || 0,
-            order_type_wise_menu: restaurant.order_type_wise_menu || 0,
-            menu_for_room: restaurant.menu_for_room || [],
-            order_type_menu: restaurant.order_type_menu || [],
-            default_tax_template: restaurant.default_tax_template || '',
-          });
-        } else {
-          setRestaurantData(null);
-          setRestaurantForm({});
-        }
-      } catch {
-        setRestaurantData(null);
-        setRestaurantForm({});
-      }
+      const res = await call<any>('ury.ury.api.store_settings.get_backup_status');
+      const payload: BackupStatusData = res?.message ?? res;
+      setBackup(payload);
+      showToast.success('Status de backup atualizado');
     } catch (err) {
-      console.error('Failed to fetch branch details:', err);
+      showToast.error(
+        parseFrappeError(err, 'Não foi possível verificar o último backup.')
+      );
     } finally {
-      setLoading(false);
+      setRefreshingBackup(false);
     }
   };
 
-  const handleBranchView = (branch: BranchData) => {
-    setIsEditMode(false);
-    setSelectedBranch(branch);
-    fetchDetails(branch.name);
-  };
-
-  const handleBranchEdit = (branch: BranchData) => {
-    setIsEditMode(true);
-    setSelectedBranch(branch);
-    fetchDetails(branch.name);
-  };
-
-  const handleAddBranch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!addForm.branchName || !addForm.branchName.trim()) {
-      showToast.error('O nome da filial é obrigatório');
-      return;
-    }
-    setSaving(true);
-    try {
-      // Determine valid user reference for mandatory Branch.user child table
-      let currentUser = (window as any).frappe?.session?.user;
-      if (!currentUser || currentUser === 'Guest') {
-        try {
-          currentUser = await getLoggedUser();
-        } catch {
-          // ignore
-        }
-      }
-      if (!currentUser || currentUser === 'Guest') {
-        const userList = await call<any>('frappe.client.get_list', {
-          doctype: 'User',
-          filters: [['enabled', '=', 1], ['name', 'not in', ['Guest']]],
-          fields: ['name'],
-          limit_page_length: 1
-        });
-        const list = userList.message || userList;
-        if (list && list.length > 0) {
-          currentUser = list[0].name;
-        } else {
-          currentUser = 'Administrator';
-        }
-      }
-
-      if (!currentUser) {
-        showToast.error('Não foi possível identificar um usuário válido para criar a filial');
-        setSaving(false);
-        return;
-      }
-
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'Branch',
-          branch: addForm.branchName,
-          user: [{ user: currentUser }]
-        }
-      });
-      const roomName = `Atendimento - ${addForm.branchName}`;
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'URY Room',
-          name: roomName,
-          room_name: 'Atendimento',
-          branch: addForm.branchName
-        }
-      });
-      await call('frappe.client.insert', {
-        doc: {
-          doctype: 'URY Restaurant',
-          name: addForm.branchName,
-          company: addForm.company,
-          branch: addForm.branchName,
-          invoice_series_prefix: addForm.invoicePrefix,
-          aggregator_series_prefix: addForm.aggregatorPrefix,
-          tax_id: addForm.taxId,
-          address: addForm.address,
-          default_room: roomName
-        }
-      });
-      showToast.success('Filial cadastrada com sucesso');
-      setIsAddDrawerOpen(false);
-      fetchBranchList();
-      fetchLinkedData();
-    } catch (err: any) {
-      showToast.error(err.message || 'Falha ao criar a filial');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSave = async () => {
-    if (!selectedBranch) return;
-
-    // Validate invoice series prefix
-    if (!restaurantForm.invoice_series_prefix || !restaurantForm.invoice_series_prefix.trim()) {
-      showToast.error('O prefixo de série das faturas é obrigatório');
-      return;
-    }
-
-    const parsedDefaultFee = Math.max(
-      0,
-      parseFloat(String(restaurantForm.default_delivery_fee ?? '0').replace(',', '.')) || 0
-    );
-
-    const original = {
-      branch_name: (selectedBranch.branch_name || selectedBranch.name || '').trim(),
-      address: (branchData?.address || '').trim(),
-      custom_no_taxes: branchData?.custom_no_taxes ? 1 : 0,
-      invoice_series_prefix: (restaurantData?.invoice_series_prefix || '').trim(),
-      aggregator_series_prefix: (restaurantData?.aggregator_series_prefix || '').trim(),
-      whatsapp_phone: (restaurantData?.whatsapp_phone || '').trim(),
-      default_delivery_fee: Number(restaurantData?.default_delivery_fee || 0),
-      tax_id: (restaurantData?.tax_id || '').trim(),
-      active_menu: restaurantData?.active_menu || '',
-      default_room: restaurantData?.default_room || '',
-      room_wise_menu: restaurantData?.room_wise_menu ? 1 : 0,
-      menu_for_room: (restaurantData?.menu_for_room || []).map((row: any) => ({
-        room: row.room || row.ury_room || '',
-        ury_room: row.room || row.ury_room || '',
-        menu: row.menu || row.ury_menu || '',
-        ury_menu: row.menu || row.ury_menu || '',
-      })),
-      order_type_wise_menu: restaurantData?.order_type_wise_menu ? 1 : 0,
-      order_type_menu: (restaurantData?.order_type_menu || []).map((row: any) => ({
-        order_type: row.order_type || '',
-        menu: row.menu || row.ury_menu || '',
-        ury_menu: row.menu || row.ury_menu || '',
-      })),
-      default_tax_template: (restaurantData?.default_tax_template || '').trim(),
-    };
-
-    const current = {
-      branch_name: (branchForm.branch_name || '').trim(),
-      address: (branchForm.address || '').trim(),
-      custom_no_taxes: branchForm.custom_no_taxes ? 1 : 0,
-      invoice_series_prefix: (restaurantForm.invoice_series_prefix || '').trim(),
-      aggregator_series_prefix: (restaurantForm.aggregator_series_prefix || '').trim(),
-      whatsapp_phone: (restaurantForm.whatsapp_phone || '').trim(),
-      default_delivery_fee: parsedDefaultFee,
-      tax_id: (restaurantForm.tax_id || '').trim(),
-      active_menu: restaurantForm.active_menu || '',
-      default_room: restaurantForm.default_room || '',
-      room_wise_menu: restaurantForm.room_wise_menu ? 1 : 0,
-      menu_for_room: (restaurantForm.menu_for_room || []).map((row: any) => ({
-        room: row.room || row.ury_room || '',
-        ury_room: row.room || row.ury_room || '',
-        menu: row.menu || row.ury_menu || '',
-        ury_menu: row.menu || row.ury_menu || '',
-      })),
-      order_type_wise_menu: restaurantForm.order_type_wise_menu ? 1 : 0,
-      order_type_menu: (restaurantForm.order_type_menu || []).map((row: any) => ({
-        order_type: row.order_type || '',
-        menu: row.menu || row.ury_menu || '',
-        ury_menu: row.menu || row.ury_menu || '',
-      })),
-      default_tax_template: (restaurantForm.default_tax_template || '').trim(),
-    };
-
-    if (JSON.stringify(original) === JSON.stringify(current)) {
-      showToast.warning('Nenhuma alteração no documento');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      let currentBranchName = selectedBranch.name;
-      if (branchForm.branch_name && branchForm.branch_name.trim() !== selectedBranch.name) {
-        const newBranchName = branchForm.branch_name.trim();
-        await call('frappe.client.rename_doc', {
-          doctype: 'Branch',
-          old_name: selectedBranch.name,
-          new_name: newBranchName,
-        });
-        currentBranchName = newBranchName;
-      }
-
-      // Save Branch fields (address and custom_no_taxes)
-      await call('frappe.client.set_value', {
-        doctype: 'Branch',
-        name: currentBranchName,
-        fieldname: {
-          branch: branchForm.branch_name,
-          address: branchForm.address,
-          custom_no_taxes: branchForm.custom_no_taxes ? 1 : 0,
-        },
-      });
-
-      // Save URY Restaurant fields if it exists
-      if (restaurantData) {
-        let currentRestaurantName = restaurantData.name;
-        const branchWasRenamed =
-          branchForm.branch_name && branchForm.branch_name.trim() !== selectedBranch.name;
-        if (branchWasRenamed) {
-          const newRestaurantName = branchForm.branch_name.trim();
-          if (newRestaurantName !== restaurantData.name) {
-            await call('frappe.client.rename_doc', {
-              doctype: 'URY Restaurant',
-              old_name: restaurantData.name,
-              new_name: newRestaurantName,
-            });
-            currentRestaurantName = newRestaurantName;
-          }
-        }
-
-        const updatedDoc = {
-          ...restaurantData,
-          name: currentRestaurantName,
-          branch: branchForm.branch_name.trim(),
-          invoice_series_prefix: restaurantForm.invoice_series_prefix,
-          aggregator_series_prefix: restaurantForm.aggregator_series_prefix,
-          whatsapp_phone: (restaurantForm.whatsapp_phone || '').trim(),
-          default_delivery_fee: parsedDefaultFee,
-          tax_id: restaurantForm.tax_id,
-          active_menu: restaurantForm.active_menu,
-          default_room: restaurantForm.default_room,
-          room_wise_menu: restaurantForm.room_wise_menu,
-          order_type_wise_menu: restaurantForm.order_type_wise_menu,
-          menu_for_room: restaurantForm.menu_for_room || restaurantData.menu_for_room || [],
-          order_type_menu: restaurantForm.order_type_menu || restaurantData.order_type_menu || [],
-          default_tax_template: restaurantForm.default_tax_template,
-        };
-        await call('frappe.client.save', {
-          doc: updatedDoc
-        });
-      }
-      showToast.success('Configurações da filial salvas com sucesso');
-      await fetchDetails(currentBranchName);
-      await fetchBranchList();
-      setIsEditMode(false); // Return to read-only View Mode after successful save
-    } catch (err: any) {
-      showToast.error(err.message || 'Falha ao atualizar as configurações da filial');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Render Branch Detail View
-  if (selectedBranch) {
+  const isDirty = useMemo(() => {
+    if (!initialForm) return false;
     return (
-      <div className="space-y-6">
-        {/* Navigation & Action Header */}
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-gray-200">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setSelectedBranch(null)}
-              className="text-gray-700 hover:text-primary flex items-center gap-1.5 shadow-2xs"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              <span>Voltar</span>
-            </Button>
-            <div className="h-5 w-px bg-gray-200" />
-            <div>
-              <h2 className="text-lg font-bold text-gray-900">Filial: {selectedBranch.branch_name || selectedBranch.name}</h2>
-              <p className="text-xs text-gray-500">
-                Endereço: {branchForm.address || 'Não informado'}
-              </p>
-            </div>
-          </div>
+      form.store_name.trim() !== initialForm.store_name.trim() ||
+      form.whatsapp_phone.trim() !== initialForm.whatsapp_phone.trim() ||
+      form.contact_phone.trim() !== initialForm.contact_phone.trim() ||
+      parseFeeValue(form.default_delivery_fee) !==
+        parseFeeValue(initialForm.default_delivery_fee) ||
+      form.store_address.trim() !== initialForm.store_address.trim() ||
+      form.tax_id.trim() !== initialForm.tax_id.trim()
+    );
+  }, [form, initialForm]);
 
-          {isEditMode ? (
-            <Button
-              type="button"
-              onClick={() => handleSave()}
-              disabled={saving}
-              className="w-24 h-9 bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center shadow-xs shrink-0 rounded-md"
-            >
-              <Save className="w-4 h-4 mr-1.5 shrink-0" />
-              <span>Salvar</span>
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              onClick={() => setIsEditMode(true)}
-              className="w-24 h-9 bg-primary hover:bg-primary/90 text-white font-semibold flex items-center justify-center shadow-xs shrink-0 rounded-md"
-            >
-              <Edit2 className="w-4 h-4 mr-1.5 shrink-0" />
-              <span>Editar</span>
-            </Button>
-          )}
-        </div>
+  const handleReset = () => {
+    if (initialForm) {
+      setForm(initialForm);
+    }
+  };
 
-        {/* Unified Branch Details Container */}
-        {loading ? (
-          <div className="py-16 flex items-center justify-center bg-white rounded-lg border border-gray-200">
-            <Spinner className="w-8 h-8 text-primary" />
-          </div>
-        ) : (
-          <Card className="p-6 rounded-lg border border-gray-200 bg-white shadow-sm space-y-8">
-            {/* BRANCH INFO SUBSECTION */}
-            <div>
-              <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100 mb-4">
-                <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Building2 className="w-4 h-4" />
-                </div>
-                <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Informações da Filial
-                </h3>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Nome da Filial</label>
-                  <Input
-                    value={branchForm.branch_name || ''}
-                    onChange={(e) => setBranchForm(p => ({ ...p, branch_name: e.target.value }))}
-                    disabled={!isEditMode}
-                    className="rounded-lg"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Endereço</label>
-                  <Input
-                    value={branchForm.address || ''}
-                    onChange={(e) => setBranchForm(p => ({ ...p, address: e.target.value }))}
-                    disabled={!isEditMode}
-                    className="rounded-lg"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">WhatsApp Oficial de Pedidos</label>
-                  <Input
-                    type="tel"
-                    placeholder="Ex: (11) 99999-9999"
-                    value={restaurantForm.whatsapp_phone || ''}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, whatsapp_phone: e.target.value }))}
-                    disabled={!isEditMode || !restaurantData}
-                    className="rounded-lg"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Taxa de Entrega Padrão (R$)</label>
-                  <Input
-                    inputMode="decimal"
-                    placeholder="0,00"
-                    value={restaurantForm.default_delivery_fee ?? '0'}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, default_delivery_fee: e.target.value }))}
-                    disabled={!isEditMode || !restaurantData}
-                    className="rounded-lg tabular-nums"
-                  />
-                </div>
-              </div>
-            </div>
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!store) return;
 
-            {/* RESTAURANT INFO SUBSECTION */}
-            <div>
-              <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-4 pb-2 border-b border-gray-100">
-                Informações do Restaurante
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Prefixo da Série de Faturas <span className="text-red-500">*</span></label>
-                  <Input
-                    value={restaurantForm.invoice_series_prefix || ''}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, invoice_series_prefix: e.target.value }))}
-                    className="rounded-lg"
-                    disabled={!isEditMode || !restaurantData}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Prefixo da Série de Agregadores</label>
-                  <Input
-                    value={restaurantForm.aggregator_series_prefix || ''}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, aggregator_series_prefix: e.target.value }))}
-                    className="rounded-lg"
-                    disabled={!isEditMode || !restaurantData}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">CNPJ / Identificação Fiscal</label>
-                  <Input
-                    value={restaurantForm.tax_id || ''}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, tax_id: e.target.value }))}
-                    className="rounded-lg"
-                    disabled={!isEditMode || !restaurantData}
-                  />
-                </div>
-                <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700">Modelo de Imposto Padrão</label>
-                  <Input
-                    value={restaurantForm.default_tax_template || ''}
-                    onChange={(e) => setRestaurantForm(p => ({ ...p, default_tax_template: e.target.value }))}
-                    className="rounded-lg"
-                    disabled={!isEditMode || !restaurantData}
-                    placeholder="Ex: Imposto Padrão - Restaurante"
-                  />
-                </div>
-              </div>
-            </div>
+    if (!form.store_name.trim()) {
+      showToast.error('Informe o nome da loja.');
+      return;
+    }
 
-            {/* MENU SUBSECTION */}
-            <div>
-              <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100 mb-4">
-                <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <UtensilsCrossed className="w-4 h-4" />
-                </div>
-                <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Cardápio
-                </h3>
-              </div>
-              {restaurantData ? (
-                <div className="space-y-4">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-gray-700">Cardápio Padrão (Cardápio Ativo)</label>
-                      <SearchableSelect
-                        id="active_menu"
-                        value={restaurantForm.active_menu || ''}
-                        onChange={(_, val) => setRestaurantForm(p => ({ ...p, active_menu: val }))}
-                        options={[
-                          { value: '', label: 'Nenhum' },
-                          ...menus.map((m) => ({ value: m.name, label: m.menu_name || m.name }))
-                        ]}
-                        disabled={!isEditMode}
-                        placeholder="Nenhum"
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 pt-6">
-                      <Switch
-                        id="room_wise_menu"
-                        checked={!!restaurantForm.room_wise_menu}
-                        onCheckedChange={(checked) => {
-                          setRestaurantForm((p: Record<string, any>) => {
-                            const updated: Record<string, any> = { ...p, room_wise_menu: checked ? 1 : 0 };
-                            if (checked && (!updated.menu_for_room || updated.menu_for_room.length === 0)) {
-                              updated.menu_for_room = [{ room: '', menu: '' }];
-                            }
-                            return updated;
-                          });
-                        }}
-                        disabled={!isEditMode}
-                      />
-                      <label htmlFor="room_wise_menu" className="text-sm font-medium text-gray-700 cursor-pointer">
-                        Cardápio por Salão
-                      </label>
-                    </div>
-                  </div>
-                  {!!restaurantForm.room_wise_menu && (
-                    <div className="mt-3 rounded-lg border border-gray-200 overflow-hidden">
-                      <table className="w-full text-xs text-gray-600">
-                        <thead className="bg-gray-50 border-b border-gray-100 font-semibold">
-                          <tr>
-                            <th className="px-4 py-2 text-left">Salão</th>
-                            <th className="px-4 py-2 text-left">Cardápio</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {(restaurantForm.menu_for_room || []).map((row: any, idx: number) => (
-                            <tr key={idx}>
-                              <td className="px-4 py-2">
-                                <SearchableSelect
-                                  id={`room_${idx}`}
-                                  value={row.room || row.ury_room || ''}
-                                  onChange={(_, val) => {
-                                    const newRows = [...restaurantForm.menu_for_room];
-                                    newRows[idx].room = val;
-                                    newRows[idx].ury_room = val;
-                                    setRestaurantForm({...restaurantForm, menu_for_room: newRows});
-                                  }}
-                                  options={[
-                                    { value: '', label: 'Selecionar Salão' },
-                                    ...rooms.map(r => ({ value: r.name, label: r.room_name || r.name }))
-                                  ]}
-                                  disabled={!isEditMode}
-                                  placeholder="Selecionar Salão"
-                                />
-                              </td>
-                              <td className="px-4 py-2 flex items-center gap-2">
-                                <div className="flex-1">
-                                  <SearchableSelect
-                                    id={`menu_${idx}`}
-                                    value={row.menu || row.ury_menu || ''}
-                                    onChange={(_, val) => {
-                                      const newRows = [...restaurantForm.menu_for_room];
-                                      newRows[idx].menu = val;
-                                      newRows[idx].ury_menu = val;
-                                      setRestaurantForm({...restaurantForm, menu_for_room: newRows});
-                                    }}
-                                    options={[
-                                      { value: '', label: 'Selecionar Cardápio' },
-                                      ...menus.map(m => ({ value: m.name, label: m.menu_name || m.name }))
-                                    ]}
-                                    disabled={!isEditMode}
-                                    placeholder="Selecionar Cardápio"
-                                  />
-                                </div>
-                                {isEditMode && (
-                                  <button type="button" className="text-gray-400 hover:text-red-500 shrink-0" onClick={() => {
-                                    const newRows = restaurantForm.menu_for_room.filter((_:any, i:number) => i !== idx);
-                                    setRestaurantForm({...restaurantForm, menu_for_room: newRows});
-                                  }}><X className="w-4 h-4" /></button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {isEditMode && (
-                        <div className="p-2 border-t border-gray-100 bg-gray-50">
-                          <Button type="button" variant="ghost" size="sm" className="text-primary h-7 text-xs" onClick={() => {
-                            setRestaurantForm({...restaurantForm, menu_for_room: [...(restaurantForm.menu_for_room || []), {room: '', menu: ''}]});
-                          }}>+ Adicionar Linha</Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400">Nenhum Restaurante URY vinculado a esta filial.</p>
-              )}
-            </div>
+    setSaving(true);
+    try {
+      const feeNumber = parseFeeValue(form.default_delivery_fee);
+      const res = await call<any>('ury.ury.api.store_settings.save_store_settings', {
+        branch_id: store.branch_id,
+        store_name: form.store_name.trim(),
+        whatsapp_phone: form.whatsapp_phone.trim(),
+        contact_phone: form.contact_phone.trim(),
+        default_delivery_fee: feeNumber,
+        store_address: form.store_address.trim(),
+        tax_id: form.tax_id.trim(),
+      });
+      const payload: StoreSettingsResponse = res?.message ?? res;
+      setBranches(payload.branches || []);
+      if (payload.backup) setBackup(payload.backup);
+      if (payload.store) {
+        setStore(payload.store);
+        const mapped = toFormState(payload.store);
+        setForm(mapped);
+        setInitialForm(mapped);
+      }
+      showToast.success('Dados da loja salvos e sincronizados com o Cardápio Digital');
+    } catch (err) {
+      showToast.error(
+        parseFrappeError(err, 'Não foi possível salvar os dados da loja.')
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
-            {/* ROOM SUBSECTION */}
-            <div>
-              <div className="flex items-center gap-2.5 pb-2 border-b border-gray-100 mb-4">
-                <div className="w-7 h-7 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Map className="w-4 h-4" />
-                </div>
-                <h3 className="text-xs font-bold text-gray-700 uppercase tracking-wider">
-                  Salão
-                </h3>
-              </div>
-              {restaurantData ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700">Salão Padrão</label>
-                    <SearchableSelect
-                      id="default_room"
-                      value={restaurantForm.default_room || ''}
-                      onChange={(_, val) => setRestaurantForm(p => ({ ...p, default_room: val }))}
-                      options={[
-                        { value: '', label: 'Nenhum' },
-                        ...rooms.map((r) => ({ value: r.name, label: r.room_name || r.name }))
-                      ]}
-                      disabled={!isEditMode}
-                      placeholder="Nenhum"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-6">
-                    <Switch
-                      id="order_type_wise_menu"
-                      checked={!!restaurantForm.order_type_wise_menu}
-                      onCheckedChange={(checked) => {
-                        setRestaurantForm((p: Record<string, any>) => {
-                          const updated: Record<string, any> = { ...p, order_type_wise_menu: checked ? 1 : 0 };
-                          if (checked && (!updated.order_type_menu || updated.order_type_menu.length === 0)) {
-                            updated.order_type_menu = [{ order_type: '', menu: '' }];
-                          }
-                          return updated;
-                        });
-                      }}
-                      disabled={!isEditMode}
-                    />
-                    <label htmlFor="order_type_wise_menu" className="text-sm font-medium text-gray-700 cursor-pointer">
-                      Cardápio por Tipo de Pedido
-                    </label>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400">Nenhum Restaurante URY vinculado a esta filial.</p>
-              )}
-            </div>
-
-            {/* ORDER TYPE MENU SUBSECTION */}
-            <div>
-              {restaurantData ? (
-                <div className="space-y-4">
-                  {!!restaurantForm.order_type_wise_menu && (
-                    <div className="mt-3 rounded-lg border border-gray-200 overflow-hidden">
-                      <table className="w-full text-xs text-gray-600">
-                        <thead className="bg-gray-50 border-b border-gray-100 font-semibold">
-                          <tr>
-                            <th className="px-4 py-2 text-left">Tipo de Pedido</th>
-                            <th className="px-4 py-2 text-left">Cardápio</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-100">
-                          {(restaurantForm.order_type_menu || []).map((row: any, idx: number) => (
-                            <tr key={idx}>
-                              <td className="px-4 py-2">
-                                <Input disabled={!isEditMode} className="w-full text-xs" placeholder="Ex: Entrega" value={row.order_type || ''} onChange={e => {
-                                  const newRows = [...restaurantForm.order_type_menu];
-                                  newRows[idx].order_type = e.target.value;
-                                  setRestaurantForm({...restaurantForm, order_type_menu: newRows});
-                                }} />
-                              </td>
-                              <td className="px-4 py-2 flex items-center gap-2">
-                                <div className="flex-1">
-                                  <SearchableSelect
-                                    id={`order_type_menu_${idx}`}
-                                    value={row.menu || row.ury_menu || ''}
-                                    onChange={(_, val) => {
-                                      const newRows = [...restaurantForm.order_type_menu];
-                                      newRows[idx].menu = val;
-                                      newRows[idx].ury_menu = val;
-                                      setRestaurantForm({...restaurantForm, order_type_menu: newRows});
-                                    }}
-                                    options={[
-                                      { value: '', label: 'Selecionar Cardápio' },
-                                      ...menus.map(m => ({ value: m.name, label: m.menu_name || m.name }))
-                                    ]}
-                                    disabled={!isEditMode}
-                                    placeholder="Selecionar Cardápio"
-                                  />
-                                </div>
-                                {isEditMode && (
-                                  <button type="button" className="text-gray-400 hover:text-red-500 shrink-0" onClick={() => {
-                                    const newRows = restaurantForm.order_type_menu.filter((_:any, i:number) => i !== idx);
-                                    setRestaurantForm({...restaurantForm, order_type_menu: newRows});
-                                  }}><X className="w-4 h-4" /></button>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      {isEditMode && (
-                        <div className="p-2 border-t border-gray-100 bg-gray-50">
-                          <Button type="button" variant="ghost" size="sm" className="text-primary h-7 text-xs" onClick={() => {
-                            setRestaurantForm({...restaurantForm, order_type_menu: [...(restaurantForm.order_type_menu || []), {order_type: '', menu: ''}]});
-                          }}>+ Adicionar Linha</Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className="text-sm text-gray-400">Nenhum Restaurante URY vinculado a esta filial.</p>
-              )}
-            </div>
-          </Card>
-        )}
+  if (loading) {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        className="py-20 flex items-center justify-center rounded-xl border border-slate-200 bg-white"
+      >
+        <Spinner message="Carregando dados da loja..." />
       </div>
     );
   }
 
-  // Render Main Branch List View
+  if (loadError) {
+    return (
+      <StateMessage
+        variant="error"
+        title="Falha ao carregar os dados da loja"
+        description={loadError}
+        actionLabel="Tentar novamente"
+        onAction={() => loadStoreSettings(selectedBranchId || undefined)}
+        className="rounded-xl border border-slate-200 bg-white"
+      />
+    );
+  }
+
+  if (!store) {
+    return (
+      <StateMessage
+        variant="empty"
+        title="Nenhuma unidade cadastrada"
+        description="Não encontramos uma unidade configurada para exibir os dados da loja."
+        actionLabel="Recarregar"
+        onAction={() => loadStoreSettings()}
+        className="rounded-xl border border-slate-200 bg-white"
+      />
+    );
+  }
+
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
-      <div className="flex flex-col md:flex-row items-center justify-end gap-4 pb-3 border-b border-gray-200 -mx-6 px-6 -mt-6 pt-6">
-        <Button
-          onClick={() => setIsAddDrawerOpen(true)}
-          className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center space-x-1.5 shadow-xs"
+    <div className="max-w-4xl space-y-6">
+      {/* Header Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div className="flex items-start gap-3">
+          <div className="w-10 h-10 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Store className="w-5 h-5" aria-hidden="true" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-slate-900">Dados da Loja</h1>
+            <p className="text-sm text-slate-600 mt-0.5">
+              Informações usadas no atendimento, cupons de entrega e Cardápio Digital do WhatsApp.
+            </p>
+          </div>
+        </div>
+
+        <a
+          href="/menu"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 hover:text-primary px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 transition-colors shrink-0 self-start sm:self-auto"
         >
-          <Plus className="w-4 h-4" />
-          <span>Adicionar Filial</span>
-        </Button>
+          <span>Abrir Cardápio Digital</span>
+          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+        </a>
       </div>
 
-      {/* Branch List Table */}
-      {loading ? (
-        <div className="py-16 flex items-center justify-center bg-white rounded-lg border border-gray-200">
-          <Spinner className="w-8 h-8 text-primary" />
-        </div>
-      ) : branchList.length === 0 ? (
-        <Card className="p-12 flex flex-col items-center justify-center text-center rounded-lg border border-gray-200 shadow-sm bg-white">
-          <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-            <Building2 className="w-6 h-6 text-primary" />
-          </div>
-          <h3 className="text-lg font-semibold text-gray-900 mb-1">Nenhuma Filial Configurada</h3>
-          <p className="text-gray-500 mb-6 max-w-sm">
-            Crie uma filial para gerenciar as configurações e cardápios do restaurante.
-          </p>
-          <Button
-            onClick={() => setIsAddDrawerOpen(true)}
-            className="bg-primary hover:bg-primary/90 text-white font-semibold flex items-center space-x-1.5 shadow-xs"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Adicionar Filial</span>
-          </Button>
-        </Card>
-      ) : (
-        <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-          <table className="w-full text-left text-sm text-gray-600">
-            <thead className="bg-gray-50 border-b border-gray-100 text-xs uppercase text-gray-500 font-semibold">
-              <tr>
-                <th className="px-6 py-4">Filial</th>
-                <th className="px-6 py-4">Cardápio Padrão</th>
-                <th className="px-6 py-4 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {branchList.map((b) => (
-                <tr
-                  key={b.name}
-                  className="hover:bg-gray-50/50 transition-colors"
-                >
-                  <td className="px-6 py-4 font-semibold text-gray-900">{b.branch || b.branch_name || b.name}</td>
-                  <td className="px-6 py-4 text-gray-600">{b.default_menu || '-'}</td>
-                  <td className="px-6 py-4 text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleBranchView(b)}
-                        className="text-gray-500 hover:text-primary p-1.5 h-8 w-8"
-                        title="Visualizar Filial"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleBranchEdit(b)}
-                        className="text-gray-500 hover:text-primary p-1.5 h-8 w-8"
-                        title="Editar Filial"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {/* Multi-branch selector only when more than 1 unit exists */}
+      {branches.length > 1 && (
+        <div
+          role="group"
+          aria-label="Selecionar unidade"
+          className="flex flex-wrap items-center gap-2"
+        >
+          {branches.map((b) => {
+            const active = b.branch_id === selectedBranchId;
+            return (
+              <button
+                key={b.branch_id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => loadStoreSettings(b.branch_id)}
+                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-primary text-white shadow-xs'
+                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {b.store_name}
+              </button>
+            );
+          })}
         </div>
       )}
 
-      {/* Add Branch Drawer */}
-      <SideDrawer
-        isOpen={isAddDrawerOpen}
-        onClose={() => setIsAddDrawerOpen(false)}
-        title="Adicionar Filial"
+      {/* Main Clean Form */}
+      <form
+        onSubmit={handleSave}
+        className="rounded-xl border border-slate-200 bg-white shadow-xs divide-y divide-slate-200"
       >
-        <form onSubmit={handleAddBranch} className="space-y-6 text-sm">
+        {/* Section 1: Store Identity & Contacts */}
+        <section className="p-6 space-y-5">
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Nome da Filial <span className="text-red-500">*</span></label>
-            <Input required value={addForm.branchName} onChange={e => setAddForm({...addForm, branchName: e.target.value})} placeholder="Ex: Unidade Principal" />
+            <h2 className="text-base font-semibold text-slate-900">
+              Identificação e Contato
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Como sua hamburgueria aparece para os clientes e qual número recebe os pedidos online.
+            </p>
           </div>
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Empresa <span className="text-red-500">*</span></label>
-            <SearchableSelect
-              id="add_branch_company"
-              value={addForm.company}
-              onChange={(_, val) => setAddForm({...addForm, company: val})}
-              options={[
-                { value: '', label: 'Selecionar Empresa' },
-                ...companies.map((c: any) => ({ value: c.name, label: c.name }))
-              ]}
-              placeholder="Selecionar Empresa"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Prefixo de Faturas <span className="text-red-500">*</span></label>
-              <Input required value={addForm.invoicePrefix} onChange={e => setAddForm({...addForm, invoicePrefix: e.target.value})} />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-name"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Nome da Loja <span className="text-red-600">*</span>
+              </label>
+              <Input
+                id="store-name"
+                required
+                value={form.store_name}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, store_name: e.target.value }))
+                }
+                placeholder="Ex: Péricles Burger"
+                className="rounded-lg"
+              />
             </div>
-            <div>
-              <label className="block font-semibold text-gray-700 mb-1.5">Prefixo de Agregadores <span className="text-red-500">*</span></label>
-              <Input required value={addForm.aggregatorPrefix} onChange={e => setAddForm({...addForm, aggregatorPrefix: e.target.value})} />
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-tax-id"
+                className="block text-sm font-medium text-slate-800"
+              >
+                CNPJ ou CPF <span className="text-xs font-normal text-slate-600">(opcional)</span>
+              </label>
+              <Input
+                id="store-tax-id"
+                value={form.tax_id}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, tax_id: e.target.value }))
+                }
+                placeholder="00.000.000/0001-00"
+                className="rounded-lg tabular-nums"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-whatsapp"
+                className="block text-sm font-medium text-slate-800"
+              >
+                WhatsApp Oficial de Pedidos
+              </label>
+              <Input
+                id="store-whatsapp"
+                type="tel"
+                value={form.whatsapp_phone}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, whatsapp_phone: e.target.value }))
+                }
+                placeholder="Ex: (11) 99999-9999"
+                aria-describedby="store-whatsapp-hint"
+                className="rounded-lg tabular-nums"
+              />
+              <p id="store-whatsapp-hint" className="text-xs text-slate-600">
+                Recebe os pedidos enviados pelo Cardápio Digital (<code className="font-mono text-[11px]">/menu</code>).
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-phone"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Telefone Secundário / Fixo{' '}
+                <span className="text-xs font-normal text-slate-600">(opcional)</span>
+              </label>
+              <Input
+                id="store-phone"
+                type="tel"
+                value={form.contact_phone}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, contact_phone: e.target.value }))
+                }
+                placeholder="Ex: (11) 3333-4444"
+                className="rounded-lg tabular-nums"
+              />
             </div>
           </div>
+        </section>
+
+        {/* Section 2: Delivery & Store Address */}
+        <section className="p-6 space-y-5">
           <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">CNPJ / Identificação Fiscal (Opcional)</label>
-            <Input value={addForm.taxId} onChange={e => setAddForm({...addForm, taxId: e.target.value})} />
+            <h2 className="text-base font-semibold text-slate-900">
+              Entrega e Endereço para Retirada
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Valor sugerido automaticamente nos pedidos de entrega no Caixa e no Cardápio Digital.
+            </p>
           </div>
-          <div>
-            <label className="block font-semibold text-gray-700 mb-1.5">Endereço (Opcional)</label>
-            <Input value={addForm.address} onChange={e => setAddForm({...addForm, address: e.target.value})} />
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-2">
+              <label
+                htmlFor="store-delivery-fee"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Taxa de Entrega Padrão (R$)
+              </label>
+              <Input
+                id="store-delivery-fee"
+                inputMode="decimal"
+                value={form.default_delivery_fee}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    default_delivery_fee: e.target.value,
+                  }))
+                }
+                placeholder="0,00"
+                className="rounded-lg tabular-nums"
+              />
+              <div
+                role="group"
+                aria-label="Atalhos de taxa de entrega"
+                className="flex flex-wrap items-center gap-1.5 pt-0.5"
+              >
+                {DELIVERY_FEE_PRESETS.map((preset) => {
+                  const isSelected =
+                    parseFeeValue(form.default_delivery_fee) ===
+                    parseFeeValue(preset.value);
+                  return (
+                    <button
+                      key={preset.value}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          default_delivery_fee: preset.value,
+                        }))
+                      }
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors ${
+                        isSelected
+                          ? 'bg-primary text-white'
+                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-address"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Endereço Completo da Loja
+              </label>
+              <textarea
+                id="store-address"
+                rows={3}
+                value={form.store_address}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, store_address: e.target.value }))
+                }
+                placeholder="Rua, número, bairro e ponto de referência para retirada no balcão"
+                className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+              />
+            </div>
           </div>
-          <div className="pt-6 flex justify-end gap-3 border-t border-gray-100">
-            <Button type="button" variant="outline" onClick={() => setIsAddDrawerOpen(false)}>Cancelar</Button>
-            <Button type="submit" disabled={saving} className="bg-primary hover:bg-primary/90 text-white">
-              Salvar
+        </section>
+
+        {/* Action Footer */}
+        <div className="px-6 py-4 bg-slate-50/70 rounded-b-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-slate-600">
+            {isDirty
+              ? 'Há alterações pendentes para salvar.'
+              : 'Todas as informações da loja estão salvas.'}
+          </p>
+
+          <div className="flex items-center justify-end gap-2.5">
+            {isDirty && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleReset}
+                disabled={saving}
+                className="text-slate-700 border-slate-200"
+              >
+                <RotateCcw className="w-4 h-4 mr-1.5" aria-hidden="true" />
+                <span>Desfazer</span>
+              </Button>
+            )}
+            <Button
+              type="submit"
+              disabled={saving || !isDirty}
+              className="bg-primary hover:bg-primary/90 text-white font-semibold px-5"
+            >
+              <Save className="w-4 h-4 mr-1.5" aria-hidden="true" />
+              <span>{saving ? 'Salvando...' : 'Salvar Alterações'}</span>
             </Button>
           </div>
-        </form>
-      </SideDrawer>
+        </div>
+      </form>
+
+      {/* Local Backup Indicator */}
+      <BackupStatusBanner
+        backup={backup}
+        onRefresh={handleRefreshBackup}
+        refreshing={refreshingBackup}
+      />
     </div>
   );
 };

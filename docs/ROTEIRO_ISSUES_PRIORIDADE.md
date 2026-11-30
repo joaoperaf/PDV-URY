@@ -22,7 +22,7 @@
 
 ## 🟡 Prioridade 2 (P2) — Limpeza de Tela e Enxugamento (Fazer em Seguida)
 
-- [ ] **5º · Issue [#35](https://github.com/joaoperaf/PDV-URY/issues/35) — Limpeza dos Cadastros: Loja, Caixa e Equipe (`/ury`)**
+- [x] **5º · Issue [#35](https://github.com/joaoperaf/PDV-URY/issues/35) — Limpeza dos Cadastros: Loja, Caixa e Equipe (`/ury`)** *(Concluída)*
   - **O que resolve:** Tira Salão, Mesas e Almoxarifado da frente; inclui WhatsApp/Taxa de Entrega nos Dados da Loja; e simplifica Usuários para só **3 cargos** (*Dono*, *Caixa*, *Cozinha*) definindo a senha na hora.
 
 - [ ] **6º · Issue [#34](https://github.com/joaoperaf/PDV-URY/issues/34) — Dashboard Direto ao Ponto (`/ury/dashboard`)**
