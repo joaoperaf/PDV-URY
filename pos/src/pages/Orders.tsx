@@ -35,22 +35,12 @@ import { call, formatCurrency, parseFrappeError } from '@ury/core';
 import { usePOSStore } from '../store/pos-store';
 import { useNavigate } from 'react-router-dom';
 import PaymentDialog from '../components/PaymentDialog';
-import BillSplitDialog from '../components/BillSplitDialog';
-import BillMergeDialog from '../components/BillMergeDialog';
-import OrderActionsMenu from '../components/OrderActionsMenu';
-import SplitGroupPanel from '../components/SplitGroupPanel';
-import MergedBillPanel from '../components/MergedBillPanel';
 import { printOrder } from '../lib/print';
-import { splitBill } from '../lib/order-api';
 import {
-  getOrdersTabForInvoice,
-  getSplitGroup,
   getCombinedOrderTotals,
   isMergedBill,
   resolvePrintFormat,
-  mapSplitGroupInvoiceToPOSInvoice,
   type POSInvoice,
-  type SplitGroupInvoice,
 } from '../lib/invoice-api';
 import { getOrderStatusTypes, type OrderStatusType } from '../data/order-types';
 import { formatMergedTableLabel } from '../lib/table-utils';
@@ -107,9 +97,6 @@ export default function Orders() {
   const [cancelLoading, setCancelLoading] = React.useState(false);
   const [editLoading, setEditLoading] = React.useState(false);
   const [showPaymentDialog, setShowPaymentDialog] = React.useState(false);
-  const [showSplitDialog, setShowSplitDialog] = React.useState(false);
-  const [showMergeDialog, setShowMergeDialog] = React.useState(false);
-  const [orderActionsMenuOpen, setOrderActionsMenuOpen] = React.useState(false);
   const [isPrinting, setIsPrinting] = React.useState(false);
   const [isSendingToKitchen, setIsSendingToKitchen] = React.useState(false);
   const [canCancelInvoice, setCanCancelInvoice] = React.useState(false);
@@ -149,12 +136,7 @@ export default function Orders() {
     }
   }, [clearSelectedOrder]);
 
-  const hasSubModalOpen =
-    cancelDialogOpen ||
-    showPaymentDialog ||
-    showSplitDialog ||
-    showMergeDialog ||
-    orderActionsMenuOpen;
+  const hasSubModalOpen = cancelDialogOpen || showPaymentDialog;
 
   // Manage focus and Escape dismissal when detail panel acts as a drawer/sheet (< lg)
   useEffect(() => {
@@ -171,41 +153,12 @@ export default function Orders() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [selectedOrder, hasSubModalOpen, handleCloseDetail]);
 
-  const canSplitBill = useMemo(() => {
-    if (!selectedOrder || selectedOrderItems.length === 0) return false;
-
-    const hasSplittableItems =
-      selectedOrderItems.length >= 2 ||
-      selectedOrderItems.some((item) => item.qty > 1);
-    if (!hasSplittableItems) return false;
-
-    const invoicePrinted = String(selectedOrder.invoice_printed);
-    return invoicePrinted === '0' || invoicePrinted === '1';
-  }, [selectedOrder, selectedOrderItems]);
-
-  const isSecondaryMergedBill = useMemo(() => {
-    if (!selectedOrder) return false;
-    return orders.some((order) => order.custom_merged_pos_invoice === selectedOrder.name);
-  }, [orders, selectedOrder]);
-
-  const canMergeBill = useMemo(() => {
-    if (!selectedOrder || selectedOrderItems.length === 0) return false;
-    if (!isOrderEditable(selectedOrder.status)) return false;
-    if (isMergedBill(selectedOrder)) return false;
-    if (isSecondaryMergedBill) return false;
-    return true;
-  }, [selectedOrder, selectedOrderItems, isSecondaryMergedBill]);
-
   const selectedOrderTotals = useMemo(() => {
     if (!selectedOrder) {
       return { grandTotal: 0, roundedTotal: 0 };
     }
     return getCombinedOrderTotals(selectedOrder);
   }, [selectedOrder]);
-
-  useEffect(() => {
-    setOrderActionsMenuOpen(false);
-  }, [selectedOrder?.name]);
 
   useEffect(() => {
     fetchOrders();
@@ -414,81 +367,6 @@ export default function Orders() {
     } finally {
       setIsPrinting(false);
     }
-  }
-
-  async function handleSplitBill(payload: {
-    itemsToMove: Array<{ name: string; qty: number }>;
-    customer?: string;
-  }) {
-    if (!selectedOrder) return;
-    const result = await splitBill(selectedOrder.name, payload.itemsToMove, payload.customer);
-    showToast.success(t('bill_split.split_success', { invoice: result.new_invoice }));
-
-    const childOnUnbilledTab =
-      !!selectedOrder.restaurant_table && String(selectedOrder.invoice_printed) === '1';
-
-    if (childOnUnbilledTab) {
-      await setSelectedStatus('Unbilled');
-    } else {
-      await fetchOrders();
-    }
-
-    const splitGroup = await getSplitGroup(result.new_invoice).catch(() => null);
-    if (splitGroup?.invoices?.length) {
-      const enriched = new Map(
-        splitGroup.invoices.map((inv) => [inv.name, mapSplitGroupInvoiceToPOSInvoice(inv)])
-      );
-      useRootStore.setState((state) => ({
-        orders: state.orders.map((o) => enriched.get(o.name) ?? o),
-      }));
-    }
-
-    const newInvoice = splitGroup?.invoices.find((inv) => inv.name === result.new_invoice);
-    if (newInvoice) {
-      await selectOrder(mapSplitGroupInvoiceToPOSInvoice(newInvoice));
-      return;
-    }
-
-    const newOrder = useRootStore.getState().orders.find((o) => o.name === result.new_invoice);
-    if (newOrder) {
-      await selectOrder(newOrder);
-    }
-  }
-
-  async function handleMergeBill() {
-    if (!selectedOrder) return;
-    await fetchOrders();
-    const updated = useRootStore.getState().orders.find((o) => o.name === selectedOrder.name);
-    if (updated) {
-      await selectOrder(updated);
-    }
-  }
-
-  async function openSecondaryInvoice(invoiceName: string) {
-    const inList = orders.find((o) => o.name === invoiceName);
-    if (inList) {
-      await selectOrder(inList);
-      return;
-    }
-    await fetchOrders();
-    const refreshed = useRootStore.getState().orders.find((o) => o.name === invoiceName);
-    if (refreshed) {
-      await selectOrder(refreshed);
-    }
-  }
-
-  async function openRelatedInvoice(sibling: SplitGroupInvoice) {
-    const tab = getOrdersTabForInvoice(sibling, {
-      paidLimit: posStore.posProfile?.paid_limit,
-      viewAllStatus: posStore.posProfile?.view_all_status,
-    });
-
-    if (tab !== selectedStatus) {
-      await setSelectedStatus(tab);
-    }
-
-    const inList = useRootStore.getState().orders.find((o) => o.name === sibling.name);
-    await selectOrder(inList ?? mapSplitGroupInvoiceToPOSInvoice(sibling));
   }
 
   const hasActiveSearch = Boolean(orderSearchQuery && orderSearchQuery.trim());
@@ -813,14 +691,6 @@ export default function Orders() {
                 <div className="flex shrink-0 items-center gap-1.5">
                   {isOrderEditable(selectedOrder.status) && (
                     <>
-                      <OrderActionsMenu
-                        isOpen={orderActionsMenuOpen}
-                        onOpenChange={setOrderActionsMenuOpen}
-                        showMergeBill={canMergeBill}
-                        onMergeBill={() => setShowMergeDialog(true)}
-                        showSplitBill={canSplitBill}
-                        onSplitBill={() => setShowSplitDialog(true)}
-                      />
                       <Button
                         type="button"
                         variant="outline"
@@ -966,16 +836,6 @@ export default function Orders() {
 
             {/* Scrollable Content Area */}
             <div className="flex-1 overflow-y-auto p-5 space-y-6">
-              <SplitGroupPanel
-                invoiceName={selectedOrder.name}
-                onOpenInvoice={openRelatedInvoice}
-              />
-
-              <MergedBillPanel
-                order={selectedOrder}
-                onOpenSecondary={openSecondaryInvoice}
-              />
-
               <div className="grid grid-cols-2 gap-3 rounded-lg bg-gray-50 border border-gray-100 p-3.5">
                 <div className="space-y-2.5 min-w-0">
                   <div className="flex items-center gap-2 text-sm min-w-0">
@@ -1150,32 +1010,6 @@ export default function Orders() {
           clearSelectedOrder={clearSelectedOrder}
           discountPercentage={selectedOrder.additional_discount_percentage}
           discountAmount={selectedOrder.discount_amount}
-        />
-      )}
-      {selectedOrder && (
-        <BillMergeDialog
-          open={showMergeDialog}
-          onOpenChange={setShowMergeDialog}
-          invoiceName={selectedOrder.name}
-          onConfirm={handleMergeBill}
-        />
-      )}
-      {selectedOrder && (
-        <BillSplitDialog
-          open={showSplitDialog}
-          onOpenChange={setShowSplitDialog}
-          invoiceName={selectedOrder.name}
-          items={selectedOrderItems}
-          sourceCustomer={
-            selectedOrder.customer
-              ? {
-                  id: selectedOrder.customer,
-                  name: selectedOrder.customer,
-                  phone: selectedOrder.mobile_number,
-                }
-              : null
-          }
-          onConfirm={handleSplitBill}
         />
       )}
     </div>

@@ -82,6 +82,19 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-11-30] — Issue #37: Oficialização do `/pos/kitchen` como KDS Único (Alerta Sonoro + Tela Cheia) e Desativação de Módulos Legados/Sem Uso
+- **Status: CONCLUÍDO (2026-11-30). Branch `feat/issue-37-single-kds-cleanup` validada de ponta a ponta (unit tests, TypeScript, build, detector visual e E2E ao vivo com `0` erros de console).**
+- **KDS Oficial Único com Som e Modo Tela Cheia (`pos/src/pages/Kitchen.tsx`, `AppLayout.tsx`, `ury/ury_pos/api.py`, `i18n/locales/*.json` — `KDS-01`):**
+  - Adicionado **Alerta Sonoro configurável** (`Som ativo` / `Sem som` persistido em `localStorage`, com sinal harmônico via Web Audio API sem dependência de arquivos externos) ao entrar nova comanda ou alteração urgente na fila.
+  - Adicionado botão **Tela Cheia / Sair da Tela Cheia** no topo do KDS, ocultando imediatamente o cabeçalho e a barra inferior do PDV (`AppLayout.tsx`) e acionando a Fullscreen API do navegador para uso dedicado em monitores/TVs de cozinha.
+  - Implementado `get_production_units_for_branch` em `ury/ury_pos/api.py`, ativando a assinatura Socket.io `kot_update_<filial>_<unidade>` sem erros no console e garantindo criação automática da unidade principal (`CFG-04`).
+- **Desativação de Bloqueios e Funções de Mesa sem Uso (`POSOpeningProvider.tsx`, `Orders.tsx`, `pos/src/App.tsx`, `frontend/src/App.tsx` — `PDV-02`, `PED-06`):**
+  - Removido o bloqueio de abertura de turno `ChecklistGateDialog` em `POSOpeningProvider.tsx`, garantindo abertura de caixa instantânea.
+  - Ocultados o menu e os modais de *Dividir Conta* (`BillSplitDialog`) e *Juntar Contas* (`BillMergeDialog`) em `/pos/orders` (mantendo o pagamento dividido PIX + Dinheiro nativo do `PaymentDialog`), redirecionada a rota vazia `/pos/settings` para `/pos` e `/ury/production-unit` para `/ury/pos-profile`.
+- **Redirecionamento das Aplicações Legadas (`ury/www/mosaic.py`, `mosaic.html`, `urypos.py`, `urypos.html`, `order.py`, `order.html` — `KDS-03`, `RET-01`, `CLI-03`):**
+  - `/mosaic` e `/mosaic/*` redirecionam via HTTP 302 (e fallback JS) direto para `/pos/kitchen`; `/urypos` redireciona para `/pos`; e `/order` redireciona para o Cardápio Digital `/menu`.
+- **Validação:** `py_compile`, JSON dos 4 idiomas (`pt-BR`, `en`, `fr`, `ar`), 7 testes unitários em `test_kds_and_legacy_routes.py` + `test_ury_kot_display.py`, `npx tsc --noEmit` (`0` erros), `yarn build` em `pos/` e `frontend/`, `impeccable detect` (`0` alertas), `git diff --check` limpo e E2E completo em Chrome headless (`1280x800` e `390x844`).
+
 ### [2026-11-30] — Issue #34: Dashboard Direto ao Ponto (`/ury/dashboard`), Filtro Ontem / Data Específica, Gráfico Temporal Unificado e Limpeza de Loja Única
 - **Status: CONCLUÍDO (2026-11-30). Branch `feat/issue-34-streamlined-dashboard` validada de ponta a ponta (unit tests, TypeScript, build, detector visual e E2E ao vivo).**
 - **Filtro `Ontem`, Data Específica e Formatação PT-BR no Backend (`ury/ury/api/dashboard.py`, `frontend/src/services/dashboard.ts` — `DASH-03`):**
@@ -410,8 +423,9 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Roteiro Pente Fino — 3º (#39):** Varredura final 100% PT-BR em pacotes compartilhados, PDV, Painel `/ury`, `/menu` e Backend Python — concluído e mergeado (PR #42).
 - [x] **Roteiro Pente Fino — 4º (#33):** Cardápio Único Sincronizado (`/ury/menu` + `/pos` + WhatsApp `/menu`), adicionais, ponto da carne por categoria, pausa rápida e pré-pedido com WhatsApp/taxa da loja — concluído e mergeado (PR #44).
 - [x] **Roteiro Pente Fino — 5º (#35):** Limpeza dos Cadastros: Loja, Regras do Caixa, Equipe (3 cargos + senha na hora + vínculo automático) e status de Backup — concluído e mergeado (PR #45).
-- [x] **Roteiro Pente Fino — 6º (#34):** Dashboard direto ao ponto (filtro Ontem + data específica, fusão dos gráficos temporais, loja única limpa e restrição de `/app`) — concluído.
-- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#37` (KDS único com som + tela cheia e desativação de módulos legados) -> `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
+- [x] **Roteiro Pente Fino — 6º (#34):** Dashboard direto ao ponto (filtro Ontem + data específica, fusão dos gráficos temporais, loja única limpa e restrição de `/app`) — concluído e mergeado (PR #46).
+- [x] **Roteiro Pente Fino — 7º (#37):** KDS único (`/pos/kitchen`) com alerta sonoro + modo Tela Cheia e desativação/redirecionamento de módulos legados (`/mosaic`, `/urypos`, `/order`, Split/Merge e Checklist) — concluído.
+- [ ] **Roteiro Pente Fino — Próximas prioridades:** `#36` (iFood no painel `/ury/aggregator`) -> `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).

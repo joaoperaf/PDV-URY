@@ -10,7 +10,6 @@ import { MenuPage } from './pages/Dashboard/MenuPage';
 import { PosProfilePage } from './pages/Dashboard/PosProfilePage';
 import { UserPage } from './pages/Dashboard/UserPage';
 import { BranchPage } from './pages/Dashboard/BranchPage';
-import ProductionUnitPage from './pages/Dashboard/ProductionUnitPage';
 import AggregatorPage from './pages/Dashboard/AggregatorPage';
 import { RoleGuard } from './components/RoleGuard';
 import { AuthGuard } from './components/AuthGuard';
@@ -131,7 +130,7 @@ function App() {
           <Route path="pos-profile" element={<PosProfilePage />} />
           <Route path="user" element={<UserPage />} />
           <Route path="branch" element={<BranchPage />} />
-          <Route path="production-unit" element={<ProductionUnitPage />} />
+          <Route path="production-unit" element={<Navigate to="/pos-profile" replace />} />
           <Route path="aggregator" element={<AggregatorPage />} />
 
           <Route

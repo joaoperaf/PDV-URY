@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { showToast, Button, Badge, Card, StateMessage, cn } from '@ury/ui';
 import { call as frappeCall, parseFrappeError } from '@ury/core';
 import {
@@ -16,11 +16,16 @@ import {
   Wifi,
   WifiOff,
   Ban,
+  Volume2,
+  VolumeX,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { getProductionUnitsForBranch } from '../lib/production-api';
 import { useKitchenRealtime } from '../lib/realtime';
 import { getActiveLanguage, t } from '../i18n';
+import { KDS_FULLSCREEN_EVENT } from '../components/AppLayout';
 
 interface KotItem {
   name: string;
@@ -47,6 +52,56 @@ interface KotDoc {
 }
 
 const CHECK_STORAGE_PREFIX = 'ury_kds_check_';
+const SOUND_STORAGE_KEY = 'ury_kds_sound_enabled';
+
+let sharedAudioCtx: AudioContext | null = null;
+
+function playKitchenChime(urgent = false): void {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!sharedAudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+    }
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume();
+    }
+
+    const ctx = sharedAudioCtx;
+    const now = ctx.currentTime;
+    const notes = urgent ? [880, 659.25, 880] : [783.99, 1046.5];
+
+    notes.forEach((freq, index) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + index * 0.16);
+
+      gain.gain.setValueAtTime(0.0001, now + index * 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.22, now + index * 0.16 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + index * 0.16 + 0.32);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + index * 0.16);
+      osc.stop(now + index * 0.16 + 0.34);
+    });
+  } catch {
+    // Ignore Web Audio autoplay/device restrictions silently
+  }
+}
+
+function readStoredSoundPref(): boolean {
+  try {
+    const stored = localStorage.getItem(SOUND_STORAGE_KEY);
+    return stored === null ? true : stored === '1';
+  } catch {
+    return true;
+  }
+}
 
 function getItemCheckStorageKey(kotName: string, itemKey: string | number): string {
   return `${CHECK_STORAGE_PREFIX}${kotName}_${itemKey}`;
@@ -196,6 +251,71 @@ export default function Kitchen() {
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>('ALL');
   const [productionUnits, setProductionUnits] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(readStoredSoundPref);
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
+    typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
+  );
+
+  const seenActiveKotSignaturesRef = useRef<Map<string, string> | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  const setFullscreenMode = useCallback((nextActive: boolean) => {
+    setIsFullscreen(nextActive);
+    window.dispatchEvent(
+      new CustomEvent(KDS_FULLSCREEN_EVENT, { detail: { active: nextActive } }),
+    );
+    if (nextActive) {
+      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const onNativeFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false);
+        window.dispatchEvent(
+          new CustomEvent(KDS_FULLSCREEN_EVENT, { detail: { active: false } }),
+        );
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreen && !document.fullscreenElement) {
+        setFullscreenMode(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onNativeFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onNativeFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreen, setFullscreenMode]);
+
+  const handleToggleSound = useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SOUND_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      if (next) {
+        playKitchenChime(false);
+        showToast.success(t('kitchen.sound_enabled_toast'));
+      } else {
+        showToast.info(t('kitchen.sound_disabled_toast'));
+      }
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);
@@ -244,6 +364,31 @@ export default function Kitchen() {
         setKots(kotList);
         if (activeTab === 'active') {
           setActiveCount(kotList.length);
+          const nextMap = new Map<string, string>();
+          let hasNewOrder = false;
+          let hasUrgentChange = false;
+          kotList.forEach((kot) => {
+            const sig = `${kot.type}|${(kot.kot_items || []).length}`;
+            nextMap.set(kot.name, sig);
+            if (seenActiveKotSignaturesRef.current !== null) {
+              const prevSig = seenActiveKotSignaturesRef.current.get(kot.name);
+              if (prevSig === undefined) {
+                hasNewOrder = true;
+                if (kot.type === 'Cancelled' || kot.type === 'Partially cancelled') {
+                  hasUrgentChange = true;
+                }
+              } else if (prevSig !== sig) {
+                hasUrgentChange = true;
+              }
+            }
+          });
+          seenActiveKotSignaturesRef.current = nextMap;
+          if ((hasNewOrder || hasUrgentChange) && soundEnabledRef.current) {
+            playKitchenChime(hasUrgentChange);
+            if (hasNewOrder) {
+              showToast.info(t('kitchen.new_order_toast'));
+            }
+          }
         }
         setCheckedItems((prev) => {
           const next = { ...prev };
@@ -407,8 +552,8 @@ export default function Kitchen() {
             </div>
           </div>
 
-          {/* Connection & Sync Pill + Manual Refresh */}
-          <div className="flex items-center gap-2 ms-auto">
+          {/* Connection, Sound Toggle, Fullscreen Toggle & Manual Refresh */}
+          <div className="flex flex-wrap items-center gap-2 ms-auto">
             <div
               role="status"
               aria-live="polite"
@@ -441,6 +586,49 @@ export default function Kitchen() {
                 </span>
               )}
             </div>
+
+            <button
+              type="button"
+              aria-pressed={soundEnabled}
+              aria-label={t('kitchen.sound_toggle_aria')}
+              onClick={handleToggleSound}
+              className={cn(
+                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                soundEnabled
+                  ? 'bg-blue-50 text-blue-900 border-blue-200 hover:bg-blue-100/70'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
+              )}
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-blue-700 shrink-0" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+              )}
+              <span>{soundEnabled ? t('kitchen.sound_on') : t('kitchen.sound_off')}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={isFullscreen}
+              onClick={() => setFullscreenMode(!isFullscreen)}
+              className={cn(
+                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                isFullscreen
+                  ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+                  : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50',
+              )}
+            >
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {isFullscreen
+                  ? t('kitchen.fullscreen_exit')
+                  : t('kitchen.fullscreen_enter')}
+              </span>
+            </button>
 
             <Button
               type="button"

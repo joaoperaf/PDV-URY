@@ -521,7 +521,15 @@
     "serve_action": "Pronto / Despachar",
     "cancel_confirmed_toast": "Cancelamento do pedido confirmado",
     "served_toast": "Pedido pronto / despachado!",
-    "serve_error": "Erro ao atualizar status na cozinha"
+    "serve_error": "Erro ao atualizar status na cozinha",
+    "sound_on": "Som ativo",
+    "sound_off": "Sem som",
+    "sound_toggle_aria": "Alternar alerta sonoro de novas comandas",
+    "sound_enabled_toast": "Alerta sonoro ativado na cozinha",
+    "sound_disabled_toast": "Alerta sonoro silenciado",
+    "fullscreen_enter": "Tela Cheia",
+    "fullscreen_exit": "Sair da Tela Cheia",
+    "new_order_toast": "Nova comanda na fila da cozinha!"
   },
   "product_dialog": {
     "special_instructions": "Observações do Item",

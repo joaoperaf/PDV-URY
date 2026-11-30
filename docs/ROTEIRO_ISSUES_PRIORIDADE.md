@@ -25,10 +25,10 @@
 - [x] **5º · Issue [#35](https://github.com/joaoperaf/PDV-URY/issues/35) — Limpeza dos Cadastros: Loja, Caixa e Equipe (`/ury`)** *(Concluída — PR #45)*
   - **O que resolve:** Tira Salão, Mesas e Almoxarifado da frente; inclui WhatsApp/Taxa de Entrega nos Dados da Loja; e simplifica Usuários para só **3 cargos** (*Dono*, *Caixa*, *Cozinha*) definindo a senha na hora.
 
-- [x] **6º · Issue [#34](https://github.com/joaoperaf/PDV-URY/issues/34) — Dashboard Direto ao Ponto (`/ury/dashboard`)** *(Concluída)*
+- [x] **6º · Issue [#34](https://github.com/joaoperaf/PDV-URY/issues/34) — Dashboard Direto ao Ponto (`/ury/dashboard`)** *(Concluída — PR #46)*
   - **O que resolve:** Junta os gráficos repetidos de horário em um só, adiciona filtro **"Ontem"**, esconde o seletor *"Todas as Filiais"* (para 1 loja) e esconde o atalho técnico do ERP.
 
-- [ ] **7º · Issue [#37](https://github.com/joaoperaf/PDV-URY/issues/37) — Cozinha KDS Única + Desativar Módulos sem Uso**
+- [x] **7º · Issue [#37](https://github.com/joaoperaf/PDV-URY/issues/37) — Cozinha KDS Única + Desativar Módulos sem Uso** *(Concluída)*
   - **O que resolve:** Coloca alerta sonoro e botão **Tela Cheia** no `/pos/kitchen`, e esconde de vez `/mosaic`, `/urypos`, *Dividir/Juntar Conta*, *Checklist bloqueante* e *Totem*.
 
 - [ ] **8º · Issue [#36](https://github.com/joaoperaf/PDV-URY/issues/36) — Credenciais e Vínculo de Produtos do iFood no Painel (`/ury/aggregator`)**

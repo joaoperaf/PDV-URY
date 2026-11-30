@@ -3,7 +3,6 @@ import AppLayout from './components/AppLayout';
 import Orders from './pages/Orders';
 import POS from './pages/POS';
 import Kitchen from './pages/Kitchen';
-import Settings from './pages/Settings';
 import AuthGuard from './components/AuthGuard';
 import POSOpeningProvider from './components/POSOpeningProvider';
 import ScreenSizeProvider from './components/ScreenSizeProvider';
@@ -80,7 +79,7 @@ function App() {
                     }
                   />
                   <Route path="/kitchen" element={<Kitchen />} />
-                  <Route path="/settings" element={<Settings />} />
+                  <Route path="/settings" element={<DefaultPosRoute />} />
                   <Route path="*" element={<DefaultPosRoute />} />
                 </Route>
               </Routes>

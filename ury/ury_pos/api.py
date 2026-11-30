@@ -2237,3 +2237,34 @@ def send_invoice_to_kitchen(invoice_id):
         invoice.custom_comments or "",
     )
     return {"invoice": invoice.name, "sent": True}
+
+
+@frappe.whitelist()
+def get_production_units_for_branch() -> dict:
+    try:
+        branch_name = getBranch()
+    except Exception:
+        branch_name = frappe.db.get_value("Branch", {}, "name")
+
+    if not branch_name:
+        return {"production_units": []}
+
+    units = frappe.get_all(
+        "URY Production Unit",
+        filters={"branch": branch_name},
+        pluck="name",
+    )
+    if not units:
+        try:
+            from ury.ury.api.store_settings import _ensure_branch_infrastructure
+
+            _ensure_branch_infrastructure(branch_name)
+            units = frappe.get_all(
+                "URY Production Unit",
+                filters={"branch": branch_name},
+                pluck="name",
+            )
+        except Exception:
+            units = []
+
+    return {"production_units": units or []}
