@@ -83,7 +83,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-11-30] — Issue #36: Credenciais Oficiais da API iFood, Vínculo de Produtos e Canais de Delivery Direto em `/ury/aggregator`
-- **Status: IMPLEMENTADO E VALIDADO EM `feat/issue-36-ifood-panel` (aguardando avaliação visual e autorização do usuário antes do merge na `version-2`).**
+- **Status: CONCLUÍDO E MERGEADO (PR #48, 2026-11-30). Validado pelo usuário e integrado na `version-2`.**
 - **APIs de Painel iFood e Canais (`ury/ury/api/ifood.py`, `ury/ury/api/dashboard.py`, `ury/ury/api/test_ifood_panel.py` — `CAD-05`, `CAD-06`):**
   - Corrigido trecho órfão ao final de `poll_ifood_events_scheduled()` e ajustado `refresh_ifood_order_mappings()` para preservar pedidos já `Imported` ou `Cancelled`.
   - Implementados os endpoints autenticados `get_ifood_panel_data`, `save_ifood_settings` (preservando `client_secret` criptografado quando em branco e invalidando cache de token OAuth), `test_ifood_connection` (validação real OAuth + consulta opcional de `Merchant ID` com mensagens claras em PT-BR), `save_ifood_item_mapping`, `save_ifood_item_mappings_batch`, `delete_ifood_item_mapping`, `sync_ifood_orders_now`, `save_branch_aggregator` e `delete_branch_aggregator` (garantindo `Customer`, `Price List` de venda em `BRL` e `Mode of Payment` com conta contábil padrão).
@@ -435,7 +435,8 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Roteiro Pente Fino — 5º (#35):** Limpeza dos Cadastros: Loja, Regras do Caixa, Equipe (3 cargos + senha na hora + vínculo automático) e status de Backup — concluído e mergeado (PR #45).
 - [x] **Roteiro Pente Fino — 6º (#34):** Dashboard direto ao ponto (filtro Ontem + data específica, fusão dos gráficos temporais, loja única limpa e restrição de `/app`) — concluído e mergeado (PR #46).
 - [x] **Roteiro Pente Fino — 7º (#37):** KDS único (`/pos/kitchen`) com alerta sonoro + modo Tela Cheia e desativação/redirecionamento de módulos legados (`/mosaic`, `/urypos`, `/order`, Split/Merge e Checklist) — concluído e mergeado (PR #47).
-- [ ] **Roteiro Pente Fino — 8º (#36):** Credenciais e vínculo de produtos do iFood no painel (`/ury/aggregator`) — implementado na branch `feat/issue-36-ifood-panel`, aguardando avaliação do usuário antes do merge; na sequência `#38` (4 relatórios essenciais + cupom térmico Delivery).
+- [x] **Roteiro Pente Fino — 8º (#36):** Credenciais e vínculo de produtos do iFood no painel (`/ury/aggregator`) — concluído e mergeado (PR #48).
+- [ ] **Roteiro Pente Fino — Próxima e última etapa (P3):** `#38` (4 relatórios essenciais + cupom térmico Delivery).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).

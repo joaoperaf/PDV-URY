@@ -31,7 +31,7 @@
 - [x] **7º · Issue [#37](https://github.com/joaoperaf/PDV-URY/issues/37) — Cozinha KDS Única + Desativar Módulos sem Uso** *(Concluída — PR #47)*
   - **O que resolve:** Coloca alerta sonoro e botão **Tela Cheia** no `/pos/kitchen`, e esconde de vez `/mosaic`, `/urypos`, *Dividir/Juntar Conta*, *Checklist bloqueante* e *Totem*.
 
-- [ ] **8º · Issue [#36](https://github.com/joaoperaf/PDV-URY/issues/36) — Credenciais e Vínculo de Produtos do iFood no Painel (`/ury/aggregator`)** *(Pronta para avaliação — branch `feat/issue-36-ifood-panel`)*
+- [x] **8º · Issue [#36](https://github.com/joaoperaf/PDV-URY/issues/36) — Credenciais e Vínculo de Produtos do iFood no Painel (`/ury/aggregator`)** *(Concluída — PR #48)*
   - **O que resolve:** Permite colar as chaves da API do iFood e amarrar os lanches do catálogo direto no painel `/ury`, sem nunca precisar abrir o ERPNext.
 
 ---
