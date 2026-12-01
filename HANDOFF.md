@@ -82,6 +82,23 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-01] — Fluxo de status, retry e operação iFood
+- **Status: IMPLEMENTADO; fluxo real de entrega própria validado; aguardando teste de retirada por entregador iFood.**
+- Polling e ACK agora usam a Events API (`/events/v1.0/...`), aceitam resposta em lista ou envelope `events` e consultam o estado atual do pedido para não regredir o status por eventos atrasados.
+- A proteção contra status regressivo também compara a progressão local quando a consulta de detalhe da API não retorna `orderStatus`; pedidos cancelados não são reabertos por eventos atrasados.
+- Falhas em `confirm`, `startPreparation`, `readyToPickup` e `dispatch` não são gravadas como sucesso: ficam com ação pendente, tentam novamente no polling agendado e podem ser reenviadas pelo KDS.
+- Eventos persistidos que falham durante o processamento agora podem ser reprocessados após 5 minutos, priorizando eventos novos e atualizando `modified` para aplicar o intervalo.
+- O fluxo de preparo inicia após a confirmação/importação. O KDS informa quando há sincronização pendente e oferece retry; para entrega própria, também permite enviar `dispatch` quando o pedido está pronto. Entregadores iFood continuam sendo atualizados pela própria plataforma.
+- O DocType `iFood Order` ganhou `pending_action`; `bench --site ury.localhost migrate` aplicou a alteração no site local. O polling permanece agendado a cada minuto pela resolução do scheduler do Frappe v15.
+- **Validação:** 19 testes em `test_ifood_panel.py` passaram; `py_compile`, JSON e `git diff --check` passaram; TypeScript do POS e builds de POS/Painel passaram. O lint do KDS só apontou 6 avisos preexistentes; o lint do Painel continua apontando 12 usos de `any` preexistentes, fora das linhas alteradas.
+- **Conexão/polling:** OAuth com as credenciais salvas passou. O pedido ativo chegou pelo evento `PLC`; após callbacks, `CFM`, `PRS`, `RTP` e `DSP` foram processados pelo polling agendado. A consulta manual seguinte retornou zero eventos novos. `Merchant ID` não está preenchido, então o polling não foi limitado por loja.
+- **Pedido externo mais recente:** uma chamada manual autorizada recebeu, reconheceu e processou 1 evento (`PLC`) sem falhas. O pedido permanece `PLACED`/`Pending Mapping`, sem invoice; o payload indica `deliveredBy=MERCHANT` e os itens de teste “NÃO ENTREGAR”, portanto não valida retirada por entregador iFood.
+- **Entrega própria validada:** o pedido de teste ativo usou produtos “NÃO ENTREGAR” e `deliveredBy=MERCHANT`. Foi importado como POS Invoice `AGG-00012` (Draft), gerou KOT `KOT-URY-00026`, e os endpoints reais de importação/confirm, `startPreparation`, KDS `serve_kot`/`readyToPickup` e `sync_ifood_kot`/`dispatch` responderam com sucesso. Status final local: `DISPATCHED`, sem ação pendente. Os Items de teste foram desabilitados e seus mapeamentos removidos; invoice/KOT foram preservados para auditoria.
+- **Cancelamento validado:** o pedido de teste anterior já estava `CANCELLED` antes da importação e foi corretamente bloqueado. Seu evento `CAN` falhou inicialmente por um destinatário de notificação inválido; a rotina agora filtra usuários existentes e evita duplicatas. O evento foi reprocessado e consta `Processed`; não houve POS Invoice/KOT.
+- **AGG-00015:** não era um pedido ativo novo nem entrega iFood: era uma invoice Draft de um pedido histórico com evento `CAN` já processado e API retornando 404. O importador agora consulta eventos `CAN` antes de importar falhas antigas; a invoice e o KOT local foram cancelados, sem novas chamadas externas.
+- **Próximos passos:** criar um pedido de teste cujo `deliveredBy` seja iFood e confirmar os eventos de retirada/conclusão enviados pela plataforma. Os últimos pedidos fornecidos também eram `MERCHANT`; não compartilhar chaves no chat.
+- Criado o checklist operacional de pendências exclusivamente iFood em [`docs/CHECKLIST_FINALIZACAO_IFOOD.md`](./docs/CHECKLIST_FINALIZACAO_IFOOD.md).
+
 ### [2026-11-30] — Issue #36: Credenciais Oficiais da API iFood, Vínculo de Produtos e Canais de Delivery Direto em `/ury/aggregator`
 - **Status: CONCLUÍDO E MERGEADO (PR #48, 2026-11-30). Validado pelo usuário e integrado na `version-2`.**
 - **APIs de Painel iFood e Canais (`ury/ury/api/ifood.py`, `ury/ury/api/dashboard.py`, `ury/ury/api/test_ifood_panel.py` — `CAD-05`, `CAD-06`):**
@@ -451,4 +468,4 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Passo 3:** Subir o ambiente Docker do Frappe/ERPNext v15 + URY, compilar frontends e configurar rotina automática de backup do banco de dados em `/mnt/hd/Backups/pdv-ury`.
 - [x] **Passo 4:** Traduzir 100% do sistema (PDV, KDS Mosaic, Autoatendimento, Captain, Painel Gerencial, Wizard, 17 Relatórios e Backend Frappe) para Português do Brasil (`PT-BR`, tag `v0.3.0-ptbr`).
 - [ ] **Passo 5:** Realizar a configuração inicial do restaurante (Péricles Burger) e iniciar novas customizações de regras de negócio / fluxo operacional.
-- [ ] **iFood — próxima etapa:** preencher as credenciais no `iFood Settings`, gerar um pedido de teste no Developer Portal e validar o recebimento no `iFood Event Log` antes de implementar o mapeamento para POS Invoice/KDS.
+- [ ] **iFood — próxima etapa:** validar um pedido de teste com `deliveredBy` iFood e confirmar eventos de retirada/conclusão. A entrega própria (`MERCHANT`) já foi validada ponta a ponta. OAuth com as credenciais salvas passou; `Merchant ID` ainda não está configurado. O retry automático/manual de callbacks/eventos e o feedback no KDS já estão implementados; credenciais ficam apenas no painel local.

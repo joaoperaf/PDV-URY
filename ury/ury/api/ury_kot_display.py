@@ -37,6 +37,83 @@ def serve_kot(name, time=None):
             return {"status": "Served", "ifood": ifood_sync}
 
 
+def _ifood_sync_state_for_kot(kot_doc):
+    if not kot_doc.invoice:
+        return {}
+    aggregator_id = frappe.db.get_value(
+        "POS Invoice", kot_doc.invoice, "custom_aggregator_id"
+    )
+    if not aggregator_id:
+        return {}
+
+    order = frappe.db.get_value(
+        "iFood Order",
+        {"order_id": aggregator_id},
+        ["external_status", "pending_action", "last_sync_error", "payload"],
+        as_dict=True,
+    )
+    if not order:
+        return {}
+
+    try:
+        payload = json.loads(order.payload or "{}")
+    except (TypeError, ValueError):
+        payload = {}
+    delivery = payload.get("delivery") or {}
+    delivered_by = str(delivery.get("deliveredBy") or "").upper()
+    pending_action = order.pending_action or ""
+
+    action = ""
+    if pending_action:
+        action = "dispatch" if pending_action == "Dispatch" else "retry"
+    elif delivered_by == "MERCHANT" and order.external_status == "READY_TO_PICKUP":
+        action = "dispatch"
+
+    return {
+        "ifood_sync_action": action,
+        "ifood_sync_error": order.last_sync_error or "",
+    }
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_ifood_kot(name):
+    if frappe.request and frappe.request.method != "POST":
+        frappe.throw(_("POST requests only"), frappe.PermissionError)
+
+    kot_doc = frappe.get_doc("URY KOT", name)
+    if not frappe.has_permission("URY KOT", "write", doc=kot_doc):
+        frappe.throw(_("Not permitted to update this KOT"), frappe.PermissionError)
+    if kot_doc.order_status != "Served":
+        frappe.throw(_("Only served KOTs can send delivery status to iFood."))
+
+    branch = getBranch()
+    if branch and kot_doc.branch != branch:
+        frappe.throw(
+            _("You do not have permission to update KOTs from other branches."),
+            frappe.PermissionError,
+        )
+
+    aggregator_id = frappe.db.get_value(
+        "POS Invoice", kot_doc.invoice, "custom_aggregator_id"
+    )
+    if not aggregator_id:
+        frappe.throw(_("This KOT is not linked to an iFood order."))
+
+    from ury.ury.api.ifood import (
+        dispatch_ifood_order,
+        retry_ifood_order_action,
+    )
+
+    pending_action = frappe.db.get_value(
+        "iFood Order", {"order_id": aggregator_id}, "pending_action"
+    )
+    if pending_action:
+        result = retry_ifood_order_action(aggregator_id)
+    else:
+        result = dispatch_ifood_order(aggregator_id)
+    return {"status": "Served", "ifood": result}
+
+
 # Function to mark it as verified in a cancel type KOT.
 # The verifying user is derived from the session and must hold a manager-level
 # role, so confirmation cannot be self-attributed or forged by the caller.
@@ -245,6 +322,7 @@ def served_kot_list():
         invoice=frappe.db.get_value("URY KOT",kot.name,"invoice")
         print(invoice,".....................invoice")
         kotjson = json.loads(frappe.as_json(kotdoc))
+        kotjson.update(_ifood_sync_state_for_kot(kotdoc))
         KOT.append(kotjson)
     return {
         "KOT": KOT,
