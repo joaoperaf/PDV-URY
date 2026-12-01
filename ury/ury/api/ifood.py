@@ -19,12 +19,35 @@ from ury.ury.api.store_settings import (
 
 TOKEN_CACHE_KEY = "ury:ifood:access_token"
 TOKEN_EXPIRY_CACHE_KEY = "ury:ifood:access_token_expiry"
-POLLING_PATH = "/order/v1.0/events:polling"
-ACKNOWLEDGMENT_PATH = "/order/v1.0/events/acknowledgment"
+POLLING_PATH = "/events/v1.0/events:polling"
+ACKNOWLEDGMENT_PATH = "/events/v1.0/events/acknowledgment"
 TOKEN_PATH = "/authentication/v1.0/oauth/token"
 DEFAULT_IFOOD_API_URL = "https://merchant-api.ifood.com.br"
 CHANNEL_QUICK_PRESETS = ["iFood", "WhatsApp", "99Food"]
 REQUEST_TIMEOUT = 20
+
+IFOOD_STATUS_ACTIONS = {
+    "Confirm": 1,
+    "Start Preparation": 2,
+    "Ready for Pickup": 3,
+    "Dispatch": 4,
+}
+
+IFOOD_EVENT_STATUS_RANK = {
+    "PLACED": 0,
+    "CONFIRMED": 1,
+    "SEPARATION_STARTED": 2,
+    "SEPARATION_ENDED": 2,
+    "PREPARATION_STARTED": 2,
+    "READY_TO_PICKUP": 3,
+    "DISPATCHED": 4,
+    "ASSIGN_DRIVER": 4,
+    "GOING_TO_ORIGIN": 5,
+    "ARRIVED_AT_ORIGIN": 5,
+    "COLLECTED": 6,
+    "ARRIVED_AT_DESTINATION": 7,
+    "CONCLUDED": 8,
+}
 
 PRICE_LIST_LABELS_PTBR = {
     "default menu": "Preço Padrão do Cardápio",
@@ -83,7 +106,6 @@ def _get_access_token(settings):
 def _request(settings, method, path, **kwargs):
     token = _get_access_token(settings)
     headers = kwargs.pop("headers", {})
-    headers["Authorization"] = f"Bearer {token}"
     headers["Authorization"] = "Bearer " + token
     response = requests.request(
         method,
@@ -98,35 +120,47 @@ def _request(settings, method, path, **kwargs):
     return response
 
 
-def _update_order_sync(order_id, status, error=None):
+def _update_order_sync(order_id, status, error=None, pending_action=None):
     order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
     if not order_name:
         return
-    frappe.db.set_value(
-        "iFood Order",
-        order_name,
-        {
-            "external_status": status,
-            "last_sync_status": "Failed" if error else "Success",
-            "last_sync_error": str(error)[:500] if error else None,
-            "last_synced_at": datetime.now(),
-        },
-        update_modified=False,
-    )
+    values = {
+        "last_sync_status": "Failed" if error else "Success",
+        "last_sync_error": str(error)[:500] if error else None,
+        "last_synced_at": datetime.now(),
+        "pending_action": pending_action if error else "",
+    }
+    if not error:
+        values["external_status"] = status
+    frappe.db.set_value("iFood Order", order_name, values, update_modified=False)
 
 
 def _notify_ifood_cancellation(order_id, reason):
-    recipients = frappe.get_all(
+    role_holders = frappe.get_all(
         "Has Role",
         filters={"role": ["in", ["URY Admin", "System Manager"]]},
         pluck="parent",
     )
+    if not role_holders:
+        return
+
+    recipients = frappe.get_all(
+        "User",
+        filters={"name": ["in", list(set(role_holders))]},
+        pluck="name",
+    )
+    subject = f"Pedido iFood {order_id} cancelado"
     for user in set(recipients):
+        if frappe.db.exists(
+            "Notification Log",
+            {"for_user": user, "subject": subject},
+        ):
+            continue
         frappe.get_doc(
             {
                 "doctype": "Notification Log",
                 "for_user": user,
-                "subject": f"Pedido iFood {order_id} cancelado",
+                "subject": subject,
                 "email_content": reason,
                 "type": "Alert",
             }
@@ -173,24 +207,40 @@ def cancel_local_ifood_order(order_id, reason="Cancelado pelo iFood"):
 
 def mark_ifood_order_ready(order_id):
     """Notify iFood that an imported order is ready for driver pickup."""
-    settings = _settings()
     order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
     if not order_name:
         raise ValueError(f"iFood order not found: {order_id}")
 
     current_status = frappe.db.get_value("iFood Order", order_name, "external_status")
-    if current_status == "READY_TO_PICKUP":
+    if current_status in {"READY_TO_PICKUP", "DISPATCHED", "COLLECTED", "CONCLUDED"}:
+        _update_order_sync(order_id, current_status)
+        frappe.db.commit()
         return {"status": "already_sent", "order_id": order_id}
+
+    preparation = _ensure_ifood_order_preparation_started(order_id)
+    if preparation["status"] == "failed":
+        _update_order_sync(
+            order_id,
+            "READY_TO_PICKUP",
+            preparation.get("error") or "Could not start iFood order preparation.",
+            "Ready for Pickup",
+        )
+        frappe.db.commit()
+        return {
+            "status": "failed",
+            "order_id": order_id,
+            "error": preparation.get("error"),
+        }
 
     try:
         _request(
-            settings,
+            _settings(),
             "POST",
             f"/order/v1.0/orders/{quote(order_id, safe='')}/readyToPickup",
             headers={"Content-Type": "application/json"},
         )
     except Exception as exc:
-        _update_order_sync(order_id, "READY_TO_PICKUP", exc)
+        _update_order_sync(order_id, "READY_TO_PICKUP", exc, "Ready for Pickup")
         frappe.db.commit()
         frappe.log_error(
             title="iFood ready-to-pickup notification failed",
@@ -203,26 +253,94 @@ def mark_ifood_order_ready(order_id):
     return {"status": "sent", "order_id": order_id}
 
 
-def confirm_ifood_order(order_id):
-    """Confirm an iFood order once it has been imported into the POS."""
-    settings = _settings()
+def start_ifood_order_preparation(order_id):
+    """Tell iFood preparation has started after an order is confirmed."""
     order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
     if not order_name:
         raise ValueError(f"iFood order not found: {order_id}")
 
     current_status = frappe.db.get_value("iFood Order", order_name, "external_status")
-    if current_status in {"CONFIRMED", "READY_TO_PICKUP", "DISPATCHED"}:
+    if current_status in {
+        "PREPARATION_STARTED",
+        "READY_TO_PICKUP",
+        "DISPATCHED",
+        "COLLECTED",
+        "CONCLUDED",
+    }:
         return {"status": "already_sent", "order_id": order_id}
 
     try:
         _request(
-            settings,
+            _settings(),
+            "POST",
+            f"/order/v1.0/orders/{quote(order_id, safe='')}/startPreparation",
+            headers={"Content-Type": "application/json"},
+        )
+    except Exception as exc:
+        _update_order_sync(order_id, "PREPARATION_STARTED", exc, "Start Preparation")
+        frappe.db.commit()
+        frappe.log_error(
+            title="iFood preparation start notification failed",
+            message=frappe.get_traceback(),
+        )
+        return {"status": "failed", "order_id": order_id, "error": str(exc)[:500]}
+
+    _update_order_sync(order_id, "PREPARATION_STARTED")
+    frappe.db.commit()
+    return {"status": "sent", "order_id": order_id}
+
+
+def _ensure_ifood_order_preparation_started(order_id):
+    order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
+    if not order_name:
+        raise ValueError(f"iFood order not found: {order_id}")
+
+    current_status = frappe.db.get_value("iFood Order", order_name, "external_status")
+    if current_status in {
+        "READY_TO_PICKUP",
+        "DISPATCHED",
+        "COLLECTED",
+        "CONCLUDED",
+        "PREPARATION_STARTED",
+    }:
+        return {"status": "already_sent", "order_id": order_id}
+
+    if current_status not in {"CONFIRMED"}:
+        confirmation = confirm_ifood_order(order_id)
+        if confirmation["status"] == "failed":
+            return confirmation
+
+    return start_ifood_order_preparation(order_id)
+
+
+def confirm_ifood_order(order_id):
+    """Confirm an iFood order once it has been imported into the POS."""
+    order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
+    if not order_name:
+        raise ValueError(f"iFood order not found: {order_id}")
+
+    current_status = frappe.db.get_value("iFood Order", order_name, "external_status")
+    if current_status in {
+        "CONFIRMED",
+        "PREPARATION_STARTED",
+        "READY_TO_PICKUP",
+        "DISPATCHED",
+        "COLLECTED",
+        "CONCLUDED",
+    }:
+        _update_order_sync(order_id, current_status)
+        frappe.db.commit()
+        return {"status": "already_sent", "order_id": order_id}
+
+    try:
+        _request(
+            _settings(),
             "POST",
             f"/order/v1.0/orders/{quote(order_id, safe='')}/confirm",
             headers={"Content-Type": "application/json"},
         )
     except Exception as exc:
-        _update_order_sync(order_id, "CONFIRMED", exc)
+        _update_order_sync(order_id, "CONFIRMED", exc, "Confirm")
         frappe.db.commit()
         frappe.log_error(title="iFood order confirmation failed", message=frappe.get_traceback())
         return {"status": "failed", "order_id": order_id, "error": str(exc)[:500]}
@@ -232,24 +350,159 @@ def confirm_ifood_order(order_id):
     return {"status": "sent", "order_id": order_id}
 
 
+def dispatch_ifood_order(order_id):
+    """Notify iFood that a merchant-delivered order has left the store."""
+    order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
+    if not order_name:
+        raise ValueError(f"iFood order not found: {order_id}")
+
+    order_doc = frappe.get_doc("iFood Order", order_name)
+    current_status = order_doc.external_status
+    if current_status in {"DISPATCHED", "COLLECTED", "CONCLUDED"}:
+        _update_order_sync(order_id, current_status)
+        frappe.db.commit()
+        return {"status": "already_sent", "order_id": order_id}
+
+    try:
+        payload = json.loads(order_doc.payload or "{}")
+    except (TypeError, ValueError):
+        payload = {}
+    delivery = payload.get("delivery") or {}
+    delivered_by = str(delivery.get("deliveredBy") or "").upper()
+    if delivered_by != "MERCHANT":
+        return {
+            "status": "failed",
+            "order_id": order_id,
+            "error": "Este pedido não está configurado para entrega própria.",
+        }
+    if current_status != "READY_TO_PICKUP":
+        return {
+            "status": "failed",
+            "order_id": order_id,
+            "error": "O pedido precisa estar pronto para retirada antes de informar a saída do motoboy.",
+        }
+
+    try:
+        _request(
+            _settings(),
+            "POST",
+            f"/order/v1.0/orders/{quote(order_id, safe='')}/dispatch",
+            json={"deliveredBy": "MERCHANT"},
+            headers={"Content-Type": "application/json"},
+        )
+    except Exception as exc:
+        _update_order_sync(order_id, "DISPATCHED", exc, "Dispatch")
+        frappe.db.commit()
+        frappe.log_error(
+            title="iFood merchant delivery dispatch notification failed",
+            message=frappe.get_traceback(),
+        )
+        return {"status": "failed", "order_id": order_id, "error": str(exc)[:500]}
+
+    _update_order_sync(order_id, "DISPATCHED")
+    frappe.db.commit()
+    return {"status": "sent", "order_id": order_id}
+
+
+def retry_ifood_order_action(order_id):
+    order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
+    if not order_name:
+        raise ValueError(f"iFood order not found: {order_id}")
+
+    pending_action = frappe.db.get_value("iFood Order", order_name, "pending_action")
+    if pending_action == "Confirm":
+        result = confirm_ifood_order(order_id)
+        if result["status"] != "failed":
+            result = start_ifood_order_preparation(order_id)
+        return result
+    if pending_action == "Start Preparation":
+        return start_ifood_order_preparation(order_id)
+    if pending_action == "Ready for Pickup":
+        return mark_ifood_order_ready(order_id)
+    if pending_action == "Dispatch":
+        return dispatch_ifood_order(order_id)
+    return {"status": "no_pending_action", "order_id": order_id}
+
+
 def _set_external_event_status(order_id, event_type, order_status=None):
     event_statuses = {
         "PLC": "PLACED",
+        "PLACED": "PLACED",
         "CFM": "CONFIRMED",
+        "CONFIRMED": "CONFIRMED",
         "SPS": "SEPARATION_STARTED",
-        "SEP": "SEPARATION_ENDED",
+        "SEPARATION_STARTED": "SEPARATION_STARTED",
+        "SPE": "SEPARATION_ENDED",
+        "SEPARATION_ENDED": "SEPARATION_ENDED",
+        "PRS": "PREPARATION_STARTED",
+        "PREPARATION_STARTED": "PREPARATION_STARTED",
         "RTP": "READY_TO_PICKUP",
+        "READY_TO_PICKUP": "READY_TO_PICKUP",
         "DSP": "DISPATCHED",
+        "DISPATCHED": "DISPATCHED",
+        "CLT": "COLLECTED",
+        "COLLECTED": "COLLECTED",
         "CON": "CONCLUDED",
+        "CONCLUDED": "CONCLUDED",
         "CAN": "CANCELLED",
+        "CANCELLED": "CANCELLED",
+        "CAR": "CANCELLATION_REQUESTED",
+        "CANCELLATION_REQUESTED": "CANCELLATION_REQUESTED",
+        "CARF": "CANCELLATION_REQUEST_FAILED",
+        "CANCELLATION_REQUEST_FAILED": "CANCELLATION_REQUEST_FAILED",
+        "ADR": "ASSIGN_DRIVER",
+        "ASSIGN_DRIVER": "ASSIGN_DRIVER",
+        "GTO": "GOING_TO_ORIGIN",
+        "GOING_TO_ORIGIN": "GOING_TO_ORIGIN",
+        "AAO": "ARRIVED_AT_ORIGIN",
+        "ARRIVED_AT_ORIGIN": "ARRIVED_AT_ORIGIN",
+        "AAD": "ARRIVED_AT_DESTINATION",
+        "ARRIVED_AT_DESTINATION": "ARRIVED_AT_DESTINATION",
     }
-    status = event_statuses.get(event_type) or order_status
+    status = order_status or event_statuses.get(event_type)
     if status:
         order_name = frappe.db.exists("iFood Order", {"order_id": order_id})
         if order_name:
-            frappe.db.set_value(
-                "iFood Order", order_name, "external_status", status, update_modified=False
+            current_status = frappe.db.get_value(
+                "iFood Order", order_name, "external_status"
             )
+            if current_status == "CANCELLED" and status != "CANCELLED":
+                return
+            current_rank = IFOOD_EVENT_STATUS_RANK.get(current_status)
+            incoming_rank = IFOOD_EVENT_STATUS_RANK.get(status)
+            if (
+                current_rank is not None
+                and incoming_rank is not None
+                and incoming_rank < current_rank
+            ):
+                return
+
+            pending_action = frappe.db.get_value(
+                "iFood Order", order_name, "pending_action"
+            )
+            status_action = {
+                "CONFIRMED": "Confirm",
+                "PREPARATION_STARTED": "Start Preparation",
+                "READY_TO_PICKUP": "Ready for Pickup",
+                "DISPATCHED": "Dispatch",
+                "COLLECTED": "Dispatch",
+                "CONCLUDED": "Dispatch",
+            }.get(status)
+            if (
+                pending_action
+                and status_action
+                and IFOOD_STATUS_ACTIONS.get(status_action, 0)
+                >= IFOOD_STATUS_ACTIONS.get(pending_action, 0)
+            ):
+                _update_order_sync(order_id, status)
+            else:
+                frappe.db.set_value(
+                    "iFood Order",
+                    order_name,
+                    "external_status",
+                    status,
+                    update_modified=False,
+                )
 
 
 def _persist_event(event):
@@ -335,6 +588,12 @@ def _save_order_details(event, order):
 
     if existing_name:
         document = frappe.get_doc("iFood Order", existing_name)
+        if (
+            document.mapping_status == "Imported"
+            and values["external_status"] != "CANCELLED"
+        ):
+            values["mapping_status"] = "Imported"
+            values["unmapped_codes"] = ""
         document.update(values)
         document.save(ignore_permissions=True)
     else:
@@ -347,6 +606,31 @@ def _extract_external_codes(order):
         for item in order.get("items", [])
         if item.get("externalCode")
     }
+
+
+def _processed_ifood_cancellation_order_ids(order_ids):
+    if not order_ids:
+        return set()
+
+    cancelled_order_ids = set()
+    events = frappe.get_all(
+        "iFood Event Log",
+        filters={
+            "order_id": ["in", order_ids],
+            "status": "Processed",
+        },
+        fields=["order_id", "payload"],
+        limit_page_length=0,
+    )
+    for event_log in events:
+        try:
+            event = json.loads(event_log.payload or "{}")
+        except (TypeError, ValueError):
+            continue
+        event_type = event.get("code") or event.get("type") or event.get("fullCode")
+        if str(event_type or "").upper() in {"CAN", "CANCELLED"}:
+            cancelled_order_ids.add(event_log.order_id)
+    return cancelled_order_ids
 
 
 def _item_comments(item):
@@ -392,9 +676,15 @@ def import_ready_ifood_orders():
         order_by="creation asc",
         limit_page_length=50,
     )
+    cancelled_order_ids = _processed_ifood_cancellation_order_ids(
+        [order.order_id for order in orders]
+    )
     for order_document in orders:
         try:
-            if order_document.external_status == "CANCELLED":
+            if (
+                order_document.external_status == "CANCELLED"
+                or order_document.order_id in cancelled_order_ids
+            ):
                 cancel_local_ifood_order(order_document.order_id)
                 continue
             order = json.loads(order_document.payload)
@@ -447,7 +737,9 @@ def import_ready_ifood_orders():
                     "Imported",
                     update_modified=False,
                 )
-                confirm_ifood_order(order_document.order_id)
+                confirmation = confirm_ifood_order(order_document.order_id)
+                if confirmation["status"] != "failed":
+                    start_ifood_order_preparation(order_document.order_id)
                 continue
 
             mappings = {
@@ -518,7 +810,9 @@ def import_ready_ifood_orders():
                 "Imported",
                 update_modified=False,
             )
-            confirm_ifood_order(order_document.order_id)
+            confirmation = confirm_ifood_order(order_document.order_id)
+            if confirmation["status"] != "failed":
+                start_ifood_order_preparation(order_document.order_id)
             imported += 1
         except Exception as exc:
             frappe.db.set_value(
@@ -623,6 +917,23 @@ def _process_pending_events(settings):
         order_by="creation asc",
         limit_page_length=50,
     )
+    remaining_slots = 50 - len(events)
+    if remaining_slots:
+        retry_cutoff = get_datetime() - timedelta(minutes=5)
+        events.extend(
+            frappe.get_all(
+                "iFood Event Log",
+                filters={
+                    "status": "Failed",
+                    "modified": ["<=", retry_cutoff],
+                    "order_id": ["is", "set"],
+                },
+                fields=["name", "event_id", "order_id", "merchant_id", "payload"],
+                order_by="modified asc",
+                limit_page_length=remaining_slots,
+            )
+        )
+
     for event_log in events:
         try:
             event = json.loads(event_log.payload)
@@ -632,12 +943,15 @@ def _process_pending_events(settings):
                 f"/order/v1.0/orders/{quote(event_log.order_id, safe='')}",
             ).json()
             _save_order_details(event, order)
+            event_type = event.get("code") or event.get("type") or event.get("fullCode")
             _set_external_event_status(
                 event_log.order_id,
-                event.get("code") or event.get("type"),
+                event_type,
                 order.get("orderStatus") or order.get("status"),
             )
-            if event.get("code") == "CAN" or order.get("orderStatus") == "CANCELLED":
+            if event_type in {"CAN", "CANCELLED"} or (
+                order.get("orderStatus") or order.get("status")
+            ) == "CANCELLED":
                 cancel_local_ifood_order(
                     event_log.order_id,
                     "Cancelado pelo iFood: evento CAN recebido",
@@ -654,11 +968,35 @@ def _process_pending_events(settings):
                 "iFood Event Log",
                 event_log.name,
                 {"status": "Failed", "error": str(exc)[:500]},
-                update_modified=False,
+                update_modified=True,
             )
             failed += 1
     frappe.db.commit()
     return processed, failed
+
+
+def _retry_failed_ifood_actions():
+    pending_orders = frappe.get_all(
+        "iFood Order",
+        filters={
+            "mapping_status": "Imported",
+            "last_sync_status": "Failed",
+            "pending_action": ["in", list(IFOOD_STATUS_ACTIONS)],
+        },
+        fields=["order_id", "pending_action", "last_synced_at"],
+        order_by="last_synced_at asc",
+        limit_page_length=50,
+    )
+    retried = 0
+    for order in pending_orders:
+        if order.last_synced_at:
+            last_attempt = get_datetime(order.last_synced_at)
+            if datetime.now() - last_attempt < timedelta(minutes=1):
+                continue
+
+        retry_ifood_order_action(order.order_id)
+        retried += 1
+    return retried
 
 
 def poll_ifood_events():
@@ -674,6 +1012,7 @@ def poll_ifood_events():
     if response.status_code == 204:
         processed, failed = _process_pending_events(settings)
         imported = import_ready_ifood_orders()
+        retried = _retry_failed_ifood_actions()
         return {
             "status": "ok",
             "received": 0,
@@ -681,9 +1020,13 @@ def poll_ifood_events():
             "processed": processed,
             "failed": failed,
             "imported": imported["imported"],
+            "retried": retried,
         }
 
-    events = response.json()
+    payload = response.json()
+    events = payload if isinstance(payload, list) else (
+        payload.get("events") if isinstance(payload, dict) else None
+    )
     if not isinstance(events, list):
         frappe.throw(_("A resposta de polling do iFood deve ser uma lista de eventos."))
 
@@ -697,6 +1040,7 @@ def poll_ifood_events():
     _acknowledge_events(settings, event_ids)
     processed, failed = _process_pending_events(settings)
     imported = import_ready_ifood_orders()
+    retried = _retry_failed_ifood_actions()
     return {
         "status": "ok",
         "received": sum(1 for _event_id, is_new in persisted_events if is_new),
@@ -704,6 +1048,7 @@ def poll_ifood_events():
         "processed": processed,
         "failed": failed,
         "imported": imported["imported"],
+        "retried": retried,
     }
 
 
@@ -985,8 +1330,10 @@ def get_ifood_panel_data(branch: str | None = None) -> dict:
             "display_id",
             "mapping_status",
             "external_status",
+            "last_sync_status",
             "unmapped_codes",
             "last_sync_error",
+            "pending_action",
             "order_created_at",
             "creation",
             "payload",
@@ -1078,6 +1425,8 @@ def get_ifood_panel_data(branch: str | None = None) -> dict:
                     "display_id": display_label,
                     "mapping_status": status,
                     "external_status": ord_doc.external_status or "",
+                    "last_sync_status": ord_doc.last_sync_status or "",
+                    "pending_action": ord_doc.pending_action or "",
                     "unmapped_codes": (ord_doc.unmapped_codes or "").strip(),
                     "last_sync_error": (ord_doc.last_sync_error or "").strip(),
                     "created_display": created_display,
@@ -1491,6 +1840,7 @@ def sync_ifood_orders_now(branch: str | None = None) -> dict:
     received = 0
     imported_total = 0
     failed_total = 0
+    retried_total = 0
 
     has_creds = bool(
         (settings.client_id or "").strip()
@@ -1502,22 +1852,27 @@ def sync_ifood_orders_now(branch: str | None = None) -> dict:
             received = cint(poll_res.get("received") or 0)
             imported_total += cint(poll_res.get("imported") or 0)
             failed_total += cint(poll_res.get("failed") or 0)
+            retried_total += cint(poll_res.get("retried") or 0)
         except Exception as exc:
             frappe.db.rollback()
             poll_error = str(exc)[:240]
             refreshed_import = import_ready_ifood_orders()
             imported_total += cint(refreshed_import.get("imported") or 0)
             failed_total += cint(refreshed_import.get("failed") or 0)
+            retried_total += _retry_failed_ifood_actions()
     else:
         local_import = import_ready_ifood_orders()
         imported_total += cint(local_import.get("imported") or 0)
         failed_total += cint(local_import.get("failed") or 0)
+        if cint(settings.enabled) and has_creds:
+            retried_total += _retry_failed_ifood_actions()
 
     frappe.db.commit()
     return {
         "received": received,
         "imported": imported_total,
         "failed": failed_total,
+        "retried": retried_total,
         "poll_error": poll_error,
         "panel": get_ifood_panel_data(branch),
     }

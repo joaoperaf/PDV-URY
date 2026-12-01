@@ -48,6 +48,8 @@ interface KotDoc {
   time?: string;
   comments?: string;
   custom_ury_order_number?: string | number;
+  ifood_sync_action?: 'retry' | 'dispatch' | '';
+  ifood_sync_error?: string;
   kot_items: KotItem[];
 }
 
@@ -487,10 +489,15 @@ export default function Kitchen() {
         });
         showToast.success(t('kitchen.cancel_confirmed_toast'));
       } else {
-        await frappeCall.post('ury.ury.api.ury_kot_display.serve_kot', {
+        const response = await frappeCall.post('ury.ury.api.ury_kot_display.serve_kot', {
           name: kot.name,
         });
-        showToast.success(t('kitchen.served_toast'));
+        const data = response?.message ?? response;
+        if (data?.ifood?.status === 'failed') {
+          showToast.warning(t('kitchen.ifood_callback_failed'));
+        } else {
+          showToast.success(t('kitchen.served_toast'));
+        }
       }
       clearStoredChecksForKot(kot.name);
       setKots((prev) => {
@@ -502,6 +509,32 @@ export default function Kitchen() {
       });
     } catch (err) {
       console.error('Falha ao dar baixa no KOT:', err);
+      showToast.error(parseFrappeError(err, t('kitchen.serve_error')));
+    } finally {
+      setServingId(null);
+    }
+  };
+
+  const handleIFoodSync = async (kot: KotDoc) => {
+    setServingId(kot.name);
+    try {
+      const response = await frappeCall.post(
+        'ury.ury.api.ury_kot_display.sync_ifood_kot',
+        { name: kot.name },
+      );
+      const data = response?.message ?? response;
+      if (data?.ifood?.status === 'failed') {
+        showToast.warning(t('kitchen.ifood_callback_failed'));
+      } else {
+        showToast.success(
+          kot.ifood_sync_action === 'dispatch'
+            ? t('kitchen.ifood_dispatch_success')
+            : t('kitchen.ifood_sync_success'),
+        );
+      }
+      await fetchKots(false);
+    } catch (err) {
+      console.error('Falha ao sincronizar status iFood:', err);
       showToast.error(parseFrappeError(err, t('kitchen.serve_error')));
     } finally {
       setServingId(null);
@@ -1040,6 +1073,35 @@ export default function Kitchen() {
                             : isCancelled
                             ? t('kitchen.confirm_cancel_action')
                             : t('kitchen.serve_action')}
+                        </span>
+                      </Button>
+                    </div>
+                  )}
+                  {activeTab === 'served' && kot.ifood_sync_action && (
+                    <div className="p-3 bg-amber-50 border-t border-amber-200">
+                      {kot.ifood_sync_error && (
+                        <p className="mb-2 text-xs font-medium text-amber-950" role="status">
+                          {t('kitchen.ifood_sync_pending')}
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => handleIFoodSync(kot)}
+                        disabled={servingId === kot.name}
+                        className="w-full min-h-11 border-amber-500 bg-white font-bold text-amber-950 hover:bg-amber-100"
+                      >
+                        {servingId === kot.name ? (
+                          <RefreshCw className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Truck className="w-4 h-4" aria-hidden="true" />
+                        )}
+                        <span>
+                          {servingId === kot.name
+                            ? t('kitchen.processing')
+                            : kot.ifood_sync_action === 'dispatch'
+                            ? t('kitchen.ifood_dispatch_action')
+                            : t('kitchen.ifood_retry_action')}
                         </span>
                       </Button>
                     </div>

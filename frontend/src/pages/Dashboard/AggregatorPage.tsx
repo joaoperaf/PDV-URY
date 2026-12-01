@@ -72,6 +72,8 @@ interface RecentIFoodOrder {
   display_id: string;
   mapping_status: string;
   external_status: string;
+  last_sync_status: string;
+  pending_action: string;
   unmapped_codes: string;
   last_sync_error: string;
   created_display: string;
@@ -160,6 +162,20 @@ function getOrderStatusBadge(status: string): { label: string; classes: string }
         classes: 'bg-slate-100 text-slate-800 border-slate-200',
       };
   }
+}
+
+function getExternalStatusLabel(status: string): string {
+  const labels: Record<string, string> = {
+    PLACED: 'Recebido',
+    CONFIRMED: 'Confirmado',
+    PREPARATION_STARTED: 'Em preparo',
+    READY_TO_PICKUP: 'Pronto para retirada',
+    DISPATCHED: 'Saiu para entrega',
+    COLLECTED: 'Retirado pelo entregador',
+    CONCLUDED: 'Concluído',
+    CANCELLED: 'Cancelado no iFood',
+  };
+  return labels[status] || status || 'Aguardando status';
 }
 
 export const AggregatorPage: React.FC = () => {
@@ -402,10 +418,14 @@ export const AggregatorPage: React.FC = () => {
       }
       const imported = Number(data?.imported ?? 0);
       const received = Number(data?.received ?? 0);
+      const retried = Number(data?.retried ?? 0);
       if (imported > 0) {
         showToast.success(
-          `${imported} pedido(s) iFood importado(s) para o Caixa e Cozinha!`,
+          `${imported} pedido(s) iFood importado(s) para o Caixa e Cozinha!` +
+            (retried > 0 ? ` ${retried} retorno(s) também foram reenviados.` : ''),
         );
+      } else if (retried > 0) {
+        showToast.success(`${retried} retorno(s) de status reenviado(s) ao iFood.`);
       } else if (data?.poll_error) {
         showToast.warning(
           'Pedidos locais verificados. A consulta online ao iFood retornou aviso de credenciais.',
@@ -1376,6 +1396,18 @@ export const AggregatorPage: React.FC = () => {
                             >
                               {badge.label}
                             </span>
+                            <span className="block mt-1 text-[11px] text-slate-600">
+                              iFood: {getExternalStatusLabel(ord.external_status)}
+                            </span>
+                            {ord.last_sync_status === 'Failed' && (
+                              <span
+                                className="block mt-1 max-w-xs truncate text-[11px] font-semibold text-red-800"
+                                title={ord.last_sync_error || ord.pending_action}
+                              >
+                                Retorno pendente
+                                {ord.pending_action ? `: ${ord.pending_action}` : ''}
+                              </span>
+                            )}
                           </td>
                         </tr>
                       );
