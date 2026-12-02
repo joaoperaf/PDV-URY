@@ -83,7 +83,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-12-01] — Issue #38: Consolidação dos 12 Relatórios em 4 Visões Práticas (`/ury/reports`) e Cupom Térmico de Delivery (`80mm` / `58mm`)
-- **Status: CONCLUÍDO (2026-12-01). Branch `feat/issue-38-reports-delivery-receipt` validada de ponta a ponta (unit tests, TypeScript, build, detector visual e E2E ao vivo com `0` erros de console).** *(Antes de iniciar, o pacote `fix/ifood-return-sync` e o guia `docs/GUIA_FUNCIONALIDADES_CLIENTE.*` foram integrados na `version-2` via PR #49 e o worktree secundário foi removido).*
+- **Status: CONCLUÍDO E MERGEADO (PR #50, 2026-12-01). Validado pelo usuário e integrado na `version-2` (unit tests, TypeScript, build, detector visual e E2E ao vivo com `0` erros de console).** *(Antes de iniciar, o pacote `fix/ifood-return-sync` e o guia `docs/GUIA_FUNCIONALIDADES_CLIENTE.*` foram integrados na `version-2` via PR #49 e o worktree secundário foi removido).*
 - **APIs Consolidadas de Relatórios (`ury/ury/api/consolidated_reports.py`, `ury/ury/api/test_consolidated_reports_and_receipt.py` — `CFG-05`, `CFG-06`):**
   - Implementados 4 endpoints gerenciais em PT-BR (`get_revenue_and_closings_report`, `get_orders_and_cancellations_report`, `get_products_channels_hours_report`, `get_customers_loyalty_report`), preservando dias sem vendas na série temporal, traduzindo meses/canais/grupos/meios de pagamento na origem, exibindo horários em 24h (`HH:mm`), filtrando cadastros técnicos (`Cliente Balcão` / `ifood`) do CRM e normalizando números brasileiros para WhatsApp (`55...`).
 - **4 Visões Enxutas em `/ury/reports` (`reportsRegistry.ts`, `ReportsLayout.tsx`, `ReportPeriodBar.tsx`, `DatePicker.tsx`, `RevenueClosingsReport.tsx`, `OrdersCancellationsReport.tsx`, `ProductsChannelsReport.tsx`, `CustomersLoyaltyReport.tsx`, `App.tsx`):**
@@ -469,7 +469,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Roteiro Pente Fino — 6º (#34):** Dashboard direto ao ponto (filtro Ontem + data específica, fusão dos gráficos temporais, loja única limpa e restrição de `/app`) — concluído e mergeado (PR #46).
 - [x] **Roteiro Pente Fino — 7º (#37):** KDS único (`/pos/kitchen`) com alerta sonoro + modo Tela Cheia e desativação/redirecionamento de módulos legados (`/mosaic`, `/urypos`, `/order`, Split/Merge e Checklist) — concluído e mergeado (PR #47).
 - [x] **Roteiro Pente Fino — 8º (#36):** Credenciais e vínculo de produtos do iFood no painel (`/ury/aggregator`) — concluído e mergeado (PR #48).
-- [x] **Roteiro Pente Fino — 9º e última etapa (#38):** 4 relatórios essenciais (`/ury/reports`) + cupom térmico Delivery (`80mm`/`58mm`) — concluído na branch `feat/issue-38-reports-delivery-receipt`.
+- [x] **Roteiro Pente Fino — 9º e última etapa (#38):** 4 relatórios essenciais (`/ury/reports`) + cupom térmico Delivery (`80mm`/`58mm`) — concluído e mergeado (PR #50).
 - [x] **Trilha do cardápio digital estático (Issues #17 a #23):** concluída, validada manualmente em `/menu` e mergeada na `version-2` (PR #27).
 - [x] **Issue #1 (painel responsivo):** concluída e mergeada (PR #26).
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
