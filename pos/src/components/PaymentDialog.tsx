@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useId, useRef, useCallback } from 'react';
-import { X, Percent, Coins, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import { X, Percent, Coins, AlertCircle, CheckCircle2, Loader2, Printer } from 'lucide-react';
 import { usePOSStore, type PaymentMode } from '../store/pos-store';
 import { formatCurrency, call, parseFrappeError, flt } from '@ury/core';
+import { printOrder } from '../lib/print';
 import {
   Button,
   Input,
@@ -290,7 +291,7 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
   const isPayDisabled =
     isProcessing || hasInvalidAmount || (finalTotal > 0 && payments.length === 0) || isShort;
 
-  const handlePayment = async () => {
+  const handlePayment = async (shouldPrint = false) => {
     if (isPayDisabled) {
       focusFirstPendingInput();
       return;
@@ -316,6 +317,22 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
         pos_profile: posProfile,
         table,
       });
+      if (shouldPrint && storePosProfile) {
+        try {
+          await printOrder({
+            orderId: invoice,
+            posProfile: storePosProfile,
+            printFormat: storePosProfile.print_format,
+          });
+        } catch (printErr) {
+          console.error('Receipt print after payment failed:', printErr);
+          showToast.warning(
+            t('errors.print_failed', {
+              reason: printErr instanceof Error ? printErr.message : String(printErr),
+            })
+          );
+        }
+      }
       showToast.success(t('payment.success', { amount: formatCurrency(paymentsTotal) }));
       onClose();
       clearSelectedOrder();
@@ -682,34 +699,52 @@ const PaymentDialog: React.FC<PaymentDialogProps> = ({
             </div>
           </div>
 
-          {/* Primary Payment Button */}
-          <Button
-            type="button"
-            size="lg"
-            onClick={() => {
-              void handlePayment();
-            }}
-            disabled={isPayDisabled}
-            aria-busy={isProcessing}
-            aria-describedby={
-              isPayDisabled && paymentModes.length > 0 ? paymentStatusId : undefined
-            }
-            variant="default"
-            className="w-full font-semibold text-base tabular-nums disabled:bg-gray-200 disabled:text-gray-600 disabled:opacity-100"
-          >
-            {isProcessing ? (
-              <span className="inline-flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                {t('payment.processing')}
-              </span>
-            ) : (
-              t('payment.pay_button', {
-                amount: formatCurrency(
-                  !isShort && paymentsTotal > 0 ? paymentsTotal : finalTotal
-                ),
-              })
+          {/* Payment Actions */}
+          <div className="space-y-2">
+            <Button
+              type="button"
+              size="lg"
+              onClick={() => {
+                void handlePayment(false);
+              }}
+              disabled={isPayDisabled}
+              aria-busy={isProcessing}
+              aria-describedby={
+                isPayDisabled && paymentModes.length > 0 ? paymentStatusId : undefined
+              }
+              variant="default"
+              className="w-full font-semibold text-base tabular-nums disabled:bg-gray-200 disabled:text-gray-600 disabled:opacity-100"
+            >
+              {isProcessing ? (
+                <span className="inline-flex items-center gap-2">
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  {t('payment.processing')}
+                </span>
+              ) : (
+                t('payment.pay_button', {
+                  amount: formatCurrency(
+                    !isShort && paymentsTotal > 0 ? paymentsTotal : finalTotal
+                  ),
+                })
+              )}
+            </Button>
+
+            {storePosProfile && (
+              <Button
+                type="button"
+                variant="outline"
+                size="default"
+                onClick={() => {
+                  void handlePayment(true);
+                }}
+                disabled={isPayDisabled}
+                className="w-full font-medium text-sm gap-2 border-gray-300 text-gray-800 hover:bg-gray-50 disabled:opacity-60"
+              >
+                <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{t('payment.pay_and_print')}</span>
+              </Button>
             )}
-          </Button>
+          </div>
         </div>
       </DialogContent>
     </Dialog>

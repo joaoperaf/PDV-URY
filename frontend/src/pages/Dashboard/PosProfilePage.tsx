@@ -781,12 +781,21 @@ export const PosProfilePage: React.FC = () => {
                 }
                 className="w-full h-10 rounded-lg border border-input bg-background px-3 text-sm text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
-                <option value="">Padrão do Sistema</option>
-                {printFormats.map((pf) => (
-                  <option key={pf} value={pf}>
-                    {pf}
-                  </option>
-                ))}
+                <option value="">Cupom Térmico 80mm (Padrão Delivery)</option>
+                {printFormats.map((pf) => {
+                  const friendlyLabels: Record<string, string> = {
+                    'Cupom Térmico 80mm': 'Cupom Térmico 80mm — Sacola / Motoboy (Recomendado)',
+                    'Cupom Térmico 58mm': 'Cupom Térmico 58mm — Bobina Estreita',
+                    'POS Invoice': 'Fatura A4 Padrão (ERP)',
+                    'Merged POS Invoice Format': 'Fatura Agrupada A4',
+                    'Return POS Invoice': 'Comprovante de Devolução',
+                  };
+                  return (
+                    <option key={pf} value={pf}>
+                      {friendlyLabels[pf] || pf}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
