@@ -509,14 +509,14 @@ export function UryDateRangePicker({ value, onChange, className }: UryDateRangeP
     }
   };
 
-  const labelText = `${format(value.from, 'MMM d, yyyy')} - ${format(value.to, 'MMM d, yyyy')}`;
+  const labelText = `${format(value.from, 'dd/MM/yyyy')} – ${format(value.to, 'dd/MM/yyyy')}`;
 
   return (
     <div ref={containerRef} className={`relative inline-block ${className ?? ''}`}>
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none shadow-sm"
+        className="inline-flex items-center justify-between gap-2 rounded-md border border-input bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none shadow-sm tabular-nums"
       >
         <span>{labelText}</span>
         <svg className="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">

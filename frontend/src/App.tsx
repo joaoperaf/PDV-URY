@@ -15,18 +15,10 @@ import { RoleGuard } from './components/RoleGuard';
 import { AuthGuard } from './components/AuthGuard';
 import { ReportsLayout } from './pages/Reports/ReportsLayout';
 import { ReportsHome } from './pages/Reports/ReportsHome';
-import { TodaysSales } from './pages/Reports/TodaysSales';
-import { DaywiseSales } from './pages/Reports/DaywiseSales';
-import { DaywiseInvoices } from './pages/Reports/DaywiseInvoices';
-import { MonthWiseSales } from './pages/Reports/MonthWiseSales';
-import { TimeWiseSales } from './pages/Reports/TimeWiseSales';
-import { ServiceWiseSales } from './pages/Reports/ServiceWiseSales';
-import { CancelledInvoices } from './pages/Reports/CancelledInvoices';
-import { AverageBillValue } from './pages/Reports/AverageBillValue';
-import { ItemWiseSales } from './pages/Reports/ItemWiseSales';
-import { CustomerData } from './pages/Reports/CustomerData';
-import { DaywiseCustomerDetails } from './pages/Reports/DaywiseCustomerDetails';
-import { RepeatedCustomers } from './pages/Reports/RepeatedCustomers';
+import { RevenueClosingsReport } from './pages/Reports/RevenueClosingsReport';
+import { OrdersCancellationsReport } from './pages/Reports/OrdersCancellationsReport';
+import { ProductsChannelsReport } from './pages/Reports/ProductsChannelsReport';
+import { CustomersLoyaltyReport } from './pages/Reports/CustomersLoyaltyReport';
 
 interface WizardStatus {
   step1_complete: boolean;
@@ -144,21 +136,24 @@ function App() {
             }
           >
             <Route index element={<ReportsHome />} />
-            <Route path="today-sales" element={<TodaysSales />} />
-            <Route path="daywise-sales" element={<DaywiseSales />} />
-            <Route path="daywise-invoices" element={<DaywiseInvoices />} />
-            <Route path="month-wise-sales" element={<MonthWiseSales />} />
-            <Route path="time-wise-sales" element={<TimeWiseSales />} />
-            <Route path="service-wise-sales" element={<ServiceWiseSales />} />
-            <Route path="cancelled-invoices" element={<CancelledInvoices />} />
-            <Route path="average-bill-value" element={<AverageBillValue />} />
-            <Route path="item-wise-sales" element={<ItemWiseSales />} />
-            <Route path="customer-data" element={<CustomerData />} />
-            <Route
-              path="daywise-customer-details"
-              element={<DaywiseCustomerDetails />}
-            />
-            <Route path="repeated-customers" element={<RepeatedCustomers />} />
+            <Route path="revenue" element={<RevenueClosingsReport />} />
+            <Route path="orders" element={<OrdersCancellationsReport />} />
+            <Route path="products-channels" element={<ProductsChannelsReport />} />
+            <Route path="customers" element={<CustomersLoyaltyReport />} />
+
+            {/* Legacy 12-report routes redirected to their consolidated view */}
+            <Route path="today-sales" element={<Navigate to="/reports/revenue" replace />} />
+            <Route path="daywise-sales" element={<Navigate to="/reports/revenue" replace />} />
+            <Route path="month-wise-sales" element={<Navigate to="/reports/revenue" replace />} />
+            <Route path="average-bill-value" element={<Navigate to="/reports/revenue" replace />} />
+            <Route path="daywise-invoices" element={<Navigate to="/reports/orders" replace />} />
+            <Route path="cancelled-invoices" element={<Navigate to="/reports/orders" replace />} />
+            <Route path="item-wise-sales" element={<Navigate to="/reports/products-channels" replace />} />
+            <Route path="service-wise-sales" element={<Navigate to="/reports/products-channels" replace />} />
+            <Route path="time-wise-sales" element={<Navigate to="/reports/products-channels" replace />} />
+            <Route path="customer-data" element={<Navigate to="/reports/customers" replace />} />
+            <Route path="daywise-customer-details" element={<Navigate to="/reports/customers" replace />} />
+            <Route path="repeated-customers" element={<Navigate to="/reports/customers" replace />} />
           </Route>
         </Route>
       </Route>
