@@ -38,5 +38,5 @@
 
 ## 🔵 Prioridade 3 (P3) — Acabamento Final
 
-- [ ] **9º · Issue [#38](https://github.com/joaoperaf/PDV-URY/issues/38) — Relatórios Enxutos (4 Visões) + Cupom do Motoboy**
+- [x] **9º · Issue [#38](https://github.com/joaoperaf/PDV-URY/issues/38) — Relatórios Enxutos (4 Visões) + Cupom do Motoboy** *(Concluída — PR #50)*
   - **O que resolve:** Resume os 12 relatórios espalhados em **4 relatórios práticos** (Faturamento, Pedidos/Cancelados, Produtos/Horários e Clientes com WhatsApp) e deixa o cupom impresso com endereço, observações e troco bem grandes para a entrega.

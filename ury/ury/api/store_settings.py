@@ -558,6 +558,14 @@ def _ensure_pos_profile_roles(profile_doc):
 def get_pos_rules(branch: str | None = None, profile_name: str | None = None) -> dict:
     _require_manager_permission()
 
+    from ury.ury.api.ury_print import (
+        DEFAULT_THERMAL_PRINT_FORMAT,
+        THERMAL_PRINT_FORMATS,
+        ensure_thermal_print_formats,
+    )
+
+    ensure_thermal_print_formats(set_default_on_empty_profiles=True)
+
     filters = {}
     if branch and branch not in ("all", "All Branches"):
         filters["branch"] = branch
@@ -646,6 +654,10 @@ def get_pos_rules(branch: str | None = None, profile_name: str | None = None) ->
         fields=["name"],
         order_by="name asc",
     )
+    ordered_formats: list[str] = list(THERMAL_PRINT_FORMATS)
+    for pf in print_formats:
+        if pf.name not in ordered_formats:
+            ordered_formats.append(pf.name)
 
     return {
         "profiles": [
@@ -659,7 +671,7 @@ def get_pos_rules(branch: str | None = None, profile_name: str | None = None) ->
         "profile": profile_payload,
         "available_payment_modes": available_modes,
         "quick_payment_presets": QUICK_PAYMENT_PRESETS,
-        "available_print_formats": [pf.name for pf in print_formats],
+        "available_print_formats": ordered_formats,
         "backup": get_backup_status(),
     }
 

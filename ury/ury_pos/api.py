@@ -910,7 +910,13 @@ def getPosProfile():
         company = pos_profiles.company
         tableAttention = pos_profiles.table_attention_time
         get_cashier = frappe.get_doc("POS Profile", pos_profile_name)
-        print_format = pos_profiles.print_format
+        from ury.ury.api.ury_print import (
+            DEFAULT_THERMAL_PRINT_FORMAT,
+            ensure_thermal_print_formats,
+        )
+
+        ensure_thermal_print_formats(set_default_on_empty_profiles=True)
+        print_format = pos_profiles.print_format or DEFAULT_THERMAL_PRINT_FORMAT
         paid_limit=pos_profiles.paid_limit
         enable_discount = pos_profiles.custom_enable_discount
         multiple_cashier = pos_profiles.custom_enable_multiple_cashier

@@ -934,24 +934,26 @@ export default function Orders() {
             {/* Footer Action Bar */}
             <div className="shrink-0 border-t border-gray-200 p-4 bg-gray-50">
               <div className="flex items-center gap-2.5 w-full flex-wrap">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="shrink-0"
-                  onClick={() => {
-                    void handlePrintOrder();
-                  }}
-                  aria-label={t('order.print')}
-                  title={t('order.print')}
-                  disabled={isPrinting}
-                >
-                  {isPrinting ? (
-                    <Spinner className="w-5 h-5" hideMessage message={t('common.loading')} />
-                  ) : (
-                    <Printer className="w-5 h-5" />
-                  )}
-                </Button>
+                {selectedOrder.status !== 'Cancelled' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 gap-1.5 font-medium"
+                    onClick={() => {
+                      void handlePrintOrder();
+                    }}
+                    aria-label={t('order.print')}
+                    title={t('order.print')}
+                    disabled={isPrinting}
+                  >
+                    {isPrinting ? (
+                      <Spinner className="w-4 h-4" hideMessage message={t('common.loading')} />
+                    ) : (
+                      <Printer className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{t('order.print_receipt')}</span>
+                  </Button>
+                )}
                 {selectedOrder.status === 'Draft' &&
                   selectedOrder.operational_status === 'Pending Kitchen' && (
                     <Button
