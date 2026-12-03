@@ -20,6 +20,9 @@ import {
   VolumeX,
   Maximize2,
   Minimize2,
+  Moon,
+  Sun,
+  Flame,
 } from 'lucide-react';
 import { usePOSStore } from '../store/pos-store';
 import { getProductionUnitsForBranch } from '../lib/production-api';
@@ -47,6 +50,7 @@ interface KotDoc {
   creation: string;
   time?: string;
   comments?: string;
+  order_no?: string | number;
   custom_ury_order_number?: string | number;
   ifood_sync_action?: 'retry' | 'dispatch' | '';
   ifood_sync_error?: string;
@@ -54,7 +58,9 @@ interface KotDoc {
 }
 
 const CHECK_STORAGE_PREFIX = 'ury_kds_check_';
+const STARTED_STORAGE_PREFIX = 'ury_kds_started_';
 const SOUND_STORAGE_KEY = 'ury_kds_sound_enabled';
+const DARK_MODE_STORAGE_KEY = 'ury_kds_dark_mode';
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -105,6 +111,14 @@ function readStoredSoundPref(): boolean {
   }
 }
 
+function readStoredDarkModePref(): boolean {
+  try {
+    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 function getItemCheckStorageKey(kotName: string, itemKey: string | number): string {
   return `${CHECK_STORAGE_PREFIX}${kotName}_${itemKey}`;
 }
@@ -127,14 +141,33 @@ function writeStoredItemCheck(kotName: string, itemKey: string | number, checked
   }
 }
 
+function readStoredKotStarted(kotName: string): boolean {
+  try {
+    return localStorage.getItem(`${STARTED_STORAGE_PREFIX}${kotName}`) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredKotStarted(kotName: string, started: boolean): void {
+  try {
+    const key = `${STARTED_STORAGE_PREFIX}${kotName}`;
+    if (started) localStorage.setItem(key, '1');
+    else localStorage.removeItem(key);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function clearStoredChecksForKot(kotName: string): void {
   try {
-    const prefix = `${CHECK_STORAGE_PREFIX}${kotName}_`;
+    const checkPrefix = `${CHECK_STORAGE_PREFIX}${kotName}_`;
     Object.keys(localStorage).forEach((key) => {
-      if (key.startsWith(prefix)) {
+      if (key.startsWith(checkPrefix)) {
         localStorage.removeItem(key);
       }
     });
+    localStorage.removeItem(`${STARTED_STORAGE_PREFIX}${kotName}`);
   } catch {
     // Ignore storage errors
   }
@@ -146,37 +179,47 @@ function getElapsedMinutes(creation: string, nowMs: number): number {
   return Math.max(0, Math.floor((nowMs - created) / 60000));
 }
 
-function getOrderTypeInfo(orderType?: string) {
+function getOrderTypeInfo(orderType: string | undefined, darkMode: boolean) {
   switch (orderType) {
     case 'Delivery':
       return {
         label: t('kitchen.type_delivery'),
         icon: Truck,
-        color: 'bg-blue-50 text-blue-900 border-blue-200',
+        color: darkMode
+          ? 'bg-blue-950 text-blue-200 border-blue-700'
+          : 'bg-blue-50 text-blue-900 border-blue-200',
       };
     case 'Aggregators':
       return {
         label: t('kitchen.type_aggregators'),
         icon: Globe,
-        color: 'bg-rose-50 text-rose-900 border-rose-200',
+        color: darkMode
+          ? 'bg-rose-950 text-rose-200 border-rose-700'
+          : 'bg-rose-50 text-rose-900 border-rose-200',
       };
     case 'Take Away':
       return {
         label: t('kitchen.type_takeaway'),
         icon: ShoppingBag,
-        color: 'bg-emerald-50 text-emerald-900 border-emerald-200',
+        color: darkMode
+          ? 'bg-emerald-950 text-emerald-200 border-emerald-700'
+          : 'bg-emerald-50 text-emerald-900 border-emerald-200',
       };
     case 'Phone In':
       return {
         label: t('kitchen.type_phone'),
         icon: Phone,
-        color: 'bg-purple-50 text-purple-900 border-purple-200',
+        color: darkMode
+          ? 'bg-purple-950 text-purple-200 border-purple-700'
+          : 'bg-purple-50 text-purple-900 border-purple-200',
       };
     default:
       return {
         label: orderType || t('kitchen.type_default'),
         icon: ShoppingBag,
-        color: 'bg-slate-100 text-slate-800 border-slate-200',
+        color: darkMode
+          ? 'bg-slate-800 text-slate-200 border-slate-600'
+          : 'bg-slate-100 text-slate-800 border-slate-300',
       };
   }
 }
@@ -194,7 +237,7 @@ function formatSyncTime(timestamp: Date | null): string {
   }
 }
 
-function KitchenSkeletonGrid() {
+function KitchenSkeletonGrid({ darkMode }: { darkMode: boolean }) {
   return (
     <div
       role="status"
@@ -202,28 +245,92 @@ function KitchenSkeletonGrid() {
       aria-live="polite"
       className="space-y-4"
     >
-      <p className="text-sm font-medium text-slate-600">{t('kitchen.loading')}</p>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 items-start">
-        {[0, 1, 2, 3].map((idx) => (
+      <p
+        className={cn(
+          'text-base font-semibold',
+          darkMode ? 'text-slate-300' : 'text-slate-700',
+        )}
+      >
+        {t('kitchen.loading')}
+      </p>
+      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
+        {[0, 1, 2].map((idx) => (
           <div
             key={idx}
-            className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-sm motion-safe:animate-pulse"
+            className={cn(
+              'rounded-xl border-2 overflow-hidden shadow-sm motion-safe:animate-pulse',
+              darkMode
+                ? 'border-slate-700 bg-slate-900'
+                : 'border-slate-200 bg-white',
+            )}
           >
-            <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="h-6 w-14 rounded bg-slate-200" />
-                <div className="h-5 w-20 rounded-full bg-slate-200" />
+            <div
+              className={cn(
+                'px-4 py-3.5 border-b flex items-center justify-between',
+                darkMode
+                  ? 'bg-slate-800/80 border-slate-700'
+                  : 'bg-slate-50 border-slate-200',
+              )}
+            >
+              <div className="flex items-center gap-2.5">
+                <div
+                  className={cn(
+                    'h-7 w-16 rounded',
+                    darkMode ? 'bg-slate-700' : 'bg-slate-200',
+                  )}
+                />
+                <div
+                  className={cn(
+                    'h-6 w-24 rounded-full',
+                    darkMode ? 'bg-slate-700' : 'bg-slate-200',
+                  )}
+                />
               </div>
-              <div className="h-6 w-20 rounded bg-slate-200" />
+              <div
+                className={cn(
+                  'h-8 w-24 rounded-lg',
+                  darkMode ? 'bg-slate-700' : 'bg-slate-200',
+                )}
+              />
             </div>
-            <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between">
-              <div className="h-4 w-36 rounded bg-slate-200" />
-              <div className="h-4 w-16 rounded bg-slate-200" />
+            <div
+              className={cn(
+                'px-4 py-2.5 border-b flex items-center justify-between',
+                darkMode ? 'border-slate-800' : 'border-slate-100',
+              )}
+            >
+              <div
+                className={cn(
+                  'h-4 w-40 rounded',
+                  darkMode ? 'bg-slate-800' : 'bg-slate-200',
+                )}
+              />
+              <div
+                className={cn(
+                  'h-6 w-28 rounded-full',
+                  darkMode ? 'bg-slate-800' : 'bg-slate-200',
+                )}
+              />
             </div>
-            <div className="p-4 space-y-3">
-              <div className="h-5 w-4/5 rounded bg-slate-200" />
-              <div className="h-5 w-3/5 rounded bg-slate-200" />
-              <div className="h-10 w-full rounded-lg bg-slate-100 mt-3" />
+            <div className="p-4 space-y-3.5">
+              <div
+                className={cn(
+                  'h-6 w-4/5 rounded',
+                  darkMode ? 'bg-slate-800' : 'bg-slate-200',
+                )}
+              />
+              <div
+                className={cn(
+                  'h-6 w-3/5 rounded',
+                  darkMode ? 'bg-slate-800' : 'bg-slate-200',
+                )}
+              />
+              <div
+                className={cn(
+                  'h-12 w-full rounded-lg mt-4',
+                  darkMode ? 'bg-slate-800' : 'bg-slate-100',
+                )}
+              />
             </div>
           </div>
         ))}
@@ -249,11 +356,13 @@ export default function Kitchen() {
   );
   const [alertTime, setAlertTime] = useState<number>(15);
   const [checkedItems, setCheckedItems] = useState<Record<string, boolean>>({});
+  const [startedKots, setStartedKots] = useState<Record<string, boolean>>({});
   const [servingId, setServingId] = useState<string | null>(null);
   const [orderTypeFilter, setOrderTypeFilter] = useState<string>('ALL');
   const [productionUnits, setProductionUnits] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readStoredSoundPref);
+  const [darkMode, setDarkMode] = useState<boolean>(readStoredDarkModePref);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
   );
@@ -314,6 +423,23 @@ export default function Kitchen() {
         showToast.success(t('kitchen.sound_enabled_toast'));
       } else {
         showToast.info(t('kitchen.sound_disabled_toast'));
+      }
+      return next;
+    });
+  }, []);
+
+  const handleToggleDarkMode = useCallback(() => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(DARK_MODE_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      if (next) {
+        showToast.info(t('kitchen.dark_mode_enabled_toast'));
+      } else {
+        showToast.info(t('kitchen.dark_mode_disabled_toast'));
       }
       return next;
     });
@@ -405,6 +531,15 @@ export default function Kitchen() {
           });
           return next;
         });
+        setStartedKots((prev) => {
+          const next = { ...prev };
+          kotList.forEach((kot) => {
+            if (!(kot.name in next)) {
+              next[kot.name] = readStoredKotStarted(kot.name);
+            }
+          });
+          return next;
+        });
         setLoadError(null);
         setSyncError(null);
         setLastSyncedAt(new Date());
@@ -478,6 +613,11 @@ export default function Kitchen() {
     });
   };
 
+  const handleStartKot = (kotName: string) => {
+    writeStoredKotStarted(kotName, true);
+    setStartedKots((prev) => ({ ...prev, [kotName]: true }));
+  };
+
   const handleServeKot = async (kot: KotDoc) => {
     setServingId(kot.name);
     try {
@@ -500,6 +640,11 @@ export default function Kitchen() {
         }
       }
       clearStoredChecksForKot(kot.name);
+      setStartedKots((prev) => {
+        const next = { ...prev };
+        delete next[kot.name];
+        return next;
+      });
       setKots((prev) => {
         const next = prev.filter((k) => k.name !== kot.name);
         if (activeTab === 'active') {
@@ -548,6 +693,26 @@ export default function Kitchen() {
     });
   }, [kots, orderTypeFilter]);
 
+  const queueStats = useMemo(() => {
+    if (activeTab !== 'active') return { queued: 0, preparing: 0 };
+    let queued = 0;
+    let preparing = 0;
+    filteredKots.forEach((kot) => {
+      if (kot.type === 'Cancelled' || kot.type === 'Partially cancelled') return;
+      const items = kot.kot_items || [];
+      const doneCount = items.reduce((acc, item, idx) => {
+        const itemKey = item.name || idx;
+        return acc + (checkedItems[`${kot.name}_${itemKey}`] ? 1 : 0);
+      }, 0);
+      if (startedKots[kot.name] || doneCount > 0) {
+        preparing += 1;
+      } else {
+        queued += 1;
+      }
+    });
+    return { queued, preparing };
+  }, [activeTab, filteredKots, checkedItems, startedKots]);
+
   const isRealtimeDegraded =
     !isOnline ||
     Boolean(syncError) ||
@@ -566,45 +731,102 @@ export default function Kitchen() {
     [],
   );
 
+  const focusRingClass = darkMode
+    ? 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400'
+    : 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600';
+
   return (
-    <div className="flex flex-col h-full bg-slate-100 overflow-hidden">
+    <div
+      className={cn(
+        'flex flex-col h-full overflow-hidden transition-colors',
+        darkMode ? 'dark bg-slate-950 text-slate-50' : 'bg-slate-100 text-slate-900',
+      )}
+    >
       {/* Top Operational Bar */}
-      <header className="bg-white border-b border-slate-200 px-3 sm:px-6 py-3 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center shrink-0">
+      <header
+        className={cn(
+          'border-b px-3 sm:px-6 py-2.5 sm:py-3 space-y-2 sm:space-y-3 transition-colors',
+          darkMode
+            ? 'bg-slate-900 border-slate-800'
+            : 'bg-white border-slate-200',
+        )}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div
+              className={cn(
+                'w-9 h-9 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center shrink-0',
+                darkMode
+                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-amber-100 text-amber-800',
+              )}
+            >
               <ChefHat className="w-5 h-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 truncate">
+              <h1
+                className={cn(
+                  'text-base sm:text-lg font-bold truncate',
+                  darkMode ? 'text-slate-50' : 'text-slate-900',
+                )}
+              >
                 {t('kitchen.title')}
               </h1>
-              <p className="text-xs text-slate-600 truncate">
+              <p
+                className={cn(
+                  'hidden sm:block text-xs truncate',
+                  darkMode ? 'text-slate-300' : 'text-slate-600',
+                )}
+              >
                 {t('kitchen.subtitle')}
               </p>
             </div>
           </div>
 
-          {/* Connection, Sound Toggle, Fullscreen Toggle & Manual Refresh */}
+          {/* Connection, Sound, Dark Mode, Fullscreen & Manual Refresh */}
           <div className="flex flex-wrap items-center gap-2 ms-auto">
             <div
               role="status"
               aria-live="polite"
               className={cn(
-                'inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold border tabular-nums',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border tabular-nums',
                 !isOnline
-                  ? 'bg-red-50 text-red-900 border-red-200'
+                  ? darkMode
+                    ? 'bg-red-950 text-red-200 border-red-700'
+                    : 'bg-red-50 text-red-900 border-red-200'
                   : isRealtimeDegraded
-                  ? 'bg-amber-50 text-amber-900 border-amber-200'
+                  ? darkMode
+                    ? 'bg-amber-950 text-amber-200 border-amber-700'
+                    : 'bg-amber-50 text-amber-900 border-amber-200'
+                  : darkMode
+                  ? 'bg-emerald-950 text-emerald-200 border-emerald-700'
                   : 'bg-emerald-50 text-emerald-900 border-emerald-200',
               )}
             >
               {!isOnline ? (
-                <WifiOff className="w-3.5 h-3.5 text-red-700 shrink-0" aria-hidden="true" />
+                <WifiOff
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    darkMode ? 'text-red-300' : 'text-red-700',
+                  )}
+                  aria-hidden="true"
+                />
               ) : isRealtimeDegraded ? (
-                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0" aria-hidden="true" />
+                <AlertTriangle
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    darkMode ? 'text-amber-300' : 'text-amber-700',
+                  )}
+                  aria-hidden="true"
+                />
               ) : (
-                <Wifi className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
+                <Wifi
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    darkMode ? 'text-emerald-300' : 'text-emerald-700',
+                  )}
+                  aria-hidden="true"
+                />
               )}
               <span>
                 {!isOnline
@@ -614,7 +836,7 @@ export default function Kitchen() {
                   : t('kitchen.status_live')}
               </span>
               {formattedSyncTime && (
-                <span className="hidden sm:inline text-current/80 font-medium">
+                <span className="hidden sm:inline opacity-90 font-medium">
                   • {formattedSyncTime}
                 </span>
               )}
@@ -626,18 +848,58 @@ export default function Kitchen() {
               aria-label={t('kitchen.sound_toggle_aria')}
               onClick={handleToggleSound}
               className={cn(
-                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                focusRingClass,
                 soundEnabled
-                  ? 'bg-blue-50 text-blue-900 border-blue-200 hover:bg-blue-100/70'
-                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50',
+                  ? darkMode
+                    ? 'bg-sky-950 text-sky-200 border-sky-700 hover:bg-sky-900'
+                    : 'bg-blue-50 text-blue-900 border-blue-200 hover:bg-blue-100/70'
+                  : darkMode
+                  ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
               )}
             >
               {soundEnabled ? (
-                <Volume2 className="w-3.5 h-3.5 text-blue-700 shrink-0" aria-hidden="true" />
+                <Volume2
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    darkMode ? 'text-sky-300' : 'text-blue-700',
+                  )}
+                  aria-hidden="true"
+                />
               ) : (
-                <VolumeX className="w-3.5 h-3.5 text-slate-500 shrink-0" aria-hidden="true" />
+                <VolumeX
+                  className={cn(
+                    'w-3.5 h-3.5 shrink-0',
+                    darkMode ? 'text-slate-400' : 'text-slate-500',
+                  )}
+                  aria-hidden="true"
+                />
               )}
               <span>{soundEnabled ? t('kitchen.sound_on') : t('kitchen.sound_off')}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-pressed={darkMode}
+              aria-label={t('kitchen.dark_mode_toggle_aria')}
+              onClick={handleToggleDarkMode}
+              className={cn(
+                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                focusRingClass,
+                darkMode
+                  ? 'bg-amber-400 text-slate-950 border-amber-300 hover:bg-amber-300'
+                  : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50',
+              )}
+            >
+              {darkMode ? (
+                <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              ) : (
+                <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span>
+                {darkMode ? t('kitchen.dark_mode_on') : t('kitchen.dark_mode_off')}
+              </span>
             </button>
 
             <button
@@ -645,9 +907,14 @@ export default function Kitchen() {
               aria-pressed={isFullscreen}
               onClick={() => setFullscreenMode(!isFullscreen)}
               className={cn(
-                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                'min-h-10 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors',
+                focusRingClass,
                 isFullscreen
-                  ? 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+                  ? darkMode
+                    ? 'bg-slate-100 text-slate-950 border-slate-200 hover:bg-white'
+                    : 'bg-slate-900 text-white border-slate-900 hover:bg-slate-800'
+                  : darkMode
+                  ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
                   : 'bg-white text-slate-800 border-slate-200 hover:bg-slate-50',
               )}
             >
@@ -669,7 +936,11 @@ export default function Kitchen() {
               size="sm"
               onClick={handleReconnect}
               disabled={refreshing || loading}
-              className="min-h-10 px-3 flex items-center gap-1.5 text-xs font-semibold"
+              className={cn(
+                'min-h-10 px-3 flex items-center gap-1.5 text-xs font-semibold',
+                darkMode &&
+                  'bg-slate-800 text-slate-100 border-slate-700 hover:bg-slate-700',
+              )}
             >
               <RefreshCw
                 className={cn(
@@ -683,41 +954,97 @@ export default function Kitchen() {
           </div>
         </div>
 
-        {/* Tabs & Channel Filter Strip */}
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-          <div
-            role="group"
-            aria-label={t('kitchen.tabs_aria')}
-            className="inline-flex rounded-lg bg-slate-100 p-1 border border-slate-200 self-start max-w-full"
-          >
-            <button
-              type="button"
-              aria-pressed={activeTab === 'active'}
-              onClick={() => setActiveTab('active')}
+        {/* Tabs, Live Queue Breakdown & Channel Filter Strip */}
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="group"
+              aria-label={t('kitchen.tabs_aria')}
               className={cn(
-                'min-h-9 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                activeTab === 'active'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-700 hover:text-slate-900',
+                'inline-flex rounded-lg p-1 border max-w-full',
+                darkMode
+                  ? 'bg-slate-950 border-slate-800'
+                  : 'bg-slate-100 border-slate-200',
               )}
             >
-              {t('kitchen.tab_active')} (
-              {activeTab === 'active' ? kots.length : activeCount ?? '–'})
-            </button>
-            <button
-              type="button"
-              aria-pressed={activeTab === 'served'}
-              onClick={() => setActiveTab('served')}
-              className={cn(
-                'min-h-9 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                activeTab === 'served'
-                  ? 'bg-white text-slate-900 shadow-sm'
-                  : 'text-slate-700 hover:text-slate-900',
-              )}
-            >
-              {t('kitchen.tab_served')}
-              {activeTab === 'served' ? ` (${kots.length})` : ''}
-            </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === 'active'}
+                onClick={() => setActiveTab('active')}
+                className={cn(
+                  'min-h-9 px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors tabular-nums',
+                  focusRingClass,
+                  activeTab === 'active'
+                    ? darkMode
+                      ? 'bg-slate-800 text-slate-50 shadow-sm'
+                      : 'bg-white text-slate-900 shadow-sm'
+                    : darkMode
+                    ? 'text-slate-300 hover:text-slate-50'
+                    : 'text-slate-700 hover:text-slate-900',
+                )}
+              >
+                {t('kitchen.tab_active')} (
+                {activeTab === 'active' ? kots.length : activeCount ?? '–'})
+              </button>
+              <button
+                type="button"
+                aria-pressed={activeTab === 'served'}
+                onClick={() => setActiveTab('served')}
+                className={cn(
+                  'min-h-9 px-3.5 py-1.5 rounded-md text-xs sm:text-sm font-semibold transition-colors tabular-nums',
+                  focusRingClass,
+                  activeTab === 'served'
+                    ? darkMode
+                      ? 'bg-slate-800 text-slate-50 shadow-sm'
+                      : 'bg-white text-slate-900 shadow-sm'
+                    : darkMode
+                    ? 'text-slate-300 hover:text-slate-50'
+                    : 'text-slate-700 hover:text-slate-900',
+                )}
+              >
+                {t('kitchen.tab_served')}
+                {activeTab === 'served' ? ` (${kots.length})` : ''}
+              </button>
+            </div>
+
+            {activeTab === 'active' && filteredKots.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold tabular-nums">
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border',
+                    darkMode
+                      ? 'bg-sky-950 text-sky-200 border-sky-700'
+                      : 'bg-sky-50 text-sky-900 border-sky-200',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'w-2 h-2 rounded-full',
+                      darkMode ? 'bg-sky-400' : 'bg-sky-600',
+                    )}
+                    aria-hidden="true"
+                  />
+                  {t('kitchen.summary_queued', { count: queueStats.queued })}
+                </span>
+                <span
+                  className={cn(
+                    'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border',
+                    darkMode
+                      ? 'bg-emerald-950 text-emerald-200 border-emerald-700'
+                      : 'bg-emerald-50 text-emerald-900 border-emerald-200',
+                  )}
+                >
+                  <span
+                    className={cn(
+                      'w-2 h-2 rounded-full',
+                      darkMode ? 'bg-emerald-400' : 'bg-emerald-600',
+                    )}
+                    aria-hidden="true"
+                  />
+                  {t('kitchen.summary_preparing', { count: queueStats.preparing })}
+                </span>
+              </div>
+            )}
           </div>
 
           <div
@@ -732,9 +1059,14 @@ export default function Kitchen() {
                 aria-pressed={orderTypeFilter === ft.id}
                 onClick={() => setOrderTypeFilter(ft.id)}
                 className={cn(
-                  'min-h-9 px-3 py-1.5 rounded-md text-xs font-medium border whitespace-nowrap transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                  'min-h-9 px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium border whitespace-nowrap transition-colors shrink-0',
+                  focusRingClass,
                   orderTypeFilter === ft.id
-                    ? 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                    ? darkMode
+                      ? 'bg-sky-950 text-sky-200 border-sky-600 font-semibold'
+                      : 'bg-blue-50 text-blue-900 border-blue-300 font-semibold'
+                    : darkMode
+                    ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
                     : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
                 )}
               >
@@ -744,22 +1076,38 @@ export default function Kitchen() {
           </div>
         </div>
 
-        {/* Degraded Connection / Sync Warning Banner (when showing cached KOTs or socket down) */}
+        {/* Degraded Connection / Sync Warning Banner */}
         {(!loadError || kots.length > 0) && (!isOnline || Boolean(syncError)) && (
           <div
             role="alert"
             className={cn(
-              'rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs',
+              'rounded-lg border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm',
               !isOnline
-                ? 'bg-red-50 border-red-200 text-red-900'
+                ? darkMode
+                  ? 'bg-red-950 border-red-700 text-red-100'
+                  : 'bg-red-50 border-red-200 text-red-900'
+                : darkMode
+                ? 'bg-amber-950 border-amber-700 text-amber-100'
                 : 'bg-amber-50 border-amber-200 text-amber-900',
             )}
           >
             <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
               {!isOnline ? (
-                <WifiOff className="w-4 h-4 text-red-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                <WifiOff
+                  className={cn(
+                    'w-4 h-4 shrink-0 mt-0.5 sm:mt-0',
+                    darkMode ? 'text-red-300' : 'text-red-700',
+                  )}
+                  aria-hidden="true"
+                />
               ) : (
-                <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                <AlertTriangle
+                  className={cn(
+                    'w-4 h-4 shrink-0 mt-0.5 sm:mt-0',
+                    darkMode ? 'text-amber-300' : 'text-amber-700',
+                  )}
+                  aria-hidden="true"
+                />
               )}
               <div className="min-w-0">
                 <p className="font-semibold">
@@ -767,7 +1115,7 @@ export default function Kitchen() {
                     ? t('kitchen.banner_offline_title')
                     : t('kitchen.banner_sync_error_title')}
                 </p>
-                <p className="text-current/90 mt-0.5">
+                <p className="opacity-95 mt-0.5">
                   {!isOnline
                     ? t('kitchen.banner_offline_desc')
                     : syncError || t('kitchen.banner_sync_error_desc')}
@@ -783,7 +1131,12 @@ export default function Kitchen() {
               variant="outline"
               onClick={handleReconnect}
               disabled={refreshing}
-              className="min-h-9 bg-white text-slate-900 border-slate-300 hover:bg-slate-50 font-semibold shrink-0"
+              className={cn(
+                'min-h-9 font-semibold shrink-0',
+                darkMode
+                  ? 'bg-slate-900 text-slate-50 border-slate-600 hover:bg-slate-800'
+                  : 'bg-white text-slate-900 border-slate-300 hover:bg-slate-50',
+              )}
             >
               {t('kitchen.reconnect_action')}
             </Button>
@@ -794,7 +1147,7 @@ export default function Kitchen() {
       {/* Main Content Area */}
       <main className="flex-1 overflow-y-auto p-3 sm:p-6">
         {loading && kots.length === 0 ? (
-          <KitchenSkeletonGrid />
+          <KitchenSkeletonGrid darkMode={darkMode} />
         ) : loadError && kots.length === 0 ? (
           <StateMessage
             variant={isOnline ? 'error' : 'offline'}
@@ -802,7 +1155,12 @@ export default function Kitchen() {
             description={!isOnline ? t('kitchen.offline_desc') : loadError}
             actionLabel={t('common.retry')}
             onAction={handleReconnect}
-            className="bg-white rounded-xl border border-slate-200 shadow-sm"
+            className={cn(
+              'rounded-xl border shadow-sm',
+              darkMode
+                ? 'bg-slate-900 border-slate-800'
+                : 'bg-white border-slate-200',
+            )}
           />
         ) : kots.length > 0 && filteredKots.length === 0 ? (
           <StateMessage
@@ -811,7 +1169,12 @@ export default function Kitchen() {
             description={t('kitchen.empty_filter_desc')}
             actionLabel={t('kitchen.clear_filter')}
             onAction={() => setOrderTypeFilter('ALL')}
-            className="bg-white rounded-xl border border-slate-200 shadow-sm"
+            className={cn(
+              'rounded-xl border shadow-sm',
+              darkMode
+                ? 'bg-slate-900 border-slate-800'
+                : 'bg-white border-slate-200',
+            )}
           />
         ) : filteredKots.length === 0 ? (
           <StateMessage
@@ -832,10 +1195,15 @@ export default function Kitchen() {
             }
             actionLabel={t('kitchen.refresh_now')}
             onAction={() => fetchKots(false)}
-            className="bg-white rounded-xl border border-slate-200 shadow-sm"
+            className={cn(
+              'rounded-xl border shadow-sm',
+              darkMode
+                ? 'bg-slate-900 border-slate-800'
+                : 'bg-white border-slate-200',
+            )}
           />
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 items-start">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
             {filteredKots.map((kot) => {
               const elapsed = getElapsedMinutes(kot.creation, nowMs);
               const isCancelled =
@@ -844,11 +1212,25 @@ export default function Kitchen() {
               const isDelayed =
                 activeTab === 'active' && !isCancelled && elapsed >= alertTime;
               const isModified = kot.type === 'Order Modified';
-              const typeInfo = getOrderTypeInfo(kot.order_type);
+              const typeInfo = getOrderTypeInfo(kot.order_type, darkMode);
               const TypeIcon = typeInfo.icon;
 
-              const shortInvoice = kot.custom_ury_order_number
-                ? `#${kot.custom_ury_order_number}`
+              const items = kot.kot_items || [];
+              const totalItems = items.length;
+              const checkedCount = items.reduce((acc, item, idx) => {
+                const itemKey = item.name || idx;
+                return acc + (checkedItems[`${kot.name}_${itemKey}`] ? 1 : 0);
+              }, 0);
+              const isStarted =
+                activeTab === 'active' &&
+                !isCancelled &&
+                (Boolean(startedKots[kot.name]) || checkedCount > 0);
+              const isQueued = activeTab === 'active' && !isCancelled && !isStarted;
+              const allItemsChecked = totalItems > 0 && checkedCount === totalItems;
+
+              const rawOrderNumber = kot.custom_ury_order_number ?? kot.order_no;
+              const shortInvoice = rawOrderNumber
+                ? `#${rawOrderNumber}`
                 : kot.invoice
                 ? `#${kot.invoice.slice(-4)}`
                 : kot.name;
@@ -860,56 +1242,98 @@ export default function Kitchen() {
                   role="region"
                   aria-label={`${t('kitchen.order_card_aria', { number: shortInvoice })}`}
                   className={cn(
-                    'flex flex-col rounded-xl border-2 shadow-sm overflow-hidden transition-colors bg-white',
+                    'flex flex-col rounded-xl border-2 shadow-sm overflow-hidden transition-colors',
+                    darkMode ? 'bg-slate-900 text-slate-50' : 'bg-white text-slate-900',
                     isCancelled
-                      ? 'border-red-400'
+                      ? darkMode
+                        ? 'border-red-500'
+                        : 'border-red-400'
                       : isDelayed
-                      ? 'border-amber-500 ring-2 ring-amber-200'
+                      ? darkMode
+                        ? 'border-amber-400 ring-2 ring-amber-500/40'
+                        : 'border-amber-500 ring-2 ring-amber-200'
                       : isModified
-                      ? 'border-orange-300'
+                      ? darkMode
+                        ? 'border-orange-400'
+                        : 'border-orange-300'
+                      : isQueued
+                      ? darkMode
+                        ? 'border-sky-400/80'
+                        : 'border-sky-400'
+                      : allItemsChecked && activeTab === 'active'
+                      ? darkMode
+                        ? 'border-emerald-400/80'
+                        : 'border-emerald-500'
+                      : darkMode
+                      ? 'border-slate-700'
                       : 'border-slate-200',
                   )}
                 >
-                  {/* Card Header */}
+                  {/* Card Header — 24px tabular #Order & Timer for 2m readability */}
                   <div
                     className={cn(
-                      'px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2',
+                      'px-4 py-3.5 border-b flex flex-wrap items-center justify-between gap-2.5',
                       isCancelled
-                        ? 'bg-red-50 border-red-200'
+                        ? darkMode
+                          ? 'bg-red-950/80 border-red-800'
+                          : 'bg-red-50 border-red-200'
                         : isDelayed
-                        ? 'bg-amber-50 border-amber-200'
+                        ? darkMode
+                          ? 'bg-amber-950/80 border-amber-800'
+                          : 'bg-amber-50 border-amber-200'
                         : isModified
-                        ? 'bg-orange-50 border-orange-200'
+                        ? darkMode
+                          ? 'bg-orange-950/80 border-orange-800'
+                          : 'bg-orange-50 border-orange-200'
+                        : isQueued
+                        ? darkMode
+                          ? 'bg-sky-950/70 border-sky-800/80'
+                          : 'bg-sky-50/80 border-sky-200'
+                        : darkMode
+                        ? 'bg-slate-800/90 border-slate-700'
                         : 'bg-slate-50 border-slate-200',
                     )}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="text-lg font-extrabold text-slate-900 tabular-nums">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={cn(
+                          'text-2xl leading-none font-extrabold tracking-tight tabular-nums',
+                          darkMode ? 'text-slate-50' : 'text-slate-900',
+                        )}
+                      >
                         {shortInvoice}
                       </span>
                       <span
                         className={cn(
-                          'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold border',
+                          'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs sm:text-sm font-bold border',
                           typeInfo.color,
                         )}
                       >
-                        <TypeIcon className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <TypeIcon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>{typeInfo.label}</span>
                       </span>
                     </div>
 
                     <div
                       className={cn(
-                        'inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-bold tabular-nums',
+                        'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-2xl leading-none font-extrabold tabular-nums',
                         isDelayed
                           ? 'bg-red-700 text-white motion-safe:animate-pulse'
-                          : 'bg-white text-slate-800 border border-slate-200',
+                          : darkMode
+                          ? 'bg-slate-950 text-slate-100 border border-slate-700'
+                          : 'bg-white text-slate-900 border border-slate-200',
                       )}
                     >
                       {isDelayed ? (
-                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
                       ) : (
-                        <Clock className="w-3.5 h-3.5 text-slate-600 shrink-0" aria-hidden="true" />
+                        <Clock
+                          className={cn(
+                            'w-5 h-5 shrink-0',
+                            darkMode ? 'text-slate-300' : 'text-slate-600',
+                          )}
+                          aria-hidden="true"
+                        />
                       )}
                       <span>
                         {isDelayed
@@ -919,62 +1343,142 @@ export default function Kitchen() {
                     </div>
                   </div>
 
-                  {/* Customer & Explicit Status Subheader */}
-                  <div className="px-4 py-2 bg-white border-b border-slate-100 flex items-center justify-between gap-2 text-xs">
-                    <span className="font-semibold text-slate-800 truncate">
+                  {/* Customer & Explicit Queue / Prep Status Subheader */}
+                  <div
+                    className={cn(
+                      'px-4 py-2.5 border-b flex items-center justify-between gap-2 text-sm',
+                      darkMode
+                        ? 'bg-slate-900 border-slate-800'
+                        : 'bg-white border-slate-100',
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'font-semibold truncate',
+                        darkMode ? 'text-slate-200' : 'text-slate-800',
+                      )}
+                    >
                       {t('kitchen.customer_prefix')}:{' '}
                       {kot.customer_name || t('kitchen.walkin_customer')}
                     </span>
 
                     {isCancelled ? (
-                      <Badge className="bg-red-700 text-white text-[11px] font-bold shrink-0">
+                      <Badge className="bg-red-700 text-white text-xs font-extrabold px-2.5 py-1 shrink-0">
                         {isPartiallyCancelled
                           ? t('kitchen.badge_partial_cancel')
                           : t('kitchen.badge_cancelled')}
                       </Badge>
                     ) : isDelayed ? (
-                      <Badge className="bg-amber-800 text-white text-[11px] font-bold shrink-0">
-                        {t('kitchen.badge_delayed')}
+                      <Badge
+                        className={cn(
+                          'text-xs font-extrabold px-2.5 py-1 shrink-0 tabular-nums',
+                          darkMode
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'bg-amber-800 text-white',
+                        )}
+                      >
+                        {isStarted
+                          ? t('kitchen.badge_delayed_progress', {
+                              done: checkedCount,
+                              total: totalItems,
+                            })
+                          : t('kitchen.badge_delayed')}
                       </Badge>
                     ) : isModified ? (
-                      <Badge className="bg-orange-700 text-white text-[11px] font-bold shrink-0">
-                        {t('kitchen.badge_modified')}
+                      <Badge
+                        className={cn(
+                          'text-xs font-extrabold px-2.5 py-1 shrink-0 tabular-nums',
+                          darkMode
+                            ? 'bg-orange-400 text-slate-950'
+                            : 'bg-orange-800 text-white',
+                        )}
+                      >
+                        {isStarted
+                          ? t('kitchen.badge_modified_progress', {
+                              done: checkedCount,
+                              total: totalItems,
+                            })
+                          : t('kitchen.badge_modified')}
                       </Badge>
                     ) : activeTab === 'served' ? (
-                      <Badge className="bg-emerald-700 text-white text-[11px] font-bold shrink-0">
+                      <Badge
+                        className={cn(
+                          'text-xs font-extrabold px-2.5 py-1 shrink-0',
+                          darkMode
+                            ? 'bg-emerald-400 text-slate-950'
+                            : 'bg-emerald-800 text-white',
+                        )}
+                      >
                         {t('kitchen.badge_served')}
                       </Badge>
+                    ) : isQueued ? (
+                      <Badge
+                        className={cn(
+                          'text-xs font-extrabold px-2.5 py-1 shrink-0',
+                          darkMode
+                            ? 'bg-sky-400 text-slate-950'
+                            : 'bg-sky-800 text-white',
+                        )}
+                      >
+                        {t('kitchen.badge_queued')}
+                      </Badge>
                     ) : (
-                      <Badge className="bg-slate-800 text-white text-[11px] font-bold shrink-0">
-                        {t('kitchen.badge_preparing')}
+                      <Badge
+                        className={cn(
+                          'text-xs font-extrabold px-2.5 py-1 shrink-0 tabular-nums',
+                          allItemsChecked
+                            ? darkMode
+                              ? 'bg-emerald-400 text-slate-950'
+                              : 'bg-emerald-800 text-white'
+                            : darkMode
+                            ? 'bg-slate-200 text-slate-950'
+                            : 'bg-slate-800 text-white',
+                        )}
+                      >
+                        {t('kitchen.badge_preparing_progress', {
+                          done: checkedCount,
+                          total: totalItems,
+                        })}
                       </Badge>
                     )}
                   </div>
 
-                  {/* Items List */}
-                  <div className="p-3 sm:p-4 divide-y divide-slate-100 flex-1">
-                    {(kot.kot_items || []).map((item, idx) => {
+                  {/* Items List — 18px-20px bold items & 16px highlighted meat point / notes */}
+                  <div
+                    className={cn(
+                      'p-4 divide-y flex-1',
+                      darkMode ? 'divide-slate-800' : 'divide-slate-100',
+                    )}
+                  >
+                    {items.map((item, idx) => {
                       const itemKey = item.name || idx;
                       const stateKey = `${kot.name}_${itemKey}`;
                       const isChecked = !!checkedItems[stateKey];
-                      const effectiveQty =
-                        isCancelled && item.cancelled_qty
+                      const remainingQty =
+                        isPartiallyCancelled && item.cancelled_qty
                           ? Math.max(0, item.quantity - item.cancelled_qty)
                           : item.quantity;
+                      const isItemCancelled =
+                        kot.type === 'Cancelled' ||
+                        (isPartiallyCancelled && remainingQty === 0);
+                      const displayQty = isItemCancelled ? item.quantity : remainingQty;
+                      const canCheckItem = activeTab === 'active' && !isItemCancelled;
 
                       const itemContent = (
                         <>
-                          {activeTab === 'active' && (
+                          {canCheckItem && (
                             <span
                               aria-hidden="true"
                               className={cn(
-                                'mt-0.5 w-5 h-5 rounded border flex items-center justify-center shrink-0 transition-colors',
+                                'mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center shrink-0 transition-colors',
                                 isChecked
                                   ? 'bg-emerald-600 border-emerald-600 text-white'
-                                  : 'border-slate-300 bg-white',
+                                  : darkMode
+                                  ? 'border-slate-500 bg-slate-950'
+                                  : 'border-slate-400 bg-white',
                               )}
                             >
-                              {isChecked && <Check className="w-3.5 h-3.5" />}
+                              {isChecked && <Check className="w-4 h-4 stroke-[3]" />}
                             </span>
                           )}
 
@@ -982,18 +1486,29 @@ export default function Kitchen() {
                             <span className="flex items-baseline justify-between gap-2">
                               <span
                                 className={cn(
-                                  'text-sm font-bold text-slate-900 tabular-nums',
-                                  (isChecked || isCancelled) && 'line-through',
+                                  'text-lg sm:text-xl font-bold leading-snug tabular-nums',
+                                  darkMode ? 'text-slate-50' : 'text-slate-900',
+                                  (isChecked || isItemCancelled) && 'line-through',
                                 )}
                               >
-                                {effectiveQty}x {item.item_name}
+                                {displayQty}x {item.item_name}
                               </span>
                             </span>
 
                             {item.comments && (
-                              <span className="mt-1.5 px-2.5 py-1 rounded-md bg-amber-50 border border-amber-200 text-xs font-medium text-amber-950 flex items-start gap-1.5">
+                              <span
+                                className={cn(
+                                  'mt-2 px-3 py-2 rounded-lg border text-base font-semibold leading-snug flex items-start gap-2',
+                                  darkMode
+                                    ? 'bg-amber-950/90 border-amber-500/70 text-amber-100'
+                                    : 'bg-amber-50 border-amber-300 text-amber-950',
+                                )}
+                              >
                                 <MessageSquare
-                                  className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-800"
+                                  className={cn(
+                                    'w-4 h-4 mt-1 shrink-0',
+                                    darkMode ? 'text-amber-300' : 'text-amber-800',
+                                  )}
                                   aria-hidden="true"
                                 />
                                 <span>
@@ -1005,17 +1520,21 @@ export default function Kitchen() {
                         </>
                       );
 
-                      if (activeTab === 'active') {
+                      if (canCheckItem) {
                         return (
-                          <div key={itemKey} className="py-2 first:pt-0 last:pb-0">
+                          <div key={itemKey} className="py-2.5 first:pt-0 last:pb-0">
                             <button
                               type="button"
                               role="checkbox"
                               aria-checked={isChecked}
                               onClick={() => toggleItemCheck(kot.name, itemKey)}
                               className={cn(
-                                'w-full min-h-11 rounded-lg px-1.5 py-1.5 text-left flex items-start gap-3 select-none transition-opacity hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
-                                isChecked && 'opacity-55',
+                                'w-full min-h-12 rounded-lg px-2 py-2 text-left flex items-start gap-3 select-none transition-colors',
+                                focusRingClass,
+                                darkMode
+                                  ? 'hover:bg-slate-800/80'
+                                  : 'hover:bg-slate-50',
+                                isChecked && 'opacity-60',
                               )}
                             >
                               {itemContent}
@@ -1027,7 +1546,7 @@ export default function Kitchen() {
                       return (
                         <div
                           key={itemKey}
-                          className="py-2 first:pt-0 last:pb-0 flex items-start gap-3"
+                          className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-3"
                         >
                           {itemContent}
                         </div>
@@ -1035,8 +1554,15 @@ export default function Kitchen() {
                     })}
 
                     {kot.comments && (
-                      <div className="pt-3 mt-1">
-                        <div className="p-2.5 rounded-lg bg-blue-50 border border-blue-200 text-xs font-medium text-blue-950">
+                      <div className="pt-3.5 mt-1">
+                        <div
+                          className={cn(
+                            'p-3 rounded-lg border text-base font-semibold leading-snug',
+                            darkMode
+                              ? 'bg-sky-950/90 border-sky-500/70 text-sky-100'
+                              : 'bg-blue-50 border-blue-300 text-blue-950',
+                          )}
+                        >
                           <strong>{t('kitchen.order_note_prefix')}:</strong> {kot.comments}
                         </div>
                       </div>
@@ -1045,42 +1571,99 @@ export default function Kitchen() {
 
                   {/* Card Footer Action */}
                   {activeTab === 'active' && (
-                    <div className="p-3 bg-slate-50 border-t border-slate-100">
-                      <Button
-                        type="button"
-                        onClick={() => handleServeKot(kot)}
-                        disabled={servingId === kot.name}
+                    <div
+                      className={cn(
+                        'p-3.5 border-t',
+                        darkMode
+                          ? 'bg-slate-950/70 border-slate-800'
+                          : 'bg-slate-50 border-slate-100',
+                      )}
+                    >
+                      <div
                         className={cn(
-                          'w-full min-h-11 font-bold text-white shadow-sm flex items-center justify-center gap-2',
-                          isCancelled
-                            ? 'bg-red-700 hover:bg-red-800'
-                            : 'bg-emerald-700 hover:bg-emerald-800',
+                          'gap-2.5',
+                          isQueued
+                            ? 'grid grid-cols-1 sm:grid-cols-[auto_1fr]'
+                            : 'flex',
                         )}
                       >
-                        {servingId === kot.name ? (
-                          <RefreshCw
-                            className="w-4 h-4 motion-safe:animate-spin"
-                            aria-hidden="true"
-                          />
-                        ) : isCancelled ? (
-                          <Ban className="w-4 h-4" aria-hidden="true" />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        {isQueued && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            aria-label={t('kitchen.start_prep_aria', {
+                              number: shortInvoice,
+                            })}
+                            onClick={() => handleStartKot(kot.name)}
+                            disabled={servingId === kot.name}
+                            className={cn(
+                              'min-h-12 px-4 text-base font-bold flex items-center justify-center gap-2',
+                              darkMode
+                                ? 'bg-slate-800 text-slate-100 border-slate-600 hover:bg-slate-700'
+                                : 'bg-white text-slate-900 border-slate-300 hover:bg-slate-100',
+                            )}
+                          >
+                            <Flame
+                              className={cn(
+                                'w-4 h-4 shrink-0',
+                                darkMode ? 'text-amber-400' : 'text-amber-700',
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span>{t('kitchen.start_prep_action')}</span>
+                          </Button>
                         )}
-                        <span>
-                          {servingId === kot.name
-                            ? t('kitchen.processing')
-                            : isCancelled
-                            ? t('kitchen.confirm_cancel_action')
-                            : t('kitchen.serve_action')}
-                        </span>
-                      </Button>
+
+                        <Button
+                          type="button"
+                          onClick={() => handleServeKot(kot)}
+                          disabled={servingId === kot.name}
+                          className={cn(
+                            'w-full min-h-12 text-base font-bold text-white shadow-sm flex items-center justify-center gap-2',
+                            isCancelled
+                              ? 'bg-red-700 hover:bg-red-800'
+                              : 'bg-emerald-700 hover:bg-emerald-800',
+                          )}
+                        >
+                          {servingId === kot.name ? (
+                            <RefreshCw
+                              className="w-5 h-5 motion-safe:animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : isCancelled ? (
+                            <Ban className="w-5 h-5" aria-hidden="true" />
+                          ) : (
+                            <CheckCircle2 className="w-5 h-5" aria-hidden="true" />
+                          )}
+                          <span>
+                            {servingId === kot.name
+                              ? t('kitchen.processing')
+                              : isCancelled
+                              ? t('kitchen.confirm_cancel_action')
+                              : t('kitchen.serve_action')}
+                          </span>
+                        </Button>
+                      </div>
                     </div>
                   )}
+
                   {activeTab === 'served' && kot.ifood_sync_action && (
-                    <div className="p-3 bg-amber-50 border-t border-amber-200">
+                    <div
+                      className={cn(
+                        'p-3.5 border-t',
+                        darkMode
+                          ? 'bg-amber-950/70 border-amber-800'
+                          : 'bg-amber-50 border-amber-200',
+                      )}
+                    >
                       {kot.ifood_sync_error && (
-                        <p className="mb-2 text-xs font-medium text-amber-950" role="status">
+                        <p
+                          className={cn(
+                            'mb-2 text-sm font-semibold',
+                            darkMode ? 'text-amber-100' : 'text-amber-950',
+                          )}
+                          role="status"
+                        >
                           {t('kitchen.ifood_sync_pending')}
                         </p>
                       )}
@@ -1089,12 +1672,20 @@ export default function Kitchen() {
                         variant="outline"
                         onClick={() => handleIFoodSync(kot)}
                         disabled={servingId === kot.name}
-                        className="w-full min-h-11 border-amber-500 bg-white font-bold text-amber-950 hover:bg-amber-100"
+                        className={cn(
+                          'w-full min-h-12 text-base font-bold',
+                          darkMode
+                            ? 'border-amber-400 bg-slate-900 text-amber-200 hover:bg-slate-800'
+                            : 'border-amber-500 bg-white text-amber-950 hover:bg-amber-100',
+                        )}
                       >
                         {servingId === kot.name ? (
-                          <RefreshCw className="w-4 h-4 motion-safe:animate-spin" aria-hidden="true" />
+                          <RefreshCw
+                            className="w-5 h-5 motion-safe:animate-spin"
+                            aria-hidden="true"
+                          />
                         ) : (
-                          <Truck className="w-4 h-4" aria-hidden="true" />
+                          <Truck className="w-5 h-5" aria-hidden="true" />
                         )}
                         <span>
                           {servingId === kot.name
