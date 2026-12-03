@@ -78,6 +78,75 @@ def _has_column(doctype: str, fieldname: str) -> bool:
         return False
 
 
+def _parse_hhmm_minutes(raw: str | None) -> int | None:
+    if not raw:
+        return None
+    match = re.match(r"^\s*(\d{1,2}):(\d{2})\s*$", str(raw))
+    if not match:
+        return None
+    hh, mm = int(match.group(1)), int(match.group(2))
+    if hh < 0 or hh > 23 or mm < 0 or mm > 59:
+        return None
+    return hh * 60 + mm
+
+
+def evaluate_store_open_status(
+    digital_menu_status: str | None,
+    opening_time: str | None,
+    closing_time: str | None,
+    operating_hours_label: str | None = None,
+    now_dt=None,
+) -> dict:
+    mode = (digital_menu_status or "open").strip().lower()
+    if mode not in ("auto", "open", "closed"):
+        mode = "open"
+
+    open_str = (opening_time or "").strip()
+    close_str = (closing_time or "").strip()
+    hours_label = (operating_hours_label or "").strip()
+    if not hours_label and open_str and close_str:
+        hours_label = f"{open_str} às {close_str}"
+
+    open_min = _parse_hhmm_minutes(open_str)
+    close_min = _parse_hhmm_minutes(close_str)
+
+    if mode == "closed":
+        is_open = False
+    elif mode == "open":
+        is_open = True
+    else:
+        if open_min is None or close_min is None:
+            is_open = True
+        else:
+            ref_dt = now_dt or now_datetime()
+            cur_min = ref_dt.hour * 60 + ref_dt.minute
+            if open_min == close_min:
+                is_open = True
+            elif open_min < close_min:
+                is_open = open_min <= cur_min < close_min
+            else:
+                # Overnight window (e.g. 18:00 -> 01:00)
+                is_open = cur_min >= open_min or cur_min < close_min
+
+    if is_open:
+        label = f"Aberto agora · {hours_label}" if hours_label else "Aberto para pedidos"
+    else:
+        label = (
+            f"Fechado no momento · Horário: {hours_label}"
+            if hours_label
+            else "Fechado no momento"
+        )
+
+    return {
+        "isOpen": bool(is_open),
+        "mode": mode,
+        "openingTime": open_str,
+        "closingTime": close_str,
+        "hoursLabel": hours_label,
+        "label": label,
+    }
+
+
 def _resolve_store_context(branch: str | None = None) -> dict:
     if branch in ("all", "", None):
         branch = None
@@ -88,12 +157,20 @@ def _resolve_store_context(branch: str | None = None) -> dict:
         )
 
     restaurant_fields = ["name", "active_menu", "branch", "company"]
-    if _has_column("URY Restaurant", "store_display_name"):
-        restaurant_fields.append("store_display_name")
-    if _has_column("URY Restaurant", "whatsapp_phone"):
-        restaurant_fields.append("whatsapp_phone")
-    if _has_column("URY Restaurant", "default_delivery_fee"):
-        restaurant_fields.append("default_delivery_fee")
+    for optional_col in (
+        "store_display_name",
+        "whatsapp_phone",
+        "default_delivery_fee",
+        "delivery_fee_mode",
+        "pix_key",
+        "digital_menu_status",
+        "opening_time",
+        "closing_time",
+        "operating_hours_label",
+        "store_address",
+    ):
+        if _has_column("URY Restaurant", optional_col):
+            restaurant_fields.append(optional_col)
 
     restaurant_doc = (
         frappe.db.get_value(
@@ -114,6 +191,24 @@ def _resolve_store_context(branch: str | None = None) -> dict:
 
     whatsapp_phone = (restaurant_doc.get("whatsapp_phone") or company_phone or "").strip()
     default_delivery_fee = flt(restaurant_doc.get("default_delivery_fee") or 0, 2)
+    raw_fee_mode = (restaurant_doc.get("delivery_fee_mode") or "").strip().lower()
+    if raw_fee_mode in ("fixed", "free", "to_combine"):
+        delivery_fee_mode = (
+            "to_combine"
+            if (raw_fee_mode == "fixed" and default_delivery_fee <= 0)
+            else raw_fee_mode
+        )
+    else:
+        delivery_fee_mode = "fixed" if default_delivery_fee > 0 else "to_combine"
+
+    pix_key = (restaurant_doc.get("pix_key") or "").strip()
+    store_address = (restaurant_doc.get("store_address") or "").strip()
+    store_status = evaluate_store_open_status(
+        digital_menu_status=restaurant_doc.get("digital_menu_status"),
+        opening_time=restaurant_doc.get("opening_time"),
+        closing_time=restaurant_doc.get("closing_time"),
+        operating_hours_label=restaurant_doc.get("operating_hours_label"),
+    )
 
     active_menu = restaurant_doc.get("active_menu")
     if not active_menu or not frappe.db.exists("URY Menu", active_menu):
@@ -152,6 +247,10 @@ def _resolve_store_context(branch: str | None = None) -> dict:
         "active_menu": active_menu,
         "whatsapp_phone": whatsapp_phone,
         "default_delivery_fee": default_delivery_fee,
+        "delivery_fee_mode": delivery_fee_mode,
+        "pix_key": pix_key,
+        "store_address": store_address,
+        "store_status": store_status,
     }
 
 
@@ -504,6 +603,10 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
             }
         )
 
+    effective_fee = (
+        ctx["default_delivery_fee"] if ctx["delivery_fee_mode"] == "fixed" else 0.0
+    )
+
     return {
         "restaurantName": ctx["restaurant_name"],
         "restaurant_name": ctx["restaurant_name"],
@@ -512,8 +615,16 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
         "menu_name": active_menu,
         "whatsappPhone": ctx["whatsapp_phone"],
         "whatsapp_phone": ctx["whatsapp_phone"],
-        "deliveryFee": ctx["default_delivery_fee"],
-        "delivery_fee": ctx["default_delivery_fee"],
+        "deliveryFee": effective_fee,
+        "delivery_fee": effective_fee,
+        "deliveryFeeMode": ctx["delivery_fee_mode"],
+        "delivery_fee_mode": ctx["delivery_fee_mode"],
+        "pixKey": ctx["pix_key"],
+        "pix_key": ctx["pix_key"],
+        "storeAddress": ctx["store_address"],
+        "store_address": ctx["store_address"],
+        "storeStatus": ctx["store_status"],
+        "store_status": ctx["store_status"],
         "currency": "BRL",
         "updatedAt": now_datetime().isoformat(),
         "categories": categories_payload,

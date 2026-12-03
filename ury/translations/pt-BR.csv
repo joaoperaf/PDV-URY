@@ -676,6 +676,8 @@ Only kitchen staff or a manager can confirm a cancelled KOT.,Apenas a equipe da 
 Only cancelled KOTs can be confirmed as cancelled.,Apenas comandas canceladas podem ter o cancelamento confirmado.,
 You do not have permission to modify KOTs without an assigned branch.,Você não tem permissão para alterar comandas sem estar vinculado a uma filial.,
 Order received and awaiting payment confirmation.,Pedido recebido e aguardando confirmação de pagamento.,
+Store is currently closed and not accepting online pre-orders.,A loja está fechada no momento e não está recebendo pré-pedidos online.,
+Change amount must be greater than or equal to the order total.,O valor informado para troco deve ser maior ou igual ao total do pedido.,
 POS Profile not found for Invoice {0}.,Perfil de PDV não encontrado para a venda {0}.,
 Payment terminal provider must implement PaymentTerminalProvider,O provedor de maquininha deve implementar PaymentTerminalProvider,
 Please Open POS Entry,Abra uma sessão de caixa para continuar,

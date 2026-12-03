@@ -265,7 +265,7 @@ def _build_thermal_receipt_html(width_mm: int = 80) -> str:
   {{%- set channel_label = "RETIRADA / BALCÃO" -%}}
 {{%- endif -%}}
 
-{{%- set ns = namespace(address="", extra_notes=[], pay_hint="", delivery_fee=0.0, other_tax=0.0, ifood_addr="", ifood_cust="") -%}}
+{{%- set ns = namespace(address="", extra_notes=[], pay_hint="", change_hint="", delivery_fee=0.0, other_tax=0.0, ifood_addr="", ifood_cust="") -%}}
 {{%- for raw_line in ((doc.custom_comments or "") | string).splitlines() -%}}
   {{%- set line = raw_line | trim -%}}
   {{%- if line -%}}
@@ -275,6 +275,9 @@ def _build_thermal_receipt_html(width_mm: int = 80) -> str:
       {{%- set ns.address = line.split(":", 1)[1] | trim -%}}
     {{%- elif line.lower().startswith("pagamento informado:") -%}}
       {{%- set ns.pay_hint = line.split(":", 1)[1] | trim -%}}
+      {{%- set ns.extra_notes = ns.extra_notes + [line] -%}}
+    {{%- elif line.lower().startswith("troco para:") -%}}
+      {{%- set ns.change_hint = line.split(":", 1)[1] | trim -%}}
       {{%- set ns.extra_notes = ns.extra_notes + [line] -%}}
     {{%- else -%}}
       {{%- set ns.extra_notes = ns.extra_notes + [line] -%}}
@@ -491,6 +494,11 @@ def _build_thermal_receipt_html(width_mm: int = 80) -> str:
         <div class="ury-payment-modes">Forma combinada: {{{{ ns.pay_hint }}}}</div>
       {{%- else -%}}
         <div class="ury-payment-modes">Pagamento pendente na entrega / retirada</div>
+      {{%- endif -%}}
+      {{%- if ns.change_hint -%}}
+        <div class="ury-change-highlight">
+          TROCO PARA: {{{{ ns.change_hint }}}}
+        </div>
       {{%- endif -%}}
     {{%- endif -%}}
   </div>

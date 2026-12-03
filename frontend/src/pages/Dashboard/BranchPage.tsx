@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useBranchContext } from '../../context/BranchContext';
-import { Save, RotateCcw, ExternalLink, Store } from 'lucide-react';
+import { Save, RotateCcw, ExternalLink, Store, Clock, QrCode } from 'lucide-react';
 import { Button, Input, Spinner, StateMessage, showToast } from '@ury/ui';
 import { call, parseFrappeError } from '@ury/core';
 import {
@@ -16,6 +16,9 @@ interface BranchSummary {
   store_address: string;
 }
 
+type DeliveryFeeMode = 'fixed' | 'free' | 'to_combine';
+type DigitalMenuStatus = 'auto' | 'open' | 'closed';
+
 interface StoreDetails {
   branch_id: string;
   restaurant_id: string;
@@ -24,6 +27,12 @@ interface StoreDetails {
   whatsapp_phone: string;
   contact_phone: string;
   default_delivery_fee: number;
+  delivery_fee_mode?: DeliveryFeeMode;
+  pix_key?: string;
+  digital_menu_status?: DigitalMenuStatus;
+  opening_time?: string;
+  closing_time?: string;
+  operating_hours_label?: string;
   store_address: string;
   tax_id: string;
   active_menu: string;
@@ -40,15 +49,45 @@ interface StoreFormState {
   whatsapp_phone: string;
   contact_phone: string;
   default_delivery_fee: string;
+  delivery_fee_mode: DeliveryFeeMode;
+  pix_key: string;
+  digital_menu_status: DigitalMenuStatus;
+  opening_time: string;
+  closing_time: string;
+  operating_hours_label: string;
   store_address: string;
   tax_id: string;
 }
 
 const DELIVERY_FEE_PRESETS = [
-  { label: 'Grátis', value: '0,00' },
   { label: 'R$ 5,00', value: '5,00' },
   { label: 'R$ 7,00', value: '7,00' },
   { label: 'R$ 10,00', value: '10,00' },
+  { label: 'R$ 12,00', value: '12,00' },
+];
+
+const DELIVERY_FEE_MODES: Array<{ value: DeliveryFeeMode; label: string; hint: string }> = [
+  {
+    value: 'fixed',
+    label: 'Taxa fixa (R$)',
+    hint: 'Soma automaticamente a taxa de entrega no pedido.',
+  },
+  {
+    value: 'free',
+    label: 'Entrega grátis',
+    hint: 'Exibe “Entrega grátis” no resumo e no WhatsApp.',
+  },
+  {
+    value: 'to_combine',
+    label: 'A combinar por bairro',
+    hint: 'Informa ao cliente que a taxa varia conforme o bairro.',
+  },
+];
+
+const DIGITAL_STATUS_OPTIONS: Array<{ value: DigitalMenuStatus; label: string }> = [
+  { value: 'open', label: 'Aberto para pedidos' },
+  { value: 'auto', label: 'Automático pelo horário' },
+  { value: 'closed', label: 'Fechado temporariamente' },
 ];
 
 function formatFeeInput(val: number | undefined | null): string {
@@ -67,11 +106,22 @@ function parseFeeValue(raw: string): number {
 }
 
 function toFormState(store: StoreDetails): StoreFormState {
+  const feeVal = store.default_delivery_fee ?? 0;
+  const resolvedFeeMode: DeliveryFeeMode =
+    store.delivery_fee_mode || (feeVal > 0 ? 'fixed' : 'to_combine');
+  const resolvedStatus: DigitalMenuStatus = store.digital_menu_status || 'open';
+
   return {
     store_name: store.store_name || '',
     whatsapp_phone: store.whatsapp_phone || '',
     contact_phone: store.contact_phone || '',
-    default_delivery_fee: formatFeeInput(store.default_delivery_fee),
+    default_delivery_fee: formatFeeInput(feeVal),
+    delivery_fee_mode: resolvedFeeMode,
+    pix_key: store.pix_key || '',
+    digital_menu_status: resolvedStatus,
+    opening_time: store.opening_time || '',
+    closing_time: store.closing_time || '',
+    operating_hours_label: store.operating_hours_label || '',
     store_address: store.store_address || '',
     tax_id: store.tax_id || '',
   };
@@ -90,6 +140,12 @@ export const BranchPage: React.FC = () => {
     whatsapp_phone: '',
     contact_phone: '',
     default_delivery_fee: '0,00',
+    delivery_fee_mode: 'to_combine',
+    pix_key: '',
+    digital_menu_status: 'open',
+    opening_time: '',
+    closing_time: '',
+    operating_hours_label: '',
     store_address: '',
     tax_id: '',
   });
@@ -108,10 +164,14 @@ export const BranchPage: React.FC = () => {
         const branchParam =
           targetBranch ||
           (activeBranchId && activeBranchId !== 'all' ? activeBranchId : undefined);
-        const res = await call<any>('ury.ury.api.store_settings.get_store_settings', {
-          branch: branchParam,
-        });
-        const payload: StoreSettingsResponse = res?.message ?? res;
+        const res = await call<StoreSettingsResponse>(
+          'ury.ury.api.store_settings.get_store_settings',
+          {
+            branch: branchParam,
+          }
+        );
+        const raw = res as unknown as { message?: StoreSettingsResponse };
+        const payload: StoreSettingsResponse = raw?.message ?? res;
         setBranches(payload.branches || []);
         setBackup(payload.backup || null);
 
@@ -143,8 +203,9 @@ export const BranchPage: React.FC = () => {
   const handleRefreshBackup = async () => {
     setRefreshingBackup(true);
     try {
-      const res = await call<any>('ury.ury.api.store_settings.get_backup_status');
-      const payload: BackupStatusData = res?.message ?? res;
+      const res = await call<BackupStatusData>('ury.ury.api.store_settings.get_backup_status');
+      const raw = res as unknown as { message?: BackupStatusData };
+      const payload: BackupStatusData = raw?.message ?? res;
       setBackup(payload);
       showToast.success('Status de backup atualizado');
     } catch (err) {
@@ -164,6 +225,12 @@ export const BranchPage: React.FC = () => {
       form.contact_phone.trim() !== initialForm.contact_phone.trim() ||
       parseFeeValue(form.default_delivery_fee) !==
         parseFeeValue(initialForm.default_delivery_fee) ||
+      form.delivery_fee_mode !== initialForm.delivery_fee_mode ||
+      form.pix_key.trim() !== initialForm.pix_key.trim() ||
+      form.digital_menu_status !== initialForm.digital_menu_status ||
+      form.opening_time.trim() !== initialForm.opening_time.trim() ||
+      form.closing_time.trim() !== initialForm.closing_time.trim() ||
+      form.operating_hours_label.trim() !== initialForm.operating_hours_label.trim() ||
       form.store_address.trim() !== initialForm.store_address.trim() ||
       form.tax_id.trim() !== initialForm.tax_id.trim()
     );
@@ -184,19 +251,48 @@ export const BranchPage: React.FC = () => {
       return;
     }
 
+    const feeNumber =
+      form.delivery_fee_mode === 'fixed' ? parseFeeValue(form.default_delivery_fee) : 0;
+
+    if (form.delivery_fee_mode === 'fixed' && feeNumber <= 0) {
+      showToast.error(
+        'Informe um valor maior que R$ 0,00 para Taxa fixa ou selecione Entrega grátis / A combinar.'
+      );
+      return;
+    }
+
+    if (
+      form.digital_menu_status === 'auto' &&
+      (!form.opening_time.trim() || !form.closing_time.trim())
+    ) {
+      showToast.error(
+        'Informe os horários de abertura e fechamento para usar o modo Automático.'
+      );
+      return;
+    }
+
     setSaving(true);
     try {
-      const feeNumber = parseFeeValue(form.default_delivery_fee);
-      const res = await call<any>('ury.ury.api.store_settings.save_store_settings', {
-        branch_id: store.branch_id,
-        store_name: form.store_name.trim(),
-        whatsapp_phone: form.whatsapp_phone.trim(),
-        contact_phone: form.contact_phone.trim(),
-        default_delivery_fee: feeNumber,
-        store_address: form.store_address.trim(),
-        tax_id: form.tax_id.trim(),
-      });
-      const payload: StoreSettingsResponse = res?.message ?? res;
+      const res = await call<StoreSettingsResponse>(
+        'ury.ury.api.store_settings.save_store_settings',
+        {
+          branch_id: store.branch_id,
+          store_name: form.store_name.trim(),
+          whatsapp_phone: form.whatsapp_phone.trim(),
+          contact_phone: form.contact_phone.trim(),
+          default_delivery_fee: feeNumber,
+          delivery_fee_mode: form.delivery_fee_mode,
+          pix_key: form.pix_key.trim(),
+          digital_menu_status: form.digital_menu_status,
+          opening_time: form.opening_time.trim(),
+          closing_time: form.closing_time.trim(),
+          operating_hours_label: form.operating_hours_label.trim(),
+          store_address: form.store_address.trim(),
+          tax_id: form.tax_id.trim(),
+        }
+      );
+      const raw = res as unknown as { message?: StoreSettingsResponse };
+      const payload: StoreSettingsResponse = raw?.message ?? res;
       setBranches(payload.branches || []);
       if (payload.backup) setBackup(payload.backup);
       if (payload.store) {
@@ -290,19 +386,17 @@ export const BranchPage: React.FC = () => {
           {branches.map((b) => {
             const active = b.branch_id === selectedBranchId;
             return (
-              <button
+              <Button
                 key={b.branch_id}
                 type="button"
+                variant={active ? 'default' : 'outline'}
+                size="sm"
                 aria-pressed={active}
                 onClick={() => loadStoreSettings(b.branch_id)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
-                  active
-                    ? 'bg-primary text-white shadow-xs'
-                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50'
-                }`}
+                className="text-xs font-semibold"
               >
                 {b.store_name}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -349,7 +443,8 @@ export const BranchPage: React.FC = () => {
                 htmlFor="store-tax-id"
                 className="block text-sm font-medium text-slate-800"
               >
-                CNPJ ou CPF <span className="text-xs font-normal text-slate-600">(opcional)</span>
+                CNPJ ou CPF{' '}
+                <span className="text-xs font-normal text-slate-600">(opcional)</span>
               </label>
               <Input
                 id="store-tax-id"
@@ -381,7 +476,8 @@ export const BranchPage: React.FC = () => {
                 className="rounded-lg tabular-nums"
               />
               <p id="store-whatsapp-hint" className="text-xs text-slate-600">
-                Recebe os pedidos enviados pelo Cardápio Digital (<code className="font-mono text-[11px]">/menu</code>).
+                Recebe os pedidos enviados pelo Cardápio Digital (
+                <code className="font-mono text-[11px]">/menu</code>).
               </p>
             </div>
 
@@ -414,62 +510,102 @@ export const BranchPage: React.FC = () => {
               Entrega e Endereço para Retirada
             </h2>
             <p className="text-xs text-slate-600 mt-0.5">
-              Valor sugerido automaticamente nos pedidos de entrega no Caixa e no Cardápio Digital.
+              Define como a taxa de entrega é exibida no Cardápio Digital e sugerida no Caixa.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div className="space-y-2">
-              <label
-                htmlFor="store-delivery-fee"
-                className="block text-sm font-medium text-slate-800"
-              >
-                Taxa de Entrega Padrão (R$)
-              </label>
-              <Input
-                id="store-delivery-fee"
-                inputMode="decimal"
-                value={form.default_delivery_fee}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    default_delivery_fee: e.target.value,
-                  }))
-                }
-                placeholder="0,00"
-                className="rounded-lg tabular-nums"
-              />
+            <div className="space-y-3">
+              <span className="block text-sm font-medium text-slate-800">
+                Política de Taxa de Entrega
+              </span>
               <div
                 role="group"
-                aria-label="Atalhos de taxa de entrega"
-                className="flex flex-wrap items-center gap-1.5 pt-0.5"
+                aria-label="Política de taxa de entrega"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2"
               >
-                {DELIVERY_FEE_PRESETS.map((preset) => {
-                  const isSelected =
-                    parseFeeValue(form.default_delivery_fee) ===
-                    parseFeeValue(preset.value);
+                {DELIVERY_FEE_MODES.map((opt) => {
+                  const active = form.delivery_fee_mode === opt.value;
                   return (
-                    <button
-                      key={preset.value}
+                    <Button
+                      key={opt.value}
                       type="button"
-                      aria-pressed={isSelected}
+                      variant={active ? 'default' : 'outline'}
+                      size="sm"
+                      aria-pressed={active}
                       onClick={() =>
                         setForm((prev) => ({
                           ...prev,
-                          default_delivery_fee: preset.value,
+                          delivery_fee_mode: opt.value,
                         }))
                       }
-                      className={`px-2.5 py-1 rounded-md text-xs font-medium tabular-nums transition-colors ${
-                        isSelected
-                          ? 'bg-primary text-white'
-                          : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                      }`}
+                      className="min-h-10 text-xs font-semibold justify-center"
                     >
-                      {preset.label}
-                    </button>
+                      {opt.label}
+                    </Button>
                   );
                 })}
               </div>
+
+              {form.delivery_fee_mode === 'fixed' ? (
+                <div className="space-y-2 pt-1">
+                  <label
+                    htmlFor="store-delivery-fee"
+                    className="block text-xs font-semibold text-slate-700"
+                  >
+                    Valor da Taxa Fixa (R$)
+                  </label>
+                  <Input
+                    id="store-delivery-fee"
+                    inputMode="decimal"
+                    value={form.default_delivery_fee}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        default_delivery_fee: e.target.value,
+                      }))
+                    }
+                    placeholder="7,00"
+                    className="rounded-lg tabular-nums"
+                  />
+                  <div
+                    role="group"
+                    aria-label="Atalhos de taxa de entrega"
+                    className="flex flex-wrap items-center gap-1.5"
+                  >
+                    {DELIVERY_FEE_PRESETS.map((preset) => {
+                      const isSelected =
+                        parseFeeValue(form.default_delivery_fee) ===
+                        parseFeeValue(preset.value);
+                      return (
+                        <Button
+                          key={preset.value}
+                          type="button"
+                          variant={isSelected ? 'default' : 'outline'}
+                          size="sm"
+                          aria-pressed={isSelected}
+                          onClick={() =>
+                            setForm((prev) => ({
+                              ...prev,
+                              default_delivery_fee: preset.value,
+                            }))
+                          }
+                          className="h-8 px-2.5 text-xs font-medium tabular-nums"
+                        >
+                          {preset.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2">
+                  {
+                    DELIVERY_FEE_MODES.find((m) => m.value === form.delivery_fee_mode)
+                      ?.hint
+                  }
+                </p>
+              )}
             </div>
 
             <div className="space-y-1.5">
@@ -481,7 +617,7 @@ export const BranchPage: React.FC = () => {
               </label>
               <textarea
                 id="store-address"
-                rows={3}
+                rows={4}
                 value={form.store_address}
                 onChange={(e) =>
                   setForm((prev) => ({ ...prev, store_address: e.target.value }))
@@ -489,6 +625,146 @@ export const BranchPage: React.FC = () => {
                 placeholder="Rua, número, bairro e ponto de referência para retirada no balcão"
                 className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
               />
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Digital Menu PIX & Operating Hours */}
+        <section className="p-6 space-y-5">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              <Clock className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
+              <span>Cardápio Digital: PIX e Funcionamento</span>
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Exibe o status Aberto/Fechado no topo do <code className="font-mono text-[11px]">/menu</code> e facilita o pagamento via PIX.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-pix-key"
+                className="block text-sm font-medium text-slate-800"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <QrCode className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                  <span>Chave PIX para o Cardápio</span>
+                </span>{' '}
+                <span className="text-xs font-normal text-slate-600">(opcional)</span>
+              </label>
+              <Input
+                id="store-pix-key"
+                value={form.pix_key}
+                onChange={(e) =>
+                  setForm((prev) => ({ ...prev, pix_key: e.target.value }))
+                }
+                placeholder="CNPJ, celular, e-mail ou chave aleatória"
+                className="rounded-lg"
+              />
+              <p className="text-xs text-slate-600">
+                Se preenchida, aparece com botão de copiar em 1 toque quando o cliente escolhe PIX.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor="store-hours-label"
+                className="block text-sm font-medium text-slate-800"
+              >
+                Texto de Horário Exibido{' '}
+                <span className="text-xs font-normal text-slate-600">(opcional)</span>
+              </label>
+              <Input
+                id="store-hours-label"
+                value={form.operating_hours_label}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    operating_hours_label: e.target.value,
+                  }))
+                }
+                placeholder="Ex: Ter a Dom · 18h30 às 23h30"
+                className="rounded-lg"
+              />
+            </div>
+
+            <div className="space-y-2 md:col-span-2">
+              <span className="block text-sm font-medium text-slate-800">
+                Recebimento de Pedidos no Cardápio Digital
+              </span>
+              <div
+                role="group"
+                aria-label="Status do Cardápio Digital"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+              >
+                {DIGITAL_STATUS_OPTIONS.map((opt) => {
+                  const active = form.digital_menu_status === opt.value;
+                  return (
+                    <Button
+                      key={opt.value}
+                      type="button"
+                      variant={active ? 'default' : 'outline'}
+                      size="sm"
+                      aria-pressed={active}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          digital_menu_status: opt.value,
+                        }))
+                      }
+                      className="min-h-10 text-xs font-semibold justify-center"
+                    >
+                      {opt.label}
+                    </Button>
+                  );
+                })}
+              </div>
+
+              {form.digital_menu_status === 'auto' && (
+                <div className="grid grid-cols-2 gap-4 pt-2 max-w-md">
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="store-open-time"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Abre às
+                    </label>
+                    <Input
+                      id="store-open-time"
+                      type="time"
+                      value={form.opening_time}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          opening_time: e.target.value,
+                        }))
+                      }
+                      className="rounded-lg tabular-nums"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="store-close-time"
+                      className="block text-xs font-semibold text-slate-700"
+                    >
+                      Fecha às
+                    </label>
+                    <Input
+                      id="store-close-time"
+                      type="time"
+                      value={form.closing_time}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          closing_time: e.target.value,
+                        }))
+                      }
+                      className="rounded-lg tabular-nums"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </section>
