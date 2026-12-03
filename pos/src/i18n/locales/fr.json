@@ -65,7 +65,16 @@
     "delivery_address_placeholder": "Rue, numéro, complément...",
     "delivery_fee": "Frais de livraison",
     "delivery_fee_placeholder": "Frais",
-    "free_delivery": "Gratuit"
+    "free_delivery": "Gratuit",
+    "remove_item": "Supprimer l’article",
+    "decrease_qty": "Diminuer la quantité",
+    "increase_qty": "Augmenter la quantité",
+    "clear_confirm_title": "Vider le panier ?",
+    "clear_confirm_description": "Tous les articles de cet onglet seront supprimés. Continuer ?",
+    "clear_confirm_action": "Oui, vider",
+    "cleared_undo_toast": "Panier vidé.",
+    "undo_action": "Annuler",
+    "linked_addon_badge": "Supplément lié"
   },
   "order": {
     "select_to_view": "Sélectionnez une commande pour voir les détails",
@@ -262,7 +271,8 @@
     },
     "discount_amount_exceeds_total": "Le montant de la remise ne peut pas dépasser le sous-total",
     "enter_delivery_address": "Veuillez saisir l'adresse de livraison",
-    "realtime_site_not_set": "Nom du site non défini. Impossible d'initialiser le temps réel."
+    "realtime_site_not_set": "Nom du site non défini. Impossible d'initialiser le temps réel.",
+    "unknown_kot_error": "Une erreur inattendue est survenue sur le bon de cuisine."
   },
   "success": {
     "order_cancelled": "Commande annulée avec succès",
@@ -554,10 +564,22 @@
     "remove_description": "Ce panier contient des articles. Voulez-vous le supprimer ?",
     "remove_confirm": "Supprimer",
     "unsaved_title": "Modifications non enregistrées",
-    "unsaved_description": "Cette commande contient des modifications non enregistrées."
+    "unsaved_description": "Cette commande contient des modifications non enregistrées. Voulez-vous revenir à la commande ou ignorer les modifications et fermer l’onglet ?",
+    "back_to_order": "Retour à la commande",
+    "discard_and_close": "Ignorer et fermer"
   },
   "aggregator": {
     "loading": "Chargement des canaux...",
     "select_placeholder": "Sélectionner un agrégateur"
+  },
+  "auth_guard": {
+    "access_denied_title": "Accès refusé",
+    "config_error_title": "Profil PDV introuvable",
+    "config_error_desc": "Aucun profil PDV n’est configuré pour votre compte. Réessayez ou changez d’utilisateur.",
+    "permission_title": "Autorisation requise",
+    "permission_desc": "Votre compte n’est pas autorisé à accéder à la caisse.",
+    "required_roles": "Rôles requis : {{roles}}",
+    "recheck_permissions": "Réessayer",
+    "logout_switch_user": "Se déconnecter / Changer d’utilisateur"
   }
 }

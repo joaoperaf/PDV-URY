@@ -54,6 +54,8 @@ export interface OrderItem extends MenuItem {
   selectedAddons?: { id: string; name: string; price: number }[];
   uniqueId?: string;
   comment?: string;
+  parentUniqueId?: string;
+  addonPerUnitQty?: number;
 }
 
 export interface PaymentMode {
@@ -166,6 +168,7 @@ interface POSStore extends POSState {
   removeFromOrder: (uniqueId: string) => Promise<void>;
   updateQuantity: (uniqueId: string, quantity: number) => Promise<void>;
   clearOrder: () => Promise<void>;
+  restoreOrders: (items: OrderItem[]) => void;
   setSelectedCategory: (category: string) => void;
   setSearchQuery: (query: string) => void;
   setSelectedCustomer: (customer: Customer | null) => void;
@@ -226,12 +229,65 @@ interface POSStore extends POSState {
   setShowVoluntaryClosing: (show: boolean) => void;
 }
 
-const generateUniqueId = (item: OrderItem): string => {
+const ADDON_COMMENT_PREFIXES = [
+  'Adicional p/',
+  'Add-on for',
+  'Supplément pour',
+  'إضافة لـ',
+];
+
+export function isLinkedAddonComment(comment?: string): boolean {
+  if (!comment) return false;
+  const trimmed = comment.trim();
+  return ADDON_COMMENT_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+}
+
+export function linkDraftAddonLines(items: OrderItem[]): OrderItem[] {
+  let currentParent: OrderItem | null = null;
+  return items.map((item) => {
+    if (item.parentUniqueId) {
+      return item;
+    }
+    if (isLinkedAddonComment(item.comment) && currentParent?.uniqueId) {
+      const parentQty = currentParent.quantity > 0 ? currentParent.quantity : 1;
+      const perUnit = Math.max(
+        0.001,
+        Math.round((item.quantity / parentQty) * 1000) / 1000
+      );
+      return {
+        ...item,
+        parentUniqueId: currentParent.uniqueId,
+        addonPerUnitQty: perUnit,
+      };
+    }
+    currentParent = item;
+    return item;
+  });
+}
+
+function stripAddonTokenFromParentComment(
+  parentComment: string | undefined,
+  addonName: string
+): string | undefined {
+  if (!parentComment) return parentComment;
+  const escaped = addonName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const tokenRegex = new RegExp(`^\\+\\d+(?:\\.\\d+)?x\\s+${escaped}$`, 'i');
+  const remaining = parentComment
+    .split('|')
+    .map((part) => part.trim())
+    .filter((part) => part && !tokenRegex.test(part));
+  return remaining.length > 0 ? remaining.join(' | ') : undefined;
+}
+
+export const generateOrderItemUniqueId = (item: OrderItem): string => {
   const variantId = item.selectedVariant?.id || 'default';
   const addonIds = item.selectedAddons?.map(addon => addon.id).sort().join('-') || 'no-addons';
   const commentStr = item.comment ? item.comment.trim() : '';
-  return `${item.id}-${variantId}-${addonIds}-${commentStr}`;
+  const parentRef = item.parentUniqueId ? `-p:${item.parentUniqueId}` : '';
+  return `${item.id}-${variantId}-${addonIds}-${commentStr}${parentRef}`;
 };
+
+const generateUniqueId = generateOrderItemUniqueId;
 
 const calculateItemPrice = (item: OrderItem): number => {
   const basePrice = item.selectedVariant?.price || item.price;
@@ -274,6 +330,20 @@ const getInitialTabsState = () => {
           name: typeof tab.name === 'string' ? tab.name.replace(/^(Order|Tab) /, 'Pedido ') : tab.name
         }));
         const activeState = data.activeTabState || {};
+        if (Array.isArray(activeState.activeOrders)) {
+          activeState.activeOrders = linkDraftAddonLines(activeState.activeOrders);
+        }
+        const rawHeldTabs = data.heldTabs || {};
+        const hydratedHeldTabs: Record<string, OrderTabState> = {};
+        for (const [tabId, tabData] of Object.entries(rawHeldTabs)) {
+          const typedTab = tabData as OrderTabState;
+          hydratedHeldTabs[tabId] = {
+            ...typedTab,
+            activeOrders: Array.isArray(typedTab.activeOrders)
+              ? linkDraftAddonLines(typedTab.activeOrders)
+              : [],
+          };
+        }
         if (activeState.selectedOrderType === 'Dine In' || activeState.selectedOrderType === 'Phone In') {
           activeState.selectedOrderType = DEFAULT_ORDER_TYPE;
           activeState.selectedTable = null;
@@ -282,7 +352,7 @@ const getInitialTabsState = () => {
           tabOrder: correctedTabOrder,
           activeTabId: data.activeTabId,
           nextTabNumber: data.nextTabNumber,
-          heldTabs: data.heldTabs || {},
+          heldTabs: hydratedHeldTabs,
           deliveryAddress: '',
           deliveryFee: '',
           ...activeState
@@ -340,10 +410,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   currencySymbol: storage.getItem('currencySymbol') || 'R$',
   tableOrder: null,
   isInitializing: true,
-  isUpdatingOrder: false,
-  orderId: null,
   showVoluntaryClosing: false,
-  orderComment: '',
   noOfPax: 1,
   lastModifiedTime: null,
 
@@ -562,7 +629,22 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   removeFromOrder: async (uniqueId: string) => {
     try {
-      const newOrders = get().activeOrders.filter(item => item.uniqueId !== uniqueId);
+      const currentOrders = get().activeOrders;
+      const target = currentOrders.find(item => item.uniqueId === uniqueId);
+      let newOrders = currentOrders.filter(
+        item => item.uniqueId !== uniqueId && item.parentUniqueId !== uniqueId
+      );
+
+      if (target?.parentUniqueId) {
+        newOrders = newOrders.map((item) => {
+          if (item.uniqueId !== target.parentUniqueId) return item;
+          return {
+            ...item,
+            comment: stripAddonTokenFromParentComment(item.comment, target.item_name || target.name),
+          };
+        });
+      }
+
       set({ activeOrders: newOrders });
     } catch (error) {
       set({ error: 'Failed to remove item from cart' });
@@ -575,9 +657,27 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         throw new CartError(`Quantity must be between ${MIN_QUANTITY} and ${MAX_QUANTITY}`);
       }
 
-      const newOrders = get().activeOrders.map(item =>
-        item.uniqueId === uniqueId ? { ...item, quantity } : item
-      );
+      const currentOrders = get().activeOrders;
+      const target = currentOrders.find(item => item.uniqueId === uniqueId);
+      const oldParentQty = target?.quantity && target.quantity > 0 ? target.quantity : 1;
+
+      const newOrders = currentOrders.map(item => {
+        if (item.uniqueId === uniqueId) {
+          return { ...item, quantity };
+        }
+        if (item.parentUniqueId === uniqueId) {
+          const perUnit =
+            item.addonPerUnitQty && item.addonPerUnitQty > 0
+              ? item.addonPerUnitQty
+              : item.quantity / oldParentQty;
+          const nextChildQty = Math.min(
+            MAX_QUANTITY,
+            Math.max(0.001, Math.round(perUnit * quantity * 1000) / 1000)
+          );
+          return { ...item, quantity: nextChildQty, addonPerUnitQty: perUnit };
+        }
+        return item;
+      });
       set({ activeOrders: newOrders });
     } catch (error) {
       if (error instanceof CartError) {
@@ -601,6 +701,10 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     } catch (error) {
       set({ error: 'Failed to clear cart' });
     }
+  },
+
+  restoreOrders: (items: OrderItem[]) => {
+    set({ activeOrders: items });
   },
 
   setSelectedCategory: (category) => set({ selectedCategory: category }),
@@ -754,9 +858,11 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   },
 
   getItemQuantityFromCart: (item: MenuItem): number => {
-    const uniqueId = generateUniqueId(item as OrderItem);
-    const cartItem = get().activeOrders.find(orderItem => orderItem.uniqueId === uniqueId);
-    return cartItem?.quantity || 0;
+    return get()
+      .activeOrders.filter(
+        (orderItem) => orderItem.id === item.id && !orderItem.parentUniqueId
+      )
+      .reduce((sum, orderItem) => sum + orderItem.quantity, 0);
   },
 
   loadTableOrder: async (table: string) => {
@@ -788,9 +894,11 @@ export const usePOSStore = create<POSStore>((set, get) => ({
           } as OrderItem;
         });
 
+        const linkedItems = linkDraftAddonLines(orderItems);
+
         set({
           tableOrder: response,
-          activeOrders: orderItems,
+          activeOrders: linkedItems,
           selectedCustomer: order.customer ? {
             id: order.customer,
             name: order.customer_name,
@@ -798,7 +906,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
           } : null,
           isUpdatingOrder: true,
           orderId: order.name,
-          originalCartHash: generateCartHash({ activeOrders: orderItems, selectedCustomer: order.customer ? { id: order.customer } as any : null, orderComment: '' }),
+          originalCartHash: generateCartHash({ activeOrders: linkedItems, selectedCustomer: order.customer ? { id: order.customer } as any : null, orderComment: '' }),
           noOfPax: order.no_of_pax || 1,
           lastModifiedTime: order.modified || null,
           orderComment: order.custom_comments || '',
@@ -1153,6 +1261,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     const draftComments = draft.comments ?? '';
     const draftAddress = draft.deliveryAddress ?? draft.customer?.address ?? '';
     const draftFee = draft.deliveryFee ?? '';
+    const linkedDraftItems = linkDraftAddonLines(draft.items);
 
     set({
       activeTabId: newTabId,
@@ -1160,7 +1269,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       nextTabNumber: state.nextTabNumber + 1,
       heldTabs: { ...state.heldTabs, [state.activeTabId]: currentTabState },
       // Populate the new tab with the draft order's data
-      activeOrders: draft.items,
+      activeOrders: linkedDraftItems,
       selectedCustomer: draft.customer,
       selectedOrderType: draft.orderType,
       selectedTable: draft.table,
@@ -1173,7 +1282,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       deliveryFee: draftFee,
       lastModifiedTime: draft.lastModifiedTime ?? null,
       originalCartHash: generateCartHash({
-        activeOrders: draft.items,
+        activeOrders: linkedDraftItems,
         selectedCustomer: draft.customer,
         orderComment: draftComments,
         deliveryAddress: draftAddress,

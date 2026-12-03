@@ -73,7 +73,16 @@
     "delivery_address_placeholder": "Street, number, apartment / landmark...",
     "delivery_fee": "Delivery Fee",
     "delivery_fee_placeholder": "Fee",
-    "free_delivery": "Free"
+    "free_delivery": "Free",
+    "remove_item": "Remove item",
+    "decrease_qty": "Decrease quantity",
+    "increase_qty": "Increase quantity",
+    "clear_confirm_title": "Clear bag?",
+    "clear_confirm_description": "All items in this tab will be removed. Do you want to continue?",
+    "clear_confirm_action": "Yes, clear bag",
+    "cleared_undo_toast": "Bag cleared.",
+    "undo_action": "Undo",
+    "linked_addon_badge": "Linked add-on"
   },
   "order": {
     "select_to_view": "Select an order to view details",
@@ -306,7 +315,8 @@
     },
     "discount_amount_exceeds_total": "Discount amount cannot exceed the order subtotal",
     "enter_delivery_address": "Please enter the delivery address before proceeding",
-    "realtime_site_not_set": "Site name is not set. Socket cannot be initialized."
+    "realtime_site_not_set": "Site name is not set. Socket cannot be initialized.",
+    "unknown_kot_error": "An unexpected kitchen ticket error occurred."
   },
   "success": {
     "order_cancelled": "Order cancelled successfully",
@@ -600,10 +610,22 @@
     "remove_description": "This tab contains items. Do you want to discard it?",
     "remove_confirm": "Discard",
     "unsaved_title": "Unsaved Changes",
-    "unsaved_description": "This order has unsaved changes. Please save or revert before closing."
+    "unsaved_description": "This order has unsaved changes. Would you like to return to the order or discard changes and close the tab?",
+    "back_to_order": "Back to order",
+    "discard_and_close": "Discard changes & close"
   },
   "aggregator": {
     "loading": "Loading aggregators...",
     "select_placeholder": "Select an aggregator"
+  },
+  "auth_guard": {
+    "access_denied_title": "Access denied",
+    "config_error_title": "POS Profile not found",
+    "config_error_desc": "Your account does not have a POS Profile configured for this branch. Retry or sign in with another user.",
+    "permission_title": "Permission required",
+    "permission_desc": "Your account does not have permission to access the POS.",
+    "required_roles": "Required roles: {{roles}}",
+    "recheck_permissions": "Try again",
+    "logout_switch_user": "Log out / Switch user"
   }
 }
