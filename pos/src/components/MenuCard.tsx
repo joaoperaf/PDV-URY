@@ -39,18 +39,18 @@ const MenuCard: FC<MenuCardProps> = ({
         variant="ghost"
         onClick={disabled ? undefined : onAdd}
         disabled={disabled}
-        className="flex min-h-0 flex-1 flex-col text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
+        className="flex w-full min-h-0 flex-1 flex-col items-stretch justify-start p-0 text-start whitespace-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-inset"
         aria-label={`${t('menu.add_item')}: ${name}`}
       >
       {quantityInCart > 0 && (
-        <span className="absolute start-2 top-2 z-10 inline-flex min-h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2 text-sm font-bold text-primary-foreground shadow-sm">
+        <span className="absolute start-2 top-2 z-10 inline-flex min-h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2 text-sm font-bold text-primary-foreground shadow-sm tabular-nums">
           {quantityInCart}
           <span className="sr-only"> {t('menu.in_cart')}</span>
         </span>
       )}
 
       {/* Image section - fixed height */}
-      <div className="h-24">
+      <div className="h-24 w-full">
         {item_image ? (
           <img
             src={item_image}
@@ -111,11 +111,11 @@ const MenuCard: FC<MenuCardProps> = ({
         variant="outline"
         onClick={disabled ? undefined : onOpenOptions}
         disabled={disabled}
-        className="absolute end-2 top-2 inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-md bg-white/95 px-2 text-xs font-medium text-gray-700 shadow-sm ring-1 ring-gray-200 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+        className="absolute end-2 top-2 inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg bg-white/95 px-2.5 text-xs font-semibold text-gray-800 shadow-sm ring-1 ring-gray-200 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
         aria-label={`${t('menu.open_options')}: ${name}`}
         title={t('menu.open_options')}
       >
-        <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+        <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only sm:not-sr-only">{t('menu.options')}</span>
       </Button>
     </article>

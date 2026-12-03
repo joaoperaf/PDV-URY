@@ -1,6 +1,10 @@
 import React, { useState, useEffect, ChangeEvent } from 'react';
 import { X, Plus, Minus, Flame, Check } from 'lucide-react';
-import { OrderItem, usePOSStore } from '../store/pos-store';
+import {
+  OrderItem,
+  generateOrderItemUniqueId,
+  usePOSStore,
+} from '../store/pos-store';
 import { cn, Button, Dialog, DialogContent, Input } from '@ury/ui';
 import { formatCurrency, db, flt } from '@ury/core';
 import { t } from '../i18n';
@@ -18,11 +22,22 @@ interface Addon {
   category?: 'sides' | 'drinks' | 'desserts';
 }
 
+interface FrappeItemLinkEntry {
+  item: string;
+}
+
+interface FrappeItemDoc {
+  image?: string;
+  custom_pos_add_on_items?: FrappeItemLinkEntry[];
+  custom_pos_item_variants?: FrappeItemLinkEntry[];
+}
+
 interface ProductDialogProps {
   onClose: () => void;
   editMode?: boolean;
   initialVariant?: Variant;
   initialAddons?: Array<Omit<Addon, 'category'>>;
+  initialAddonQuantities?: Record<string, number>;
   initialQuantity?: number;
   itemToReplace?: OrderItem;
 }
@@ -59,6 +74,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
   onClose,
   editMode = false,
   initialAddons = [],
+  initialAddonQuantities,
   initialQuantity,
   itemToReplace,
 }) => {
@@ -70,7 +86,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
     menuItems,
   } = usePOSStore();
 
-  const [itemDoc, setItemDoc] = useState<any | null>(null);
+  const [itemDoc, setItemDoc] = useState<FrappeItemDoc | null>(null);
   const [isItemLoading, setIsItemLoading] = useState(false);
 
   const donenessOptions = DONENESS_KEYS.map((key) => ({
@@ -86,6 +102,9 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
   const [selectedDoneness, setSelectedDoneness] = useState<string>('');
   const [selectedQuickNotes, setSelectedQuickNotes] = useState<string[]>([]);
   const [addonQuantities, setAddonQuantities] = useState<Record<string, number>>(() => {
+    if (initialAddonQuantities && Object.keys(initialAddonQuantities).length > 0) {
+      return { ...initialAddonQuantities };
+    }
     const map: Record<string, number> = {};
     for (const addon of initialAddons) {
       map[addon.id] = (map[addon.id] || 0) + 1;
@@ -101,31 +120,40 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
   useEffect(() => {
     if (!selectedItem) return;
 
-    if (editMode && itemToReplace?.comment) {
-      const donenessLabels = donenessOptions.map((d) => d.label);
-      const quickLabels = quickNoteOptions.map((q) => q.label);
-      const parts = itemToReplace.comment
-        .split('|')
-        .map((p) => p.trim())
-        .filter(Boolean);
-
-      let foundDoneness = '';
-      const foundQuick: string[] = [];
-      const freeParts: string[] = [];
-
-      for (const part of parts) {
-        if (!foundDoneness && donenessLabels.includes(part)) {
-          foundDoneness = part;
-        } else if (quickLabels.includes(part)) {
-          foundQuick.push(part);
-        } else if (!part.startsWith('+')) {
-          freeParts.push(part);
-        }
+    if (editMode) {
+      if (initialAddonQuantities) {
+        setAddonQuantities({ ...initialAddonQuantities });
       }
+      if (itemToReplace?.comment) {
+        const donenessLabels = donenessOptions.map((d) => d.label);
+        const quickLabels = quickNoteOptions.map((q) => q.label);
+        const parts = itemToReplace.comment
+          .split('|')
+          .map((p) => p.trim())
+          .filter(Boolean);
 
-      setSelectedDoneness(foundDoneness);
-      setSelectedQuickNotes(foundQuick);
-      setComments(freeParts.join(' | '));
+        let foundDoneness = '';
+        const foundQuick: string[] = [];
+        const freeParts: string[] = [];
+
+        for (const part of parts) {
+          if (!foundDoneness && donenessLabels.includes(part)) {
+            foundDoneness = part;
+          } else if (quickLabels.includes(part)) {
+            foundQuick.push(part);
+          } else if (!part.startsWith('+')) {
+            freeParts.push(part);
+          }
+        }
+
+        setSelectedDoneness(foundDoneness);
+        setSelectedQuickNotes(foundQuick);
+        setComments(freeParts.join(' | '));
+      } else {
+        setSelectedDoneness('');
+        setSelectedQuickNotes([]);
+        setComments('');
+      }
     } else if (!editMode) {
       setQuantity('1');
       setSelectedDoneness('');
@@ -134,7 +162,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
       setComments('');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedItem?.item, editMode]);
+  }, [selectedItem?.item, editMode, itemToReplace?.uniqueId]);
 
   // Single fetch for Item doc (variants & add-ons)
   useEffect(() => {
@@ -145,7 +173,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
     }
     setIsItemLoading(true);
     db.getDoc('Item', selectedItem.item)
-      .then((doc: any) => {
+      .then((doc: FrappeItemDoc) => {
         setItemDoc(doc);
       })
       .catch(() => {
@@ -168,8 +196,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
       }))
     : Array.isArray(itemDoc?.custom_pos_add_on_items)
       ? itemDoc.custom_pos_add_on_items
-          .map((entry: any) => {
-            const menuAddon = menuItems.find((menuItem: any) => menuItem.item === entry.item);
+          .map((entry: FrappeItemLinkEntry) => {
+            const menuAddon = menuItems.find((menuItem) => menuItem.item === entry.item);
             return menuAddon
               ? {
                   id: menuAddon.item,
@@ -189,8 +217,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
     itemDoc?.custom_pos_item_variants
   )
     ? itemDoc.custom_pos_item_variants
-        .map((entry: any) => {
-          const menuVariant = menuItems.find((menuItem: any) => menuItem.item === entry.item);
+        .map((entry: FrappeItemLinkEntry) => {
+          const menuVariant = menuItems.find((menuItem) => menuItem.item === entry.item);
           return menuVariant
             ? {
                 id: menuVariant.item,
@@ -266,7 +294,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
   };
 
   const handleVariantClick = (variantId: string) => {
-    const menuVariant = menuItems.find((m: any) => m.item === variantId);
+    const menuVariant = menuItems.find((m) => m.item === variantId);
     if (menuVariant) {
       setSelectedItem(menuVariant);
     }
@@ -301,13 +329,16 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
 
     const mainOrderItem: OrderItem = {
       ...selectedItem,
+      parentUniqueId: undefined,
+      addonPerUnitQty: undefined,
       quantity: parsedQty,
       price: basePrice,
       comment: noteParts.length > 0 ? noteParts.join(' | ') : undefined,
     };
+    const resolvedParentUniqueId = generateOrderItemUniqueId(mainOrderItem);
     addToOrder(mainOrderItem);
 
-    // Add paid add-on items as linked lines so ERPNext Item Price bills accurately
+    // Add paid add-on items linked via parentUniqueId so editing/removing stays synchronized
     const parentLabel = selectedItem.item_name || selectedItem.name;
     chosenAddons.forEach((addon) => {
       const menuAddon = menuItems.find((item) => item.item === addon.id);
@@ -319,6 +350,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             quantity: totalAddonQty,
             price: addon.price,
             comment: addonComment,
+            parentUniqueId: resolvedParentUniqueId,
+            addonPerUnitQty: addon.qty,
           }
         : ({
             id: addon.id,
@@ -333,6 +366,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             special_dish: 0 as 0 | 1,
             tax_rate: 0,
             comment: addonComment,
+            parentUniqueId: resolvedParentUniqueId,
+            addonPerUnitQty: addon.qty,
           } as OrderItem);
       addToOrder(addonOrderItem);
     });
@@ -393,7 +428,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
             variant="ghost"
             size="icon"
             aria-label={t('common.close')}
-            className="h-9 w-9 shrink-0"
+            className="h-11 w-11 min-h-11 min-w-11 shrink-0"
           >
             <X className="w-5 h-5" />
           </Button>
@@ -499,11 +534,12 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
                           size="icon"
                           onClick={() => updateAddonQty(addon.id, -1)}
                           disabled={qty === 0}
-                          className="h-7 w-7 rounded-full"
+                          aria-label={`${t('cart.decrease_qty')}: ${addon.name}`}
+                          className="h-10 w-10 min-h-10 min-w-10 rounded-full"
                         >
-                          <Minus className="h-3.5 w-3.5" />
+                          <Minus className="h-4 w-4" />
                         </Button>
-                        <span className="w-5 text-center text-sm font-semibold tabular-nums">
+                        <span className="w-6 text-center text-sm font-semibold tabular-nums">
                           {qty}
                         </span>
                         <Button
@@ -511,9 +547,10 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
                           variant="outline"
                           size="icon"
                           onClick={() => updateAddonQty(addon.id, 1)}
-                          className="h-7 w-7 rounded-full"
+                          aria-label={`${t('cart.increase_qty')}: ${addon.name}`}
+                          className="h-10 w-10 min-h-10 min-w-10 rounded-full"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>
@@ -566,7 +603,8 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
               onClick={handleDecrement}
               variant="outline"
               size="icon"
-              className="h-9 w-9 rounded-full bg-white"
+              aria-label={t('cart.decrease_qty')}
+              className="h-11 w-11 min-h-11 min-w-11 rounded-full bg-white"
               disabled={numericQuantity <= 1}
             >
               <Minus className="h-4 w-4" />
@@ -582,14 +620,16 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
                   setQuantity('1');
                 }
               }}
-              className="w-14 h-9 bg-white text-center font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+              aria-label={t('product_dialog.quantity')}
+              className="w-14 h-11 bg-white text-center font-semibold tabular-nums [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
             />
             <Button
               type="button"
               onClick={handleIncrement}
               variant="outline"
               size="icon"
-              className="h-9 w-9 rounded-full bg-white"
+              aria-label={t('cart.increase_qty')}
+              className="h-11 w-11 min-h-11 min-w-11 rounded-full bg-white"
             >
               <Plus className="h-4 w-4" />
             </Button>

@@ -71,7 +71,16 @@
         "delivery_address_placeholder": "الشارع، الرقم، الحي...",
         "delivery_fee": "رسوم التوصيل",
         "delivery_fee_placeholder": "الرسوم",
-        "free_delivery": "مجاني"
+        "free_delivery": "مجاني",
+        "remove_item": "إزالة الصنف",
+        "decrease_qty": "تقليل الكمية",
+        "increase_qty": "زيادة الكمية",
+        "clear_confirm_title": "إفراغ السلة؟",
+        "clear_confirm_description": "سيتم حذف جميع الأصناف في هذا التبويب. هل تريد المتابعة؟",
+        "clear_confirm_action": "نعم، إفراغ السلة",
+        "cleared_undo_toast": "تم إفراغ السلة.",
+        "undo_action": "تراجع",
+        "linked_addon_badge": "إضافة مرتبطة"
     },
     "order": {
         "select_to_view": "حدد طلبًا لعرض التفاصيل",
@@ -185,7 +194,8 @@
         "order_sync_failed": "تعذرت مزامنة هذا الطلب. يرجى إعادة تحميل الصفحة والمحاولة مرة أخرى.",
         "discount_amount_exceeds_total": "لا يمكن أن يتجاوز مبلغ الخصم المجموع الفرعي للطلب",
         "enter_delivery_address": "يرجى إدخال عنوان التوصيل قبل المتابعة",
-        "realtime_site_not_set": "اسم الموقع غير محدد. تعذر تهيئة الاتصال المباشر."
+        "realtime_site_not_set": "اسم الموقع غير محدد. تعذر تهيئة الاتصال المباشر.",
+        "unknown_kot_error": "حدث خطأ غير متوقع في طلب المطبخ."
     },
     "success": {
         "order_cancelled": "تم إلغاء الطلب بنجاح",
@@ -394,7 +404,9 @@
         "remove_description": "يحتوي هذا الطلب على عناصر. هل تريد تجاهله؟",
         "remove_confirm": "تجاهل",
         "unsaved_title": "تغييرات غير محفوظة",
-        "unsaved_description": "يحتوي هذا الطلب على تغييرات غير محفوظة."
+        "unsaved_description": "يحتوي هذا الطلب على تغييرات غير محفوظة. هل تريد العودة إلى الطلب أم تجاهل التغييرات وإغلاق التبويب؟",
+        "back_to_order": "العودة إلى الطلب",
+        "discard_and_close": "تجاهل التغييرات وإغلاق"
     },
     "pos_opening": {
         "cash_drawer_label": "الرصيد النقدي الافتتاحي في الدرج",
@@ -403,5 +415,15 @@
     "aggregator": {
         "loading": "جاري تحميل المنصات...",
         "select_placeholder": "اختر منصة التوصيل"
+    },
+    "auth_guard": {
+        "access_denied_title": "تم رفض الوصول",
+        "config_error_title": "لم يتم العثور على ملف نقطة البيع",
+        "config_error_desc": "لا يوجد ملف نقطة بيع مرتبط بحسابك. حاول مجدداً أو بدّل المستخدم.",
+        "permission_title": "صلاحية مطلوبة",
+        "permission_desc": "لا يملك حسابك صلاحية الوصول إلى نقطة البيع.",
+        "required_roles": "الأدوار المطلوبة: {{roles}}",
+        "recheck_permissions": "إعادة المحاولة",
+        "logout_switch_user": "تسجيل الخروج / تبديل المستخدم"
     }
 }

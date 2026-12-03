@@ -73,7 +73,16 @@
     "delivery_address_placeholder": "Rua, número, bairro / complemento...",
     "delivery_fee": "Taxa de Entrega",
     "delivery_fee_placeholder": "Taxa R$",
-    "free_delivery": "Grátis"
+    "free_delivery": "Grátis",
+    "remove_item": "Remover item",
+    "decrease_qty": "Diminuir quantidade",
+    "increase_qty": "Aumentar quantidade",
+    "clear_confirm_title": "Limpar sacola?",
+    "clear_confirm_description": "Todos os itens adicionados nesta aba serão removidos. Deseja continuar?",
+    "clear_confirm_action": "Sim, limpar sacola",
+    "cleared_undo_toast": "Sacola limpa.",
+    "undo_action": "Desfazer",
+    "linked_addon_badge": "Adicional vinculado"
   },
   "order": {
     "select_to_view": "Selecione um pedido para ver os detalhes",
@@ -306,7 +315,8 @@
     },
     "discount_amount_exceeds_total": "O desconto em R$ não pode ultrapassar o subtotal do pedido",
     "enter_delivery_address": "Informe o endereço de entrega antes de finalizar",
-    "realtime_site_not_set": "Nome do site não definido. Não foi possível iniciar a conexão em tempo real."
+    "realtime_site_not_set": "Nome do site não definido. Não foi possível iniciar a conexão em tempo real.",
+    "unknown_kot_error": "Ocorreu um erro inesperado na comanda da cozinha."
   },
   "success": {
     "order_cancelled": "Pedido cancelado com sucesso",
@@ -600,10 +610,22 @@
     "remove_description": "Esta aba contém itens. Deseja descartar o pedido em andamento?",
     "remove_confirm": "Descartar",
     "unsaved_title": "Alterações não salvas",
-    "unsaved_description": "Este pedido possui alterações não salvas. Salve ou reverta antes de fechar a aba."
+    "unsaved_description": "Este pedido possui alterações não salvas. Deseja voltar ao pedido ou descartar as alterações e fechar a aba?",
+    "back_to_order": "Voltar ao pedido",
+    "discard_and_close": "Descartar alterações e fechar"
   },
   "aggregator": {
     "loading": "Carregando canais...",
     "select_placeholder": "Selecionar canal / app"
+  },
+  "auth_guard": {
+    "access_denied_title": "Acesso negado",
+    "config_error_title": "Perfil de PDV não encontrado",
+    "config_error_desc": "Sua conta ainda não possui um Perfil de PDV configurado para esta loja. Tente novamente ou entre com outro usuário.",
+    "permission_title": "Permissão necessária",
+    "permission_desc": "Sua conta não possui permissão para acessar o frente de caixa.",
+    "required_roles": "Perfis aceitos: {{roles}}",
+    "recheck_permissions": "Tentar novamente",
+    "logout_switch_user": "Sair / Trocar usuário"
   }
 }
