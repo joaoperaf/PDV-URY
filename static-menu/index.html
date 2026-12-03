@@ -161,7 +161,6 @@
               <select id="checkout-payment" name="payment">
                 <option value="PIX">PIX</option>
                 <option value="Cartão na entrega" id="card-payment-option">Cartão na entrega</option>
-                <option value="Dinheiro">Dinheiro</option>
               </select>
             </div>
 
@@ -178,7 +177,7 @@
               </div>
             </div>
 
-            <!-- Troco em Dinheiro -->
+            <!-- Troco em Dinheiro (desativado por padrão via ENABLE_CASH_CHANGE_PROMPT enquanto sem motoboy próprio) -->
             <div id="cash-payment-box" class="payment-context-box cash-box" hidden>
               <div class="field">
                 <label for="checkout-change-for">Troco para quanto? (R$)</label>

@@ -1,6 +1,11 @@
 const CART_STORAGE_KEY = 'ury_public_menu_cart_v1';
 const CUSTOMER_STORAGE_KEY = 'ury_public_menu_customer_v1';
 
+// Operação inicial sem motoboy próprio: Dinheiro liberado apenas em Retirada no balcão
+// e campo "Troco para" desativado (altere para true quando ativar entrega própria).
+const ALLOW_CASH_ON_DELIVERY = false;
+const ENABLE_CASH_CHANGE_PROMPT = false;
+
 const state = {
   menu: null,
   category: 'Todos',
@@ -247,11 +252,15 @@ function restoreCustomerProfile() {
       );
       if (radio) radio.checked = true;
     }
+    syncPaymentOptionsForOrderType();
     if (saved.payment && $('checkout-payment')) {
+      const normalizedSavedPayment = String(saved.payment).startsWith('Cartão')
+        ? $('card-payment-option')?.value || saved.payment
+        : saved.payment;
       const hasOption = [...$('checkout-payment').options].some(
-        (opt) => opt.value === saved.payment
+        (opt) => opt.value === normalizedSavedPayment
       );
-      if (hasOption) $('checkout-payment').value = saved.payment;
+      if (hasOption) $('checkout-payment').value = normalizedSavedPayment;
     }
 
     state.hasSavedCustomer = Boolean(
@@ -1506,7 +1515,9 @@ function updateCashChangeFeedback() {
 
 function resolveChangeForSummaryAndApi() {
   const payment = $('checkout-payment')?.value || 'PIX';
-  if (payment !== 'Dinheiro') return { valid: true, summary: '', apiValue: undefined };
+  if (payment !== 'Dinheiro' || !ENABLE_CASH_CHANGE_PROMPT) {
+    return { valid: true, summary: '', apiValue: undefined };
+  }
 
   const noChange = Boolean($('checkout-no-change')?.checked);
   if (noChange) {
@@ -1555,9 +1566,10 @@ function syncPaymentUI() {
     pixKeyValue.textContent = key;
   }
 
+  const showCashChangeBox = isCash && ENABLE_CASH_CHANGE_PROMPT;
   if (cashBox) {
-    cashBox.hidden = !isCash;
-    if (isCash) {
+    cashBox.hidden = !showCashChangeBox;
+    if (showCashChangeBox) {
       renderCashPresets();
       updateCashChangeFeedback();
     } else {
@@ -1565,6 +1577,36 @@ function syncPaymentUI() {
     }
   }
   updateCheckoutSummary();
+}
+
+function syncPaymentOptionsForOrderType() {
+  const select = $('checkout-payment');
+  if (!select) return;
+  const isDelivery = currentOrderType() === 'delivery';
+  const cardOption = $('card-payment-option');
+  if (cardOption) {
+    const wasSelected = cardOption.selected;
+    const label = isDelivery ? 'Cartão na entrega' : 'Cartão na retirada';
+    cardOption.value = label;
+    cardOption.textContent = label;
+    if (wasSelected) select.value = label;
+  }
+
+  const allowCash = !isDelivery || ALLOW_CASH_ON_DELIVERY;
+  const existingCashOption = select.querySelector('option[value="Dinheiro"]');
+  if (allowCash) {
+    if (!existingCashOption) {
+      const cashOpt = document.createElement('option');
+      cashOpt.value = 'Dinheiro';
+      cashOpt.id = 'cash-payment-option';
+      cashOpt.textContent = 'Dinheiro';
+      select.appendChild(cashOpt);
+    }
+  } else if (existingCashOption) {
+    const wasCash = select.value === 'Dinheiro';
+    existingCashOption.remove();
+    if (wasCash) select.value = 'PIX';
+  }
 }
 
 function syncOrderTypeUI() {
@@ -1576,7 +1618,6 @@ function syncOrderTypeUI() {
   const phoneReqBadge = $('phone-req-badge');
   const phoneOptBadge = $('phone-opt-badge');
   const pickupHint = $('pickup-hint');
-  const cardOption = $('card-payment-option');
 
   if (addressWrap) addressWrap.hidden = !isDelivery;
   if (streetInput) streetInput.required = isDelivery;
@@ -1599,13 +1640,14 @@ function syncOrderTypeUI() {
       : 'Você retira o pedido direto no balcão da loja.';
   }
 
-  if (cardOption) {
-    const wasSelected = cardOption.selected;
-    const label = isDelivery ? 'Cartão na entrega' : 'Cartão na retirada';
-    cardOption.value = label;
-    cardOption.textContent = label;
-    if (wasSelected && $('checkout-payment')) $('checkout-payment').value = label;
+  const notesInput = $('checkout-notes');
+  if (notesInput) {
+    notesInput.placeholder = isDelivery
+      ? 'Ex.: interfone quebrado, tocar campainha...'
+      : 'Ex.: passo para retirar em 20 min, guardanapo extra...';
   }
+
+  syncPaymentOptionsForOrderType();
 
   $('checkout-form')
     ?.querySelectorAll('.type-choice')
@@ -1616,9 +1658,7 @@ function syncOrderTypeUI() {
 
   if ($('cart-total')) $('cart-total').textContent = formattedTotalWithFeeHint();
   if ($('floating-total')) $('floating-total').textContent = money(total());
-  renderCashPresets();
-  updateCashChangeFeedback();
-  updateCheckoutSummary();
+  syncPaymentUI();
 }
 
 function composeStructuredAddress() {
@@ -1877,7 +1917,7 @@ async function registerPublicPreOrder({
         neighborhood: isPickup ? undefined : neighborhood,
         complement: isPickup ? undefined : complement || undefined,
         payment_method: payment,
-        change_for: payment === 'Dinheiro' ? changeFor : undefined,
+        change_for: payment === 'Dinheiro' && ENABLE_CASH_CHANGE_PROMPT ? changeFor : undefined,
         order_notes: notes || undefined,
         client_order_id: getOrCreateClientOrderId(),
       }),
