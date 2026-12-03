@@ -8,8 +8,30 @@
   "whatsapp_phone": "(11) 98888-7777",
   "deliveryFee": 0.0,
   "delivery_fee": 0.0,
+  "deliveryFeeMode": "to_combine",
+  "delivery_fee_mode": "to_combine",
+  "pixKey": "",
+  "pix_key": "",
+  "storeAddress": "",
+  "store_address": "",
+  "storeStatus": {
+    "isOpen": true,
+    "mode": "open",
+    "openingTime": "",
+    "closingTime": "",
+    "hoursLabel": "",
+    "label": "Aberto para pedidos"
+  },
+  "store_status": {
+    "isOpen": true,
+    "mode": "open",
+    "openingTime": "",
+    "closingTime": "",
+    "hoursLabel": "",
+    "label": "Aberto para pedidos"
+  },
   "currency": "BRL",
-  "updatedAt": "2026-11-29T21:55:41.465208",
+  "updatedAt": "2026-12-03T17:40:51.879097",
   "categories": [
     {
       "id": "Main Course",
