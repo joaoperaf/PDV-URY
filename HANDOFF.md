@@ -82,6 +82,20 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-03] — Issue #52: Edição de Abas/Adicionais, Alvos de Toque `>= 44px`, Proteção na Sacola e Recuperação no `AuthGuard` (`/pos`)
+- **Status: IMPLEMENTADO NA BRANCH `feat/issue-52-pos-cart-tabs-a11y` (aguardando revisão para merge/push na `version-2`).**
+- **Destravamento de abas com alterações não salvas (`pos/src/components/OrderTabs.tsx`):**
+  - Ao fechar (`×`) uma aba de pedido salvo com alterações pendentes (`closeActionType === 'unsaved'`), o modal agora oferece **Voltar ao pedido** e **Descartar alterações e fechar** (antes exibia apenas *Cancelar*, prendendo o operador).
+- **Vínculo de adicionais pagos ao item pai (`pos-store.ts`, `ProductDialog.tsx`, `OrderPanel.tsx`):**
+  - Adicionais pagos agora recebem `parentUniqueId` e `addonPerUnitQty` (inclusive ao reabrir rascunhos salvos em `openDraftOrderInNewTab`, `loadTableOrder` e hidratação do `localStorage`).
+  - Editar um item pai reidrata seus adicionais no `ProductDialog`; alterar quantidade (`−`/`+`) ou remover o item pai na sacola atualiza/remove seus adicionais vinculados automaticamente sem duplicar cobrança nem deixar linhas órfãs (e remover um adicional individual também limpa o token `+Nx` do comentário do pai).
+- **Alvos de toque seguros (`>= 40–44px`) e proteção em *Limpar pedido* (`OrderPanel.tsx`, `OrderTabs.tsx`, `MenuCard.tsx`, `ProductDialog.tsx`):**
+  - Controles `−`/`+`, `Editar`, `Remover (Lixeira)`, `Obs.`, abas (`×` / `+`) e botão `Opções` dos cards elevados para `40–44px`, separando os botões `−`/`+` do ícone de Lixeira em linhas distintas.
+  - Clicar em **Limpar pedido** exige confirmação em modal e oferece banner de **Desfazer (6s)** para restaurar a sacola em 1 toque.
+- **Recuperação de acesso e builds sincronizados (`AuthGuard.tsx`, `KotAlertListener.tsx`):**
+  - `AuthGuard.tsx` padronizado com `<StateMessage>`, zero emojis e botões **Tentar novamente** + **Sair / Trocar usuário** (eliminando tela presa em contas sem Perfil de PDV), e fallback traduzido em `KotAlertListener.tsx`.
+  - `pos/` e `frontend/` recompilados (`ury/public/pos` + `ury/www/pos.html` e `ury/public/ury` + `ury/www/ury.html`).
+
 ### [2026-12-03] — Issue #51: Blindagem da Cozinha KDS (`/pos/kitchen`) — Cancelamento pelo Perfil Cozinha, Fim do N+1 e Escala de Leitura a 2m + Modo Escuro
 - **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (12 unit tests, TypeScript, build, detector visual e verificação em Chrome headless com `0` erros de console).**
 - **Confirmação de cancelamento liberada para Cozinha (`ury/ury/api/ury_kot_display.py`, `ury/translations/pt-BR.csv`, `ury/translations/pt.csv`):**
@@ -487,7 +501,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Issue `#51` (KDS `/pos/kitchen`, absorvendo `#6`, `#7` e `#12`) concluída e mergeada na `version-2`; próximas na fila P1: `#52` (`/pos` sacola/abas/adicionais) e `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguidas de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** `#51` concluída e mergeada (PR #57); `#52` (`/pos` sacola/abas/adicionais) implementada em `feat/issue-52-pos-cart-tabs-a11y` aguardando revisão; próxima P1: `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguida de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.
