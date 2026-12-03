@@ -300,6 +300,12 @@ def _read_restaurant_for_branch(branch_name: str) -> dict:
         "whatsapp_phone",
         "contact_phone",
         "default_delivery_fee",
+        "delivery_fee_mode",
+        "pix_key",
+        "digital_menu_status",
+        "opening_time",
+        "closing_time",
+        "operating_hours_label",
         "store_address",
         "tax_id",
     ):
@@ -330,6 +336,17 @@ def _read_restaurant_for_branch(branch_name: str) -> dict:
     if store_name.strip().lower() == "pericles burger":
         store_name = "Péricles Burger"
 
+    fee_val = flt(row.get("default_delivery_fee") or 0, 2)
+    raw_fee_mode = (row.get("delivery_fee_mode") or "").strip().lower()
+    if raw_fee_mode in ("fixed", "free", "to_combine"):
+        fee_mode = "to_combine" if (raw_fee_mode == "fixed" and fee_val <= 0) else raw_fee_mode
+    else:
+        fee_mode = "fixed" if fee_val > 0 else "to_combine"
+
+    raw_menu_status = (row.get("digital_menu_status") or "open").strip().lower()
+    if raw_menu_status not in ("auto", "open", "closed"):
+        raw_menu_status = "open"
+
     return {
         "branch_id": branch_name,
         "restaurant_id": row.get("name") or "",
@@ -337,7 +354,13 @@ def _read_restaurant_for_branch(branch_name: str) -> dict:
         "store_name": store_name,
         "whatsapp_phone": (row.get("whatsapp_phone") or "").strip(),
         "contact_phone": (row.get("contact_phone") or company_phone or "").strip(),
-        "default_delivery_fee": flt(row.get("default_delivery_fee") or 0, 2),
+        "default_delivery_fee": fee_val,
+        "delivery_fee_mode": fee_mode,
+        "pix_key": (row.get("pix_key") or "").strip(),
+        "digital_menu_status": raw_menu_status,
+        "opening_time": (row.get("opening_time") or "").strip(),
+        "closing_time": (row.get("closing_time") or "").strip(),
+        "operating_hours_label": (row.get("operating_hours_label") or "").strip(),
         "store_address": (row.get("store_address") or "").strip(),
         "tax_id": (row.get("tax_id") or company_tax_id or "").strip(),
         "active_menu": row.get("active_menu") or "",
@@ -382,6 +405,12 @@ def save_store_settings(
     whatsapp_phone: str = "",
     contact_phone: str = "",
     default_delivery_fee=0,
+    delivery_fee_mode: str | None = None,
+    pix_key: str | None = None,
+    digital_menu_status: str | None = None,
+    opening_time: str | None = None,
+    closing_time: str | None = None,
+    operating_hours_label: str | None = None,
     store_address: str = "",
     tax_id: str = "",
 ) -> dict:
@@ -442,6 +471,24 @@ def save_store_settings(
             updates["contact_phone"] = cleaned_phone
         if _has_column("URY Restaurant", "default_delivery_fee"):
             updates["default_delivery_fee"] = parsed_fee
+        if delivery_fee_mode is not None and _has_column("URY Restaurant", "delivery_fee_mode"):
+            normalized_fee_mode = str(delivery_fee_mode).strip().lower()
+            if normalized_fee_mode not in ("fixed", "free", "to_combine"):
+                normalized_fee_mode = "fixed" if parsed_fee > 0 else "to_combine"
+            updates["delivery_fee_mode"] = normalized_fee_mode
+        if pix_key is not None and _has_column("URY Restaurant", "pix_key"):
+            updates["pix_key"] = str(pix_key).strip()[:140]
+        if digital_menu_status is not None and _has_column("URY Restaurant", "digital_menu_status"):
+            norm_status = str(digital_menu_status).strip().lower()
+            if norm_status not in ("auto", "open", "closed"):
+                norm_status = "open"
+            updates["digital_menu_status"] = norm_status
+        if opening_time is not None and _has_column("URY Restaurant", "opening_time"):
+            updates["opening_time"] = str(opening_time).strip()[:10]
+        if closing_time is not None and _has_column("URY Restaurant", "closing_time"):
+            updates["closing_time"] = str(closing_time).strip()[:10]
+        if operating_hours_label is not None and _has_column("URY Restaurant", "operating_hours_label"):
+            updates["operating_hours_label"] = str(operating_hours_label).strip()[:120]
         if _has_column("URY Restaurant", "store_address"):
             updates["store_address"] = cleaned_address
         if _has_column("URY Restaurant", "tax_id"):

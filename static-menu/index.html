@@ -4,27 +4,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Cardápio digital do Péricles Burger">
-    <title>Péricles Burger | Cardápio</title>
+    <title>Péricles Burger | Cardápio Digital</title>
     <link rel="icon" href="assets/logo-pericles-burger.png">
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
     <header class="hero">
       <div class="hero-content">
-        <span class="eyebrow">CARDÁPIO DIGITAL · PEDIDOS PELO WHATSAPP</span>
-        <img class="brand-logo" src="assets/logo-pericles-burger.png" alt="Péricles Burger">
-        <p>Escolha seus favoritos e envie o pedido pelo WhatsApp.</p>
+        <div id="store-status-pill" class="store-status-pill" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="store-status-text">Verificando funcionamento...</span>
+        </div>
+        <img class="brand-logo" src="assets/logo-pericles-burger.png" alt="Péricles Burger" width="340" height="112">
+        <p>Escolha seus favoritos, monte sua sacola sem pressa e finalize pelo WhatsApp.</p>
         <label class="search-shell">
           <span class="search-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="5.8"/><path d="M16.5 16.5l-3.4-3.4"/></svg>
           </span>
-          <input id="search" class="search" type="search" placeholder="Buscar no cardápio..." aria-label="Buscar no cardápio">
+          <input id="search" class="search" type="search" placeholder="Buscar hambúrguer, porção ou bebida..." aria-label="Buscar no cardápio">
         </label>
       </div>
     </header>
 
+    <div id="store-closed-banner" class="store-closed-banner" role="status" aria-live="polite" hidden></div>
+
     <section id="item-details" class="item-details" aria-hidden="true"></section>
-    <div class="menu-layout">
+    <div class="menu-layout" id="menu-page-shell">
       <nav id="categories" class="categories" aria-label="Categorias" aria-busy="true">
         <span class="skeleton-pill" aria-hidden="true"></span>
         <span class="skeleton-pill" aria-hidden="true"></span>
@@ -56,22 +61,45 @@
     </div>
 
     <button id="cart-backdrop" class="cart-backdrop" type="button" aria-label="Fechar pedido"></button>
-    <aside id="cart-panel" class="cart-panel" aria-label="Seu pedido" aria-hidden="true" inert>
+    <aside id="cart-panel" class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-panel-title" aria-hidden="true" inert>
       <div class="cart-heading">
-        <div>
-          <span class="panel-kicker">SEU PEDIDO</span>
-          <strong>Revise seu pedido</strong>
-          <span id="cart-count" aria-live="polite">0 itens</span>
+        <div class="cart-heading-main">
+          <div class="checkout-stepper" role="group" aria-label="Etapas do pedido">
+            <button type="button" id="step-btn-cart" class="step-pill active" aria-current="step">1. Sua sacola</button>
+            <span class="step-sep" aria-hidden="true">›</span>
+            <button type="button" id="step-btn-details" class="step-pill">2. Dados &amp; Pagamento</button>
+          </div>
+          <div class="cart-title-row">
+            <strong id="cart-panel-title">Sua sacola</strong>
+            <span id="cart-count" aria-live="polite">0 itens</span>
+          </div>
         </div>
         <button id="close-cart" class="icon-button" type="button" aria-label="Fechar pedido">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l10 10"/><path d="M15 5L5 15"/></svg>
         </button>
       </div>
-      <div class="cart-scroll">
+
+      <div class="cart-scroll" id="cart-scroll">
         <div id="order-sent-banner" class="order-sent-card" role="status" aria-live="polite" hidden></div>
-        <div id="cart-items" class="cart-items"></div>
-        <form id="checkout-form" novalidate>
-          <h2 class="checkout-title">Finalizar pedido</h2>
+
+        <!-- Passo 1: Revisão da Sacola -->
+        <div id="cart-step-view">
+          <div id="cart-items" class="cart-items"></div>
+          <div id="cart-step-meta" class="cart-step-meta" hidden>
+            <div class="cart-fee-preview" id="cart-fee-preview"></div>
+            <button type="button" id="clear-cart-btn" class="clear-cart-link">Esvaziar sacola</button>
+          </div>
+        </div>
+
+        <!-- Passo 2: Dados de Entrega & Pagamento -->
+        <form id="checkout-form" novalidate hidden>
+          <div class="step-back-bar">
+            <button type="button" id="back-to-cart-btn" class="back-step-button">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10H5"/><path d="M9.5 5.5L5 10l4.5 4.5"/></svg>
+              <span>Voltar à sacola</span>
+            </button>
+            <button type="button" id="clear-saved-customer" class="clear-saved-link" hidden>Limpar dados salvos</button>
+          </div>
 
           <fieldset class="checkout-group">
             <legend>Seus dados</legend>
@@ -81,13 +109,18 @@
               <small id="error-name" class="field-error" role="alert" hidden></small>
             </div>
             <div class="field">
-              <label for="checkout-phone">Telefone / WhatsApp <span class="field-opt">(opcional)</span></label>
-              <input id="checkout-phone" name="phone" type="tel" autocomplete="tel" placeholder="(11) 99999-9999">
+              <label for="checkout-phone">
+                Celular / WhatsApp
+                <span id="phone-req-badge" class="field-req" aria-hidden="true">*</span>
+                <span id="phone-opt-badge" class="field-opt" hidden>(opcional)</span>
+              </label>
+              <input id="checkout-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(11) 99999-9999" aria-describedby="error-phone">
+              <small id="error-phone" class="field-error" role="alert" hidden></small>
             </div>
           </fieldset>
 
           <fieldset class="checkout-group">
-            <legend>Entrega ou retirada</legend>
+            <legend>Como prefere receber?</legend>
             <div class="type-toggle">
               <label class="type-choice selected">
                 <input type="radio" name="type" value="delivery" checked>
@@ -98,11 +131,26 @@
                 <span>Retirada no balcão</span>
               </label>
             </div>
-            <div id="delivery-address-field" class="field">
-              <label for="checkout-address">Endereço de entrega <span class="field-req" aria-hidden="true">*</span></label>
-              <input id="checkout-address" name="address" required autocomplete="street-address" placeholder="Rua, número, bairro e complemento" aria-describedby="error-address">
-              <small id="error-address" class="field-error" role="alert" hidden></small>
+
+            <div id="delivery-address-field" class="address-fields-grid">
+              <div class="field">
+                <label for="checkout-street">Rua e número <span class="field-req" aria-hidden="true">*</span></label>
+                <input id="checkout-street" name="street" required autocomplete="address-line1" placeholder="Ex.: Rua das Flores, 120" aria-describedby="error-street">
+                <small id="error-street" class="field-error" role="alert" hidden></small>
+              </div>
+              <div class="field-row-split">
+                <div class="field">
+                  <label for="checkout-neighborhood">Bairro <span class="field-req" aria-hidden="true">*</span></label>
+                  <input id="checkout-neighborhood" name="neighborhood" required autocomplete="address-level3" placeholder="Ex.: Centro" aria-describedby="error-neighborhood">
+                  <small id="error-neighborhood" class="field-error" role="alert" hidden></small>
+                </div>
+                <div class="field">
+                  <label for="checkout-complement">Complemento <span class="field-opt">(opcional)</span></label>
+                  <input id="checkout-complement" name="complement" autocomplete="address-line2" placeholder="Apto, bloco, referência...">
+                </div>
+              </div>
             </div>
+
             <p id="pickup-hint" class="pickup-hint" hidden>Você retira o pedido direto no balcão da loja.</p>
           </fieldset>
 
@@ -113,12 +161,40 @@
               <select id="checkout-payment" name="payment">
                 <option value="PIX">PIX</option>
                 <option value="Cartão na entrega" id="card-payment-option">Cartão na entrega</option>
-                <option value="Dinheiro">Dinheiro</option>
               </select>
             </div>
+
+            <!-- Orientação PIX -->
+            <div id="pix-payment-box" class="payment-context-box pix-box">
+              <p class="payment-context-text">
+                <strong>Como pagar com PIX:</strong> envie o pedido pelo WhatsApp e mande o comprovante na conversa para iniciarmos o preparo.
+              </p>
+              <div id="pix-key-wrap" class="pix-key-wrap" hidden>
+                <div class="pix-key-copy-row">
+                  <span class="pix-key-label">Chave PIX: <strong id="pix-key-value"></strong></span>
+                  <button type="button" id="copy-pix-key" class="pix-copy-btn">Copiar chave</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Troco em Dinheiro (desativado por padrão via ENABLE_CASH_CHANGE_PROMPT enquanto sem motoboy próprio) -->
+            <div id="cash-payment-box" class="payment-context-box cash-box" hidden>
+              <div class="field">
+                <label for="checkout-change-for">Troco para quanto? (R$)</label>
+                <input id="checkout-change-for" name="change_for" inputmode="decimal" placeholder="Ex.: 100,00" aria-describedby="error-change">
+                <div id="cash-presets" class="cash-presets" role="group" aria-label="Sugestões de cédulas"></div>
+                <small id="change-calc-hint" class="change-calc-hint" hidden></small>
+                <small id="error-change" class="field-error" role="alert" hidden></small>
+              </div>
+              <label class="no-change-check">
+                <input type="checkbox" id="checkout-no-change" name="no_change">
+                <span>Não preciso de troco (tenho o valor exato)</span>
+              </label>
+            </div>
+
             <div class="field">
               <label for="checkout-notes">Observações gerais <span class="field-opt">(opcional)</span></label>
-              <textarea id="checkout-notes" name="notes" rows="2" placeholder="Ex.: interfone quebrado, troco para R$ 100..."></textarea>
+              <textarea id="checkout-notes" name="notes" rows="2" placeholder="Ex.: interfone quebrado, tocar campainha..."></textarea>
             </div>
           </fieldset>
 
@@ -126,18 +202,30 @@
           <div id="checkout-alert" class="checkout-alert" role="alert" hidden></div>
         </form>
       </div>
+
       <div class="cart-footer">
-        <div class="cart-total" aria-live="polite"><span>Total do pedido</span><strong id="cart-total">R$ 0,00</strong></div>
-        <button class="whatsapp-button" form="checkout-form" type="submit">
+        <div class="cart-total" aria-live="polite">
+          <span id="cart-total-label">Total do pedido</span>
+          <strong id="cart-total">R$ 0,00</strong>
+        </div>
+
+        <button id="continue-to-checkout" class="continue-checkout-button" type="button">
+          <span>Continuar para entrega</span>
+          <span class="cta-arrow" aria-hidden="true">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12"/><path d="M11 5l5 5-5 5"/></svg>
+          </span>
+        </button>
+
+        <button id="submit-whatsapp" class="whatsapp-button" form="checkout-form" type="submit" hidden>
           <span class="whatsapp-cta-label">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5a7.3 7.3 0 0 0-6.3 11l-.9 3.6 3.7-.9A7.3 7.3 0 1 0 10 2.5z"/><path d="M7.6 7.4c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.4c.1.2 0 .4-.1.6l-.4.5c.4.8 1.1 1.5 1.9 1.9l.5-.4c.2-.1.4-.2.6-.1l1.4.6c.3.1.4.3.4.5v.5c0 .3-.1.6-.5.8-.5.2-1.4.3-2.9-.4-1.7-.8-3-2.3-3.4-3.2-.4-.9-.2-1.5.2-2.7z"/></svg>
-            <span>Abrir WhatsApp e enviar pedido</span>
+            <span id="submit-whatsapp-label">Abrir WhatsApp e enviar pedido</span>
           </span>
           <span class="cta-arrow" aria-hidden="true">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10h12"/><path d="M11 5l5 5-5 5"/></svg>
           </span>
         </button>
-        <small class="whatsapp-hint">Abre o WhatsApp com o pedido montado para confirmar.</small>
+        <small id="cart-footer-hint" class="whatsapp-hint">Revise seus itens antes de informar o endereço.</small>
       </div>
     </aside>
 
@@ -146,7 +234,7 @@
     <button id="open-cart" class="floating-cart" type="button" aria-expanded="false">
       <span class="floating-cart-label">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h10l-.8 10.5H5.8L5 6z"/><path d="M7.5 6a2.5 2.5 0 0 1 5 0"/></svg>
-        <span>Ver pedido</span>
+        <span id="floating-cart-text">Ver pedido</span>
       </span>
       <strong id="floating-total">R$ 0,00</strong>
     </button>

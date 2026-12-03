@@ -16,6 +16,12 @@
   "whatsapp_phone",
   "contact_phone",
   "default_delivery_fee",
+  "delivery_fee_mode",
+  "pix_key",
+  "digital_menu_status",
+  "opening_time",
+  "closing_time",
+  "operating_hours_label",
   "store_address",
   "tax_id",
   "column_break_4",
@@ -136,6 +142,40 @@
    "fieldname": "default_delivery_fee",
    "fieldtype": "Currency",
    "label": "Default Delivery Fee"
+  },
+  {
+   "default": "fixed",
+   "fieldname": "delivery_fee_mode",
+   "fieldtype": "Select",
+   "label": "Delivery Fee Mode",
+   "options": "fixed\nfree\nto_combine"
+  },
+  {
+   "fieldname": "pix_key",
+   "fieldtype": "Data",
+   "label": "PIX Key"
+  },
+  {
+   "default": "open",
+   "fieldname": "digital_menu_status",
+   "fieldtype": "Select",
+   "label": "Digital Menu Status",
+   "options": "auto\nopen\nclosed"
+  },
+  {
+   "fieldname": "opening_time",
+   "fieldtype": "Data",
+   "label": "Opening Time"
+  },
+  {
+   "fieldname": "closing_time",
+   "fieldtype": "Data",
+   "label": "Closing Time"
+  },
+  {
+   "fieldname": "operating_hours_label",
+   "fieldtype": "Data",
+   "label": "Operating Hours Label"
   },
   {
    "fieldname": "store_address",

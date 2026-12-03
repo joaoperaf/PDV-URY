@@ -82,6 +82,22 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-03] — Issue #53: Evolução do Fluxo de Compra e Conversão Real do Cardápio Digital (`/menu` e `/ury/branch`)
+- **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (9 unit tests, build `frontend/`, `impeccable detect` e E2E em Chrome headless).**
+- **Compra contínua sem interrupção (`static-menu/app.js`, `ury/public/static-menu/app.js`):**
+  - Removida a abertura automática da sacola a cada item incluído (mantida apenas ao salvar edição de um item já na sacola), exibindo confirmação acessível e destaque pulsante na barra inferior (`Ver pedido (N) · R$ ...`).
+  - Itens simples sem ponto da carne nem adicionais (ex.: bebidas) adicionam `1x` direto na sacola ao tocar em `+ Adicionar`, mantendo a abertura do modal de detalhes ao clicar no card caso o cliente queira escrever observação.
+- **Checkout dividido em 2 passos, Orientação PIX e Dinheiro exclusivo no Balcão (`index.html`, `ury/www/menu.html`, `styles.css`, `app.js`, `ury_print.py`):**
+  - Gaveta dividida em **1. Sua sacola** (revisão + *Continuar para entrega*) e **2. Dados & Pagamento** (*Voltar à sacola* + formulário enxuto + resumo + CTA WhatsApp).
+  - **Dinheiro / Troco (ajuste para lançamento sem motoboy próprio):** no `/menu`, a opção **Dinheiro** aparece apenas em **Retirada no balcão** (oculta em **Entrega** via `ALLOW_CASH_ON_DELIVERY = false`) e o bloco *Troco para quanto?* fica desativado por flag (`ENABLE_CASH_CHANGE_PROMPT = false`), preservando todo o suporte de cálculo/validação em `app.js`, `create_public_order` e destaque **TROCO PARA** no cupom térmico (`ury_print.py`) pronto para reativação imediata quando houver entrega própria.
+  - **PIX:** orienta o envio do comprovante na conversa e exibe a chave PIX cadastrada em `/ury/branch` com botão **Copiar chave** em 1 toque.
+- **Persistência em `localStorage`, endereço estruturado, máscara de celular e taxa transparente (`app.js`, `menu_sync.py`, `store_settings.py`, `BranchPage.tsx`):**
+  - Sacola (`ury_public_menu_cart_v1`, revalidando disponibilidade e preços atuais ao abrir) e dados do cliente recorrente (`ury_public_menu_customer_v1`, com botão *Limpar dados salvos*) salvos no navegador.
+  - Entrega separada em `Rua e número *`, `Bairro *` e `Complemento`, celular exigido na entrega com máscara `(DD) 9XXXX-XXXX` e política explícita de taxa (`Taxa fixa`, `Entrega grátis` ou `A combinar conforme bairro`) configurável em `/ury/branch`.
+- **Status Aberto/Fechado, transição do WhatsApp e idempotência (`menu_sync.py`, `ury_pos/api.py`, `app.js`, `test_public_menu_order.py`):**
+  - Cabeçalho do `/menu` exibe status de funcionamento em tempo real e bloqueia pré-pedidos com a loja fechada (no frontend e no backend).
+  - Janela auxiliar do WhatsApp exibe tela amigável *"Abrindo o WhatsApp..."* (em vez de `about:blank` branca) e `client_order_id` reaproveita/atualiza o mesmo `POS Invoice` `Draft` caso o cliente corrija endereço ou itens antes da cozinha iniciar.
+
 ### [2026-12-03] — Issue #52: Edição de Abas/Adicionais, Alvos de Toque `>= 44px`, Proteção na Sacola e Recuperação no `AuthGuard` (`/pos`)
 - **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (`tsc`, `eslint`, `impeccable detect`, builds de `pos/` e `frontend/` e verificação visual em Chrome headless).**
 - **Destravamento de abas com alterações não salvas (`pos/src/components/OrderTabs.tsx`):**
@@ -501,7 +517,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** `#51` (PR #57) e `#52` concluídas e mergeadas na `version-2`; próxima P1: `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguida de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário); próximas P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.

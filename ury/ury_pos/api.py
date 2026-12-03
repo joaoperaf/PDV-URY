@@ -1902,16 +1902,19 @@ def create_public_order(
     delivery_type="Delivery",
     address=None,
     neighborhood=None,
+    complement=None,
     payment_method=None,
     change_for=None,
     order_notes=None,
+    client_order_id=None,
 ):
-    """Create a public-menu order as an unpaid POS Invoice draft.
+    """Create or update a public-menu order as an unpaid POS Invoice draft.
 
     The customer still receives the formatted WhatsApp message, while the
     invoice remains in the POS Orders queue for staff confirmation/payment.
     Prices, add-ons, and store delivery fee are always resolved server-side.
     """
+    import re
     from frappe.utils import flt
     from ury.ury.doctype.ury_order.ury_order import (
         _apply_delivery_fee_tax,
@@ -1928,13 +1931,23 @@ def create_public_order(
 
     customer_name = (customer_name or "").strip()[:140]
     customer_phone = (customer_phone or "").strip()[:40]
-    clean_address = (address or "").strip()[:400]
-    if neighborhood and (neighborhood or "").strip():
+    base_street = (address or "").strip()[:260]
+    clean_complement = (complement or "").strip()[:120]
+    clean_neighborhood = (neighborhood or "").strip()[:120]
+
+    address_parts = [p for p in (base_street, clean_complement) if p]
+    clean_address = ", ".join(address_parts)
+    if clean_neighborhood:
         clean_address = (
-            f"{clean_address} — {(neighborhood or '').strip()}"
+            f"{clean_address} — {clean_neighborhood}"
             if clean_address
-            else (neighborhood or "").strip()
-        )[:400]
+            else clean_neighborhood
+        )
+    clean_address = clean_address[:400]
+
+    clean_client_order_id = re.sub(
+        r"[^a-zA-Z0-9_-]", "", str(client_order_id or "")
+    )[:48]
 
     if not customer_name:
         frappe.throw(_("Customer name is required."), frappe.ValidationError)
@@ -1956,10 +1969,96 @@ def create_public_order(
             payment_method=payment_method,
             change_for=change_for,
             order_notes=order_notes,
+            client_order_id=clean_client_order_id,
         )
     finally:
         if frappe.session.user != previous_user:
             frappe.set_user(previous_user)
+
+
+def _format_brl_value(amount: float) -> str:
+    from frappe.utils import flt
+
+    formatted = f"{flt(amount, 2):,.2f}"
+    formatted = formatted.replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"R$ {formatted}"
+
+
+def _normalize_change_for_text(change_for, grand_total: float) -> str | None:
+    from frappe.utils import flt
+
+    if change_for is None:
+        return None
+    raw = str(change_for).strip()
+    if not raw:
+        return None
+    lowered = raw.lower()
+    if "sem troco" in lowered or "não preciso" in lowered or "nao preciso" in lowered or "exato" in lowered:
+        return "Sem troco (valor exato)"
+
+    import re
+    numeric_candidate = re.sub(r"[^\d.,-]", "", raw)
+    if "," in numeric_candidate and "." in numeric_candidate:
+        numeric_candidate = numeric_candidate.replace(".", "").replace(",", ".")
+    elif "," in numeric_candidate:
+        numeric_candidate = numeric_candidate.replace(",", ".")
+
+    try:
+        parsed_val = round(float(numeric_candidate), 2)
+    except ValueError:
+        return raw[:100]
+
+    if parsed_val <= 0:
+        return None
+    if grand_total > 0 and parsed_val + 0.009 < flt(grand_total, 2):
+        frappe.throw(
+            _("Change amount must be greater than or equal to the order total."),
+            frappe.ValidationError,
+        )
+    diff = round(parsed_val - flt(grand_total, 2), 2)
+    if diff > 0.009:
+        return f"{_format_brl_value(parsed_val)} (levar {_format_brl_value(diff)} de troco)"
+    return f"{_format_brl_value(parsed_val)} (sem troco)"
+
+
+def _find_reusable_public_draft(branch: str | None, clean_client_order_id: str) -> str | None:
+    if not clean_client_order_id:
+        return None
+    po_marker = f"MENU-{clean_client_order_id}"
+    twelve_hours_ago = frappe.utils.add_to_date(frappe.utils.now(), hours=-12)
+    candidate_name = None
+
+    if frappe.db.has_column("POS Invoice", "po_no"):
+        filters = {
+            "po_no": po_marker,
+            "docstatus": 0,
+            "creation": (">=", twelve_hours_ago),
+        }
+        if branch:
+            filters["branch"] = branch
+        rows = frappe.get_all(
+            "POS Invoice",
+            filters=filters,
+            fields=["name"],
+            order_by="creation desc",
+            limit_page_length=1,
+        )
+        if rows:
+            candidate_name = rows[0]["name"]
+
+    if not candidate_name:
+        cached = frappe.cache().get_value(f"ury:public_order_id:{clean_client_order_id}")
+        if cached and frappe.db.get_value("POS Invoice", cached, "docstatus") == 0:
+            candidate_name = cached
+
+    if not candidate_name:
+        return None
+
+    # Do not overwrite if a kitchen ticket was already submitted for this invoice
+    if frappe.db.exists("URY KOT", {"invoice": candidate_name, "docstatus": 1}):
+        return None
+
+    return candidate_name
 
 
 def _create_public_order_elevated(
@@ -1971,8 +2070,10 @@ def _create_public_order_elevated(
     payment_method,
     change_for,
     order_notes,
+    client_order_id="",
 ):
     from frappe.utils import flt
+    from ury.ury.api.menu_sync import evaluate_store_open_status
     from ury.ury.doctype.ury_order.ury_order import (
         _apply_delivery_fee_tax,
         _compose_order_comments,
@@ -1983,8 +2084,16 @@ def _create_public_order_elevated(
         "Branch", {}, "name"
     )
     rest_fields = ["name", "active_menu", "branch"]
-    if frappe.db.has_column("URY Restaurant", "default_delivery_fee"):
-        rest_fields.append("default_delivery_fee")
+    for opt_col in (
+        "default_delivery_fee",
+        "delivery_fee_mode",
+        "digital_menu_status",
+        "opening_time",
+        "closing_time",
+        "operating_hours_label",
+    ):
+        if frappe.db.has_column("URY Restaurant", opt_col):
+            rest_fields.append(opt_col)
     restaurant_doc = frappe.db.get_value(
         "URY Restaurant",
         {"branch": branch} if branch else {},
@@ -1993,6 +2102,18 @@ def _create_public_order_elevated(
     )
     if not restaurant_doc or not restaurant_doc.active_menu:
         frappe.throw(_("The restaurant has no active menu configured."), frappe.ValidationError)
+
+    store_status = evaluate_store_open_status(
+        digital_menu_status=restaurant_doc.get("digital_menu_status"),
+        opening_time=restaurant_doc.get("opening_time"),
+        closing_time=restaurant_doc.get("closing_time"),
+        operating_hours_label=restaurant_doc.get("operating_hours_label"),
+    )
+    if not store_status["isOpen"]:
+        frappe.throw(
+            _("Store is currently closed and not accepting online pre-orders."),
+            frappe.ValidationError,
+        )
 
     pos_profile_name = frappe.db.get_value("POS Profile", {"branch": branch}, "name")
     if not pos_profile_name:
@@ -2134,10 +2255,38 @@ def _create_public_order_elevated(
         applicable = [u.user for u in (pos_profile.applicable_for_users or [])]
         active_cashier = applicable[0] if applicable else "Administrator"
 
+    effective_order_type = "Delivery" if delivery_type == "Delivery" else "Take Away"
+    raw_fee_mode = (restaurant_doc.get("delivery_fee_mode") or "").strip().lower()
+    raw_default_fee = flt(restaurant_doc.get("default_delivery_fee") or 0, 2)
+    if raw_fee_mode in ("free", "to_combine"):
+        store_delivery_fee = 0.0
+    else:
+        store_delivery_fee = raw_default_fee if effective_order_type == "Delivery" else 0.0
+
+    items_subtotal = sum(
+        flt(row.get("rate") or 0) * flt(row.get("qty") or 0) for row in invoice_items
+    )
+    expected_grand_total = flt(items_subtotal + store_delivery_fee, 2)
+    normalized_change_for = (
+        _normalize_change_for_text(change_for, expected_grand_total)
+        if (payment_method or "").strip().lower() in ("dinheiro", "cash", "")
+        or change_for
+        else None
+    )
+
     extra_notes = [
         f"[WhatsApp · {customer_name}]",
-        f"Pagamento informado: {(payment_method or '').strip()}" if (payment_method or "").strip() else None,
-        f"Troco para: {(change_for or '').strip()}" if (change_for or "").strip() else None,
+        f"Pagamento informado: {(payment_method or '').strip()}"
+        if (payment_method or "").strip()
+        else None,
+        f"Troco para: {normalized_change_for}" if normalized_change_for else None,
+        "Taxa de entrega: a combinar conforme bairro"
+        if (
+            effective_order_type == "Delivery"
+            and store_delivery_fee <= 0
+            and raw_fee_mode != "free"
+        )
+        else None,
         f"Obs.: {(order_notes or '').strip()}" if (order_notes or "").strip() else None,
     ]
     composed_comments = _compose_order_comments(
@@ -2145,16 +2294,33 @@ def _create_public_order_elevated(
         delivery_address=clean_address if delivery_type == "Delivery" else None,
     )[:1400]
 
-    effective_order_type = "Delivery" if delivery_type == "Delivery" else "Take Away"
-    store_delivery_fee = (
-        flt(restaurant_doc.get("default_delivery_fee") or 0, 2)
-        if effective_order_type == "Delivery"
-        else 0.0
-    )
+    reusable_invoice_name = _find_reusable_public_draft(branch, client_order_id)
+    po_marker = f"MENU-{client_order_id}" if client_order_id else ""
 
-    invoice = frappe.new_doc("POS Invoice")
-    invoice.update(
-        {
+    if reusable_invoice_name:
+        invoice = frappe.get_doc("POS Invoice", reusable_invoice_name)
+        invoice.customer = customer
+        invoice.mobile_number = customer_phone
+        invoice.order_type = effective_order_type
+        invoice.cashier = active_cashier
+        invoice.waiter = active_cashier
+        invoice.custom_comments = composed_comments
+        if po_marker and frappe.db.has_column("POS Invoice", "po_no"):
+            invoice.po_no = po_marker
+        invoice.set("items", [])
+        invoice.set("taxes", [])
+        for item in invoice_items:
+            invoice.append("items", item)
+        invoice.set_missing_values()
+        _apply_delivery_fee_tax(
+            invoice, pos_profile, effective_order_type, store_delivery_fee
+        )
+        invoice.calculate_taxes_and_totals()
+        invoice.save(ignore_permissions=True)
+        was_updated = True
+    else:
+        invoice = frappe.new_doc("POS Invoice")
+        invoice_payload = {
             "is_pos": 1,
             "update_stock": 1,
             "disable_rounded_total": 1,
@@ -2172,7 +2338,9 @@ def _create_public_order_elevated(
             "mobile_number": customer_phone,
             "order_type": effective_order_type,
             "selling_price_list": frappe.db.get_value(
-                "Price List", {"restaurant_menu": restaurant_doc.active_menu, "enabled": 1}, "name"
+                "Price List",
+                {"restaurant_menu": restaurant_doc.active_menu, "enabled": 1},
+                "name",
             ),
             "taxes_and_charges": frappe.db.get_value(
                 "URY Restaurant", restaurant_doc.name, "default_tax_template"
@@ -2181,21 +2349,32 @@ def _create_public_order_elevated(
             "invoice_created": 0,
             "custom_comments": composed_comments,
         }
-    )
-    for item in invoice_items:
-        invoice.append("items", item)
+        if po_marker and frappe.db.has_column("POS Invoice", "po_no"):
+            invoice_payload["po_no"] = po_marker
+        invoice.update(invoice_payload)
+        for item in invoice_items:
+            invoice.append("items", item)
 
-    invoice.set_missing_values()
-    _apply_delivery_fee_tax(
-        invoice, pos_profile, effective_order_type, store_delivery_fee
-    )
-    invoice.calculate_taxes_and_totals()
-    invoice.insert(ignore_permissions=True)
+        invoice.set_missing_values()
+        _apply_delivery_fee_tax(
+            invoice, pos_profile, effective_order_type, store_delivery_fee
+        )
+        invoice.calculate_taxes_and_totals()
+        invoice.insert(ignore_permissions=True)
+        was_updated = False
+
+    if client_order_id:
+        frappe.cache().set_value(
+            f"ury:public_order_id:{client_order_id}",
+            invoice.name,
+            expires_in_sec=43200,
+        )
 
     return {
         "invoice": invoice.name,
         "order_number": invoice.get("custom_ury_order_number") or invoice.name,
         "status": "Draft",
+        "updated": was_updated,
         "subtotal": flt(invoice.net_total, 2),
         "delivery_fee": store_delivery_fee,
         "grand_total": flt(invoice.grand_total, 2),
