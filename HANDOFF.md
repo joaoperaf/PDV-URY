@@ -82,6 +82,18 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-03] — Issue #51: Blindagem da Cozinha KDS (`/pos/kitchen`) — Cancelamento pelo Perfil Cozinha, Fim do N+1 e Escala de Leitura a 2m + Modo Escuro
+- **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (12 unit tests, TypeScript, build, detector visual e verificação em Chrome headless com `0` erros de console).**
+- **Confirmação de cancelamento liberada para Cozinha (`ury/ury/api/ury_kot_display.py`, `ury/translations/pt-BR.csv`, `ury/translations/pt.csv`):**
+  - `confirm_cancel_kot` agora autoriza `URY Captain` (cargo **Cozinha**) vinculado à filial do KOT (mantendo bloqueio para `URY Cashier`, filiais diferentes, usuários sem filial vinculada e KOTs não cancelados).
+- **Eliminação de queries N+1, remoção de `print()` e correção de resumo (`ury/ury/api/ury_kot_display.py`, `ury/ury/api/test_ury_kot_display.py` — absorve `#6`):**
+  - `kot_list` e `served_kot_list` leem as configurações do `POS Profile` em 1 única query e carregam `URY KOT`, `URY Production Unit` + `KDS Order Type`, `POS Invoice`, `URY KOT Items` e `iFood Order` em lote (`frappe.get_all` com `in` e `limit_page_length=0`), enriquecendo `order_type`, `custom_ury_order_number` e `customer_name` sem loops `frappe.get_doc` e sem `print()` em produção.
+  - `build_dashboard_summary` corrigido para contabilizar `Ready For Prepare` como `pending_orders` e `Served` como `ready_orders`.
+- **Semântica real de fila, leitura a 2m e Modo Escuro de Cozinha (`pos/src/pages/Kitchen.tsx`, `pos/src/i18n/locales/*.json` — absorve `#7` e `#12`):**
+  - Comandas recém-chegadas sem itens iniciados nascem como **`NOVO · NA FILA`** (com botão opcional *Iniciar* e contadores vivos `Na fila` / `Em preparo` no topo) e mudam automaticamente para **`EM PREPARO · X/Y`** ao iniciar ou marcar itens.
+  - Escala elevada para leitura a 2 metros na chapa: `#pedido` e cronômetro em `24px` tabular, itens em `18px–20px` negrito, ponto da carne/observações em `16px` destacado, máximo de 3 colunas em Full HD (`xl:grid-cols-3`, sem `2xl:grid-cols-4`) e botão **Alto Contraste / Modo Escuro** persistido em `localStorage` (`ury_kds_dark_mode`).
+- **Validação:** 12 testes unitários passando em `test_ury_kot_display.py`, validação de schema real no MariaDB (`ury.localhost`), `npx tsc --noEmit` (`0` erros), `eslint src/pages/Kitchen.tsx` (`0` erros), `impeccable detect` (`0` alertas) e `yarn build` sincronizado.
+
 ### [2026-12-01] — Issue #38: Consolidação dos 12 Relatórios em 4 Visões Práticas (`/ury/reports`) e Cupom Térmico de Delivery (`80mm` / `58mm`)
 - **Status: CONCLUÍDO E MERGEADO (PR #50, 2026-12-01). Validado pelo usuário e integrado na `version-2` (unit tests, TypeScript, build, detector visual e E2E ao vivo com `0` erros de console).** *(Antes de iniciar, o pacote `fix/ifood-return-sync` e o guia `docs/GUIA_FUNCIONALIDADES_CLIENTE.*` foram integrados na `version-2` via PR #49 e o worktree secundário foi removido).*
 - **APIs Consolidadas de Relatórios (`ury/ury/api/consolidated_reports.py`, `ury/ury/api/test_consolidated_reports_and_receipt.py` — `CFG-05`, `CFG-06`):**
@@ -475,7 +487,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Auditoria UI/UX (próximas abertas: P2 do KDS `#6` / `#7` / `#12`, polimento `/menu` `#10` e consistência P3 `#8` / `#14` / `#15`):** implementar e validar as prioridades restantes da análise de 2026-11-01 *(as issues `#4`, `#11`, `#24` e `#25` referentes ao módulo desativado `self-order` `/order` foram encerradas em 2026-12-01)*.
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Issue `#51` (KDS `/pos/kitchen`, absorvendo `#6`, `#7` e `#12`) concluída e mergeada na `version-2`; próximas na fila P1: `#52` (`/pos` sacola/abas/adicionais) e `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguidas de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.
