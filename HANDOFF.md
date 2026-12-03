@@ -83,7 +83,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-12-03] — Issue #51: Blindagem da Cozinha KDS (`/pos/kitchen`) — Cancelamento pelo Perfil Cozinha, Fim do N+1 e Escala de Leitura a 2m + Modo Escuro
-- **Status: IMPLEMENTADO NA BRANCH `feat/issue-51-kds-hardening` (aguardando revisão para merge/push na `version-2`).**
+- **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (12 unit tests, TypeScript, build, detector visual e verificação em Chrome headless com `0` erros de console).**
 - **Confirmação de cancelamento liberada para Cozinha (`ury/ury/api/ury_kot_display.py`, `ury/translations/pt-BR.csv`, `ury/translations/pt.csv`):**
   - `confirm_cancel_kot` agora autoriza `URY Captain` (cargo **Cozinha**) vinculado à filial do KOT (mantendo bloqueio para `URY Cashier`, filiais diferentes, usuários sem filial vinculada e KOTs não cancelados).
 - **Eliminação de queries N+1, remoção de `print()` e correção de resumo (`ury/ury/api/ury_kot_display.py`, `ury/ury/api/test_ury_kot_display.py` — absorve `#6`):**
@@ -487,7 +487,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Issue `#51` (KDS `/pos/kitchen`, absorvendo `#6`, `#7` e `#12`) implementada em `feat/issue-51-kds-hardening` aguardando revisão; próximas na fila P1: `#52` (`/pos` sacola/abas/adicionais) e `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguidas de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Issue `#51` (KDS `/pos/kitchen`, absorvendo `#6`, `#7` e `#12`) concluída e mergeada na `version-2`; próximas na fila P1: `#52` (`/pos` sacola/abas/adicionais) e `#53` (`/menu` compra contínua, Troco/PIX, `localStorage` e horário), seguidas de P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.
