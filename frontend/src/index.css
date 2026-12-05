@@ -7,6 +7,57 @@
 @layer base {
   body {
     @apply bg-background text-foreground;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Inter Variable', Inter, sans-serif; /* impeccable-disable-line overused-font */
   }
+}
+
+.dark .dashboard-alert--error,
+.dark .dashboard-alert--urgent {
+  color: hsl(0 45% 92%);
+  background-color: hsl(0 42% 14%);
+  border-color: hsl(0 45% 31%);
+}
+
+.dark .dashboard-alert--attention {
+  color: hsl(42 62% 91%);
+  background-color: hsl(38 42% 14%);
+  border-color: hsl(38 46% 31%);
+}
+
+.dark .dashboard-alert--success {
+  color: hsl(153 42% 90%);
+  background-color: hsl(155 38% 12%);
+  border-color: hsl(155 35% 26%);
+}
+
+.dark .dashboard-alert__icon {
+  color: hsl(0 72% 76%);
+}
+
+.dark .dashboard-alert--attention .dashboard-alert__icon {
+  color: hsl(42 72% 70%);
+}
+
+.dark .dashboard-alert--success .dashboard-alert__icon {
+  color: hsl(153 48% 68%);
+}
+
+.dark .dashboard-alert__badge {
+  color: hsl(0 45% 95%);
+  background-color: hsl(0 50% 28%);
+}
+
+.dark .dashboard-alert--attention .dashboard-alert__badge {
+  color: hsl(42 68% 94%);
+  background-color: hsl(38 48% 27%);
+}
+
+.dark .dashboard-alert__action {
+  color: hsl(210 40% 98%);
+  background-color: hsl(224 24% 14%);
+  border-color: hsl(220 18% 32%);
+}
+
+.dark .dashboard-alert--success .dashboard-alert__action {
+  color: hsl(153 48% 78%);
 }

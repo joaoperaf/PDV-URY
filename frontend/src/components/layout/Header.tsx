@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useBranchContext } from '../../context/BranchContext';
 import { logout, call, getLoggedUser, getUserRoles } from '@ury/core';
 import uryLogo from '../../../Public/logo-pericles-burger.png';
+import { ThemeToggle } from '@ury/ui';
 import {
   Bell,
   User,
@@ -183,6 +184,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Section: Branch Selector, Notifications & User Profile */}
         <div className="flex items-center gap-1 sm:gap-3 min-w-0">
+          <ThemeToggle />
           {/* Global Branch Switcher (only when operating multiple branches) */}
           {branches.length > 1 && (
             <div className="relative min-w-0" ref={branchMenuRef}>

@@ -1,13 +1,13 @@
 from . import __version__ as app_version
 
 app_name = "ury"
-app_title = "URY"
+app_title = "Péricles Burger"
 app_publisher = "Tridz Technologies Pvt. Ltd"
 app_description = "A Complete Restaurant Order Taking Software"
 app_email = "info@tridz.com"
 app_license = "MIT"
-app_logo_url = "/assets/ury/Images/ury-logo.jpg"
-app_icon_title = "URY"
+app_logo_url = "/assets/ury/pos/logo-pericles-burger.png"
+app_icon_title = "Péricles Burger"
 required_apps = ["erpnext"]
 # Includes in <head>
 # ------------------
@@ -31,8 +31,8 @@ app_include_js = [
 ]
 
 # include js, css files in header of web template
-# web_include_css = "/assets/ury/css/ury.css"
-# web_include_js = "/assets/ury/js/ury.js"
+web_include_css = "/assets/ury/brand.css"
+web_include_js = "/assets/ury/brand.js"
 
 # include custom scss in every website theme (without file extension ".scss")
 # website_theme_scss = "ury/public/scss/website"
@@ -51,7 +51,7 @@ page_js = {"point-of-sale": ["public/js/pos_extend.js"]}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
 
 # Splash Image in Website Settings
-website_context = {"splash_image": "/assets/ury/Images/ury-logo.jpg"}
+website_context = {"splash_image": "/assets/ury/pos/logo-pericles-burger.png"}
 
 website_route_rules = [
     {"from_route": "/urypos/<path:app_path>", "to_route": "urypos"},

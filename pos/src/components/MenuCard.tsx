@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import { FC, memo, useState } from 'react';
 import { Button, cn } from '@ury/ui';
 import { formatCurrency } from '@ury/core';
 import { SlidersHorizontal } from 'lucide-react';
@@ -27,6 +27,8 @@ const MenuCard: FC<MenuCardProps> = ({
   onOpenOptions,
   disabled 
 }) => {
+  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+
   return (
     <article
       className={cn(
@@ -51,23 +53,14 @@ const MenuCard: FC<MenuCardProps> = ({
 
       {/* Image section - fixed height */}
       <div className="h-24 w-full">
-        {item_image ? (
+        {item_image && failedImageUrl !== item_image ? (
           <img
             src={item_image}
             alt={name}
-            className="w-full h-full object-cover filter saturate-75 brightness-95"
-            style={{ filter: 'saturate(0.7) brightness(0.95)' }}
-            onError={(e) => {
-              const target = e.target as HTMLImageElement;
-              target.style.display = 'none';
-              const parent = target.parentElement;
-              if (parent) {
-                const placeholder = document.createElement('div');
-                placeholder.className = 'w-full h-full bg-gray-200 flex items-center justify-center text-2xl text-gray-400 font-medium';
-                placeholder.textContent = name.slice(0, 2).toUpperCase();
-                parent.insertBefore(placeholder, target);
-              }
-            }}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+            onError={() => setFailedImageUrl(item_image)}
           />
         ) : (
           <div className="w-full h-full bg-gray-200 flex items-center justify-center text-2xl text-gray-400 font-medium">
@@ -122,4 +115,4 @@ const MenuCard: FC<MenuCardProps> = ({
   );
 };
 
-export default MenuCard; 
+export default memo(MenuCard);

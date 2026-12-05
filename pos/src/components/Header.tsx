@@ -15,7 +15,7 @@ import { useRootStore } from '../store/root-store';
 import { usePOSStore } from '../store/pos-store';
 import type { RootState } from '../store/root-store';
 import { logout } from '@ury/core';
-import { showToast } from '@ury/ui';
+import { showToast, ThemeToggle } from '@ury/ui';
 
 const Header = () => {
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -156,6 +156,7 @@ const Header = () => {
 
         {/* Right side actions */}
         <div className="flex items-center gap-2 md:gap-4">
+          {location.pathname !== '/kitchen' && <ThemeToggle />}
           {/* User menu */}
           <div className="relative" ref={userMenuRef}>
             <Button

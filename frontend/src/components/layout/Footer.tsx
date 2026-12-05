@@ -22,7 +22,7 @@ export const Footer: React.FC = () => {
             className={({ isActive }) =>
               cn(
                 linkBase,
-                isActive && 'bg-blue-50 text-blue-700 font-semibold ring-1 ring-blue-200/80',
+                isActive && 'bg-primary-50 text-primary-800 font-semibold ring-1 ring-primary-200/80',
               )
             }
           >

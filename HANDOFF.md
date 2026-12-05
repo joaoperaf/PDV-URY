@@ -82,6 +82,27 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-05] — Cores dos alertas operacionais no modo escuro
+- **Escopo:** corrigido o contraste e a semântica de cor dos avisos do Painel Operacional em `frontend/src/pages/Dashboard/DashboardPage.tsx` e `frontend/src/index.css`, preservando a aparência do tema claro.
+- **Alterações:** alertas urgentes, de atenção, erro e estado normal agora usam superfícies e bordas adequadas ao tema escuro; ícones, selos e ações também mantêm contraste legível.
+- **Validação:** `yarn build` na raiz concluiu com sucesso (incluindo o frontend; avisos de chunks grandes e comentários de dependências). A captura visual, o typecheck e o lint direcionados não puderam ser executados porque o terminal negou autorização interativa.
+- **Próximo passo:** conferir o dashboard em modo escuro quando a captura/ambiente estiver disponível; a correção está na branch local `feature/issue-55-brand-identity-accessibility`. Não fazer commit, push ou merge antes da avaliação final do usuário.
+
+### [2026-12-04] — Issue #55: Identidade Péricles Burger, fotos fiéis e acessibilidade
+- **Status: IMPLEMENTADO na branch local `feature/issue-55-brand-identity-accessibility`, aguardando avaliação final do usuário. Não fazer push nem merge antes da aprovação.**
+- **Marca no login, POS e painel (`ury/hooks.py`, `ury/public/brand.css`, `ury/public/brand.js`, `pos/index.html`, `frontend/index.html`):** logo Péricles Burger, títulos e favicon; contraste do login ajustado e texto padrão do Frappe substituído.
+- **Identidade compartilhada e offline (`packages/ui`, `pos/src/index.css`, `frontend/src/index.css`):** Inter Variable auto-hospedada via `@fontsource-variable/inter`, superfícies e cores quentes inspiradas no `/menu`, aliases de cinza/slate unificados e redução de movimento limitada a transições espaciais.
+- **POS e painel (`MenuCard.tsx`, `MenuPage.tsx`, `UserPage.tsx`, `SideDrawer.tsx`):** fotos sem filtros e fallback declarativo em React, cards memoizados com lazy loading, listas móveis sem rolagem horizontal e drawer convertido para `<Dialog>` acessível. Link do histórico corrigido para `/reports/orders`.
+- **Validação:** builds de `pos/` e `frontend/`, typecheck de `@ury/ui` e POS, detector Impeccable nos arquivos alterados e `/login` sem alertas. O typecheck/lint integral do frontend ainda reporta erros preexistentes em `DynamicForm.tsx`, relatórios e chamadas `any`; o build de produção do frontend passa.
+- **Próximo passo:** aguardar a revisão final do usuário; somente após aprovação seguir com commit/push/merge.
+
+### [2026-12-04] — Modo escuro acessível no login, POS, painel e KDS
+- **Escopo:** preferência de tema compartilhada entre `/login`, `/pos` e `/ury`; `/menu` (cardápio digital público) permanece fora do tema. O botão do KDS continua no cabeçalho operacional e usa a mesma preferência.
+- **Implementação:** `@ury/ui` fornece `ThemeProvider`, `useTheme` e `ThemeToggle`; preferência `ury_theme_mode` persiste no navegador e lê/mantém compatibilidade com `ury_kds_dark_mode`. Os cabeçalhos do POS e painel recebem controle com `aria-label`/`aria-pressed`.
+- **Acessibilidade/contraste:** tokens escuros e mapeamentos de superfícies/texto atualizados em `packages/ui/src/styles/theme.css`; login Frappe ganhou botão focável, descrição acessível e estilos escuros em `ury/public/brand.js` e `brand.css`. A escala slate no tema escuro foi corrigida para manter os cartões do KDS escuros e os textos claros.
+- **Validação:** `yarn workspace @ury/ui typecheck`, builds de `pos/` e `frontend/`, `node --check ury/public/brand.js` e o `git diff --check` inicial passaram. Builds reportaram alertas de chunks maiores que 500 kB. Capturas headless iniciais do login em desktop/mobile revelaram sobreposição do botão com o campo; o controle foi movido para fora do cartão, mas a recaptura final e nova verificação do diff foram bloqueadas pela autorização de terminal.
+- **Próximo passo:** aguardar a verificação manual do usuário e retomar a partir dos pontos acima. Não fazer commit, push ou merge sem a avaliação final do usuário.
+
 ### [2026-12-03] — Issue #53: Evolução do Fluxo de Compra e Conversão Real do Cardápio Digital (`/menu` e `/ury/branch`)
 - **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (9 unit tests, build `frontend/`, `impeccable detect` e E2E em Chrome headless).**
 - **Compra contínua sem interrupção (`static-menu/app.js`, `ury/public/static-menu/app.js`):**
@@ -517,7 +538,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário); próximas P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário). `#55` foi implementada em branch local e aguarda avaliação final; próxima P2: `#54`; P3: `#56`. *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.
