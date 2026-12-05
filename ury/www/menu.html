@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="Cardápio digital do Péricles Burger">
     <title>Péricles Burger | Cardápio Digital</title>
-    <link rel="icon" href="/assets/ury/static-menu/assets/logo-pericles-burger.png">
+    <link rel="icon" type="image/png" sizes="64x64" href="/assets/ury/static-menu/assets/favicon-pericles-burger.png">
+    <link rel="preload" as="image" href="/assets/ury/static-menu/assets/logo-pericles-burger.webp" fetchpriority="high">
     <link rel="stylesheet" href="/assets/ury/static-menu/styles.css">
   </head>
   <body>
@@ -15,7 +16,7 @@
           <span class="status-dot" aria-hidden="true"></span>
           <span id="store-status-text">Verificando funcionamento...</span>
         </div>
-        <img class="brand-logo" src="/assets/ury/static-menu/assets/logo-pericles-burger.png" alt="Péricles Burger" width="340" height="112">
+        <img class="brand-logo" src="/assets/ury/static-menu/assets/logo-pericles-burger.webp" alt="Péricles Burger" width="340" height="112" fetchpriority="high">
         <p>Escolha seus favoritos, monte sua sacola sem pressa e finalize pelo WhatsApp.</p>
         <label class="search-shell">
           <span class="search-icon" aria-hidden="true">
@@ -28,7 +29,7 @@
 
     <div id="store-closed-banner" class="store-closed-banner" role="status" aria-live="polite" hidden></div>
 
-    <section id="item-details" class="item-details" aria-hidden="true"></section>
+    <section id="item-details" class="item-details" role="dialog" aria-modal="true" aria-labelledby="item-details-title" aria-hidden="true" tabindex="-1" inert></section>
     <div class="menu-layout" id="menu-page-shell">
       <nav id="categories" class="categories" aria-label="Categorias" aria-busy="true">
         <span class="skeleton-pill" aria-hidden="true"></span>
@@ -60,8 +61,8 @@
       </main>
     </div>
 
-    <button id="cart-backdrop" class="cart-backdrop" type="button" aria-label="Fechar pedido"></button>
-    <aside id="cart-panel" class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-panel-title" aria-hidden="true" inert>
+    <div id="cart-backdrop" class="cart-backdrop" aria-hidden="true"></div>
+    <aside id="cart-panel" class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-panel-title" aria-hidden="true" tabindex="-1" inert>
       <div class="cart-heading">
         <div class="cart-heading-main">
           <div class="checkout-stepper" role="group" aria-label="Etapas do pedido">
@@ -231,7 +232,7 @@
 
     <div id="live-feedback" class="sr-only" role="status" aria-live="polite"></div>
 
-    <button id="open-cart" class="floating-cart" type="button" aria-expanded="false">
+    <button id="open-cart" class="floating-cart" type="button" aria-expanded="false" aria-controls="cart-panel">
       <span class="floating-cart-label">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 6h10l-.8 10.5H5.8L5 6z"/><path d="M7.5 6a2.5 2.5 0 0 1 5 0"/></svg>
         <span id="floating-cart-text">Ver pedido</span>
@@ -239,6 +240,7 @@
       <strong id="floating-total">R$ 0,00</strong>
     </button>
     <script>window.csrf_token = "{{ csrf_token }}";</script>
+    <script id="initial-menu-data" type="application/json">{{ initial_menu_json | safe }}</script>
     <script src="/assets/ury/static-menu/app.js"></script>
   </body>
 </html>

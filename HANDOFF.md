@@ -82,6 +82,15 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-05] — Issue #54: Acessibilidade e acabamento do Cardápio Digital (`/menu`)
+- **Status:** implementação e validação local concluídas na branch `feature/issue-54-menu-accessibility`; sem commit, push ou merge.
+- **Diálogos e teclado (`static-menu/app.js`, `styles.css`, `index.html`, `ury/www/menu.html`):** `#item-details` e `#cart-panel` agora mantêm o foco dentro do diálogo, movem o foco ao abrir, restauram ao fechar com `Escape`/botão e tornam o conteúdo de fundo `inert`; scroll da página continua bloqueado durante os diálogos.
+- **Observações rápidas e alvos de toque:** adicionados os chips **Sem cebola**, **Sem picles**, **Sem molho**, **Pão selado** e **Cortar ao meio**, sem duplicar opções já escritas; controles compactos relevantes foram elevados a pelo menos `44×44px` e o foco recebeu cores de alto contraste.
+- **Categorias e imagens:** navegação, ordem, rótulos, ponto da carne e ícones usam `state.menu.categories`, preservando aliases antigos e aceitando categorias novas; placeholders usam ícones semânticos por categoria.
+- **Carga inicial e identidade:** `ury/www/menu.py` injeta o payload público de `get_public_menu()` em JSON escapado, evitando a chamada API inicial e mantendo o fallback existente. A logo WebP passou de `257,854` para `68,064` bytes; criado favicon dedicado e sincronizados `static-menu/` e `ury/public/static-menu/`.
+- **Validação:** `node --check`, parse de Python/HTML e `git diff --check` aprovados; rota Frappe `/menu` carregou 6 itens/3 categorias sem chamada client-side a `get_public_menu`; testes Chrome cobriram chips, categorias dinâmicas, `inert`, foco inicial/restaurado, Tab/Shift+Tab e `Escape`. Capturas desktop `1440×900` e mobile `390×844` revisadas.
+- **Próximos passos:** revisão do usuário na branch antes de autorizar commit/push/merge; nenhuma integração foi feita na `version-2`.
+
 ### [2026-12-03] — Issue #53: Evolução do Fluxo de Compra e Conversão Real do Cardápio Digital (`/menu` e `/ury/branch`)
 - **Status: CONCLUÍDO E MERGEADO (2026-12-03). Validado pelo usuário e integrado na `version-2` (9 unit tests, build `frontend/`, `impeccable detect` e E2E em Chrome headless).**
 - **Compra contínua sem interrupção (`static-menu/app.js`, `ury/public/static-menu/app.js`):**
@@ -517,7 +526,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário); próximas P2 (`#54`, `#55`) e P3 (`#56`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário); `#54` implementada e validada localmente em `feature/issue-54-menu-accessibility`, aguardando revisão antes de commit/push/merge; `#55` P2 e `#56` P3 continuam pendentes de integração. *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.

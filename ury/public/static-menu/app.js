@@ -39,7 +39,6 @@ const categoryAliases = {
   Beverages: 'Bebidas',
   Bebidas: 'Bebidas',
 };
-const categoryOrder = ['Hamburgers', 'Entradas', 'Bebidas'];
 const categoryLabels = {
   Todos: 'Todos',
   [FEATURED_CATEGORY]: 'Mais pedidos',
@@ -297,6 +296,8 @@ function menuAddOns() {
 
 function itemAcceptsMeatPoint(item) {
   if (typeof item?.acceptsMeatPoint === 'boolean') return item.acceptsMeatPoint;
+  const metadata = categoryMetadata(item?.category);
+  if (typeof metadata?.acceptsMeatPoint === 'boolean') return metadata.acceptsMeatPoint;
   return canonicalCategory(item?.category) === 'Hamburgers';
 }
 
@@ -449,12 +450,12 @@ function normalizeMenuPayload(raw) {
   };
 }
 
-function renderMediaThumb(imageUrl, altText, className) {
+function renderMediaThumb(imageUrl, altText, className, category) {
   const cleanUrl = String(imageUrl || '').trim();
   if (cleanUrl) {
     return `<img class="${className}" src="${escapeHtml(cleanUrl)}" alt="${escapeHtml(altText)}" loading="lazy" decoding="async">`;
   }
-  return `<div class="${className} media-placeholder" aria-hidden="true">${uiIcons.plate}</div>`;
+  return `<div class="${className} media-placeholder" aria-hidden="true">${categoryIconFor(category)}</div>`;
 }
 
 function announceFeedback(message) {
@@ -476,9 +477,69 @@ function pulseFloatingCart() {
 }
 
 function syncBodyOverlayLock() {
-  const detailsOpen = $('item-details')?.classList.contains('visible');
-  const cartOpen = $('cart-panel')?.classList.contains('open');
-  document.body.classList.toggle('modal-open', Boolean(detailsOpen || cartOpen));
+  const details = $('item-details');
+  const panel = $('cart-panel');
+  const detailsOpen = details?.classList.contains('visible');
+  const cartOpen = panel?.classList.contains('open');
+  const overlayOpen = Boolean(detailsOpen || cartOpen);
+
+  document.body.classList.toggle('modal-open', overlayOpen);
+  if (details) details.inert = !detailsOpen;
+  if (panel) panel.inert = !cartOpen;
+  [
+    document.querySelector('.hero'),
+    $('store-closed-banner'),
+    $('menu-page-shell'),
+    $('open-cart'),
+    $('live-feedback'),
+  ].forEach((element) => {
+    if (element) element.inert = overlayOpen;
+  });
+}
+
+function focusDialogWhenVisible(dialog, selector, openClass) {
+  let attempts = 0;
+  const focus = () => {
+    if (!dialog?.classList.contains(openClass)) return;
+    if (getComputedStyle(dialog).visibility !== 'visible' && attempts < 30) {
+      attempts += 1;
+      requestAnimationFrame(focus);
+      return;
+    }
+    dialog.querySelector(selector)?.focus?.({ preventScroll: true });
+  };
+  requestAnimationFrame(focus);
+}
+
+function trapDialogKeydown(event, dialog, closeDialog) {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closeDialog();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+
+  const focusable = [...dialog.querySelectorAll(
+    'a[href], button:not(:disabled), input:not(:disabled):not([type="hidden"]):not([type="radio"]), input[type="radio"]:checked:not(:disabled), input[type="checkbox"]:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])'
+  )].filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest('[inert], [hidden], [aria-hidden="true"]')
+  );
+  if (!focusable.length) {
+    event.preventDefault();
+    dialog.focus({ preventScroll: true });
+    return;
+  }
+
+  const activeIndex = focusable.indexOf(document.activeElement);
+  if (event.shiftKey && activeIndex <= 0) {
+    event.preventDefault();
+    focusable[focusable.length - 1].focus({ preventScroll: true });
+  } else if (!event.shiftKey && (activeIndex === -1 || activeIndex === focusable.length - 1)) {
+    event.preventDefault();
+    focusable[0].focus({ preventScroll: true });
+  }
 }
 
 function renderLoadingState() {
@@ -517,6 +578,18 @@ function renderLoadingState() {
 }
 
 async function fetchMenuData() {
+  const initialMenuElement = $('initial-menu-data');
+  if (initialMenuElement) {
+    const initialMenuJSON = initialMenuElement.textContent || '';
+    initialMenuElement.remove();
+    if (initialMenuJSON.trim()) {
+      const initialMenu = JSON.parse(initialMenuJSON);
+      if (initialMenu && (initialMenu.message || initialMenu.items)) {
+        return normalizeMenuPayload(initialMenu);
+      }
+    }
+  }
+
   try {
     const apiRes = await fetch('/api/method/ury.ury_pos.api.get_public_menu', {
       cache: 'no-store',
@@ -572,11 +645,48 @@ async function loadMenu() {
 }
 
 function canonicalCategory(raw) {
-  return categoryAliases[raw] || raw || 'Outros';
+  const value = String(raw || '').trim();
+  const category = state.menu?.categories?.find(
+    (entry) => String(entry.id || '').trim() === value || String(entry.label || '').trim() === value
+  );
+  return String(category?.id || category?.label || categoryAliases[value] || value || 'Outros');
+}
+
+function categoryMetadata(category) {
+  const value = String(category || '').trim();
+  return state.menu?.categories?.find(
+    (entry) =>
+      String(entry.id || '').trim() === value || String(entry.label || '').trim() === value
+  );
 }
 
 function categoryLabel(category) {
-  return categoryLabels[canonicalCategory(category)] || categoryLabels[category] || category;
+  const normalized = canonicalCategory(category);
+  const metadata = categoryMetadata(normalized);
+  return metadata?.label || categoryLabels[normalized] || categoryLabels[category] || category;
+}
+
+function categoryIconFor(category) {
+  const normalized = canonicalCategory(category);
+  if (categoryIcons[normalized]) return categoryIcons[normalized];
+  const metadata = categoryMetadata(normalized);
+  const legacyCategory =
+    metadata?.acceptsMeatPoint === true
+      ? 'Hamburgers'
+      : categoryAliases[metadata?.id] || categoryAliases[metadata?.label] || normalized;
+  if (categoryIcons[legacyCategory]) return categoryIcons[legacyCategory];
+
+  const descriptor = `${normalized} ${metadata?.id || ''} ${metadata?.label || ''} ${metadata?.icon || ''}`.toLocaleLowerCase();
+  if (/(burger|hamburg|sandwich|main course)/.test(descriptor)) {
+    return categoryIcons.Hamburgers;
+  }
+  if (/(bebida|beverage|drink|suco|refrigerante)/.test(descriptor)) {
+    return categoryIcons.Bebidas;
+  }
+  if (/(entrada|starter|side|por[cç][aã]o|fritas)/.test(descriptor)) {
+    return categoryIcons.Entradas;
+  }
+  return uiIcons.plate;
 }
 
 function availableItems() {
@@ -593,9 +703,12 @@ function matchesSearch(item) {
 
 function orderedProductCategories() {
   const present = [...new Set(availableItems().map((item) => canonicalCategory(item.category)))];
+  const configured = (state.menu?.categories || [])
+    .map((category) => canonicalCategory(category.id || category.label))
+    .filter((category, index, list) => list.indexOf(category) === index);
   return [
-    ...categoryOrder.filter((category) => present.includes(category)),
-    ...present.filter((category) => !categoryOrder.includes(category)),
+    ...configured.filter((category) => present.includes(category)),
+    ...present.filter((category) => !configured.includes(category)),
   ];
 }
 
@@ -820,7 +933,7 @@ function openItemDetails(item, existing = null, cartKey = null) {
   };
   renderDetails();
   syncBodyOverlayLock();
-  $('item-details').querySelector?.('[data-close-details]')?.focus?.({ preventScroll: true });
+  focusDialogWhenVisible($('item-details'), '[data-close-details]', 'visible');
 }
 
 function closeItemDetails({ restoreFocus = true } = {}) {
@@ -873,17 +986,18 @@ function renderDetails() {
   const availableAddOns = itemAddOns(item);
   details.classList.add('visible');
   details.setAttribute('aria-hidden', 'false');
+  details.inert = false;
   details.setAttribute('role', 'dialog');
   details.setAttribute('aria-modal', 'true');
-  details.setAttribute('aria-label', `Personalizar ${item.name}`);
+  details.setAttribute('aria-labelledby', 'item-details-title');
   details.innerHTML = `
     <div class="details-inner">
       <button class="details-close" type="button" data-close-details aria-label="Fechar detalhes de ${escapeHtml(item.name)}">${uiIcons.close}</button>
       <div class="details-product">
-        ${renderMediaThumb(item.image, item.name, 'details-image')}
+        ${renderMediaThumb(item.image, item.name, 'details-image', item.category)}
         <div class="details-copy">
           <span class="card-category">${escapeHtml(categoryLabel(item.category))}</span>
-          <h2>${escapeHtml(item.name)}</h2>
+          <h2 id="item-details-title">${escapeHtml(item.name)}</h2>
           <p>${escapeHtml(item.description || 'Personalize seu pedido antes de adicionar à sacola.')}</p>
           <strong class="details-base-price">${money(item.price)} <small>unidade</small></strong>
         </div>
@@ -936,6 +1050,14 @@ function renderDetails() {
             : ''
         }
         <label class="notes-label" for="item-notes">Observações do item</label>
+        <div class="quick-note-list" role="group" aria-label="Observações rápidas">
+          ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
+            .map(
+              (note) =>
+                `<button class="quick-note-chip" type="button" data-quick-note="${escapeHtml(note)}">${escapeHtml(note)}</button>`
+            )
+            .join('')}
+        </div>
         <textarea id="item-notes" rows="2" placeholder="Ex.: sem cebola, cortar ao meio...">${escapeHtml(customization.notes)}</textarea>
         <div class="selection-summary" aria-live="polite">
           <span>Resumo do item</span>
@@ -988,6 +1110,21 @@ function renderDetails() {
     state.customization.notes = event.target.value;
     updateCustomizationSummary();
   });
+  details.querySelectorAll('[data-quick-note]').forEach((button) =>
+    button.addEventListener('click', () => {
+      const notesInput = details.querySelector('#item-notes');
+      const note = button.dataset.quickNote;
+      const currentNotes = notesInput.value.trim();
+      const existingNotes = currentNotes
+        .split(/[;,]\s*/)
+        .map((part) => part.trim().toLocaleLowerCase('pt-BR'));
+      if (!existingNotes.includes(note.toLocaleLowerCase('pt-BR'))) {
+        notesInput.value = currentNotes ? `${currentNotes}; ${note}` : note;
+        state.customization.notes = notesInput.value;
+        updateCustomizationSummary();
+      }
+    })
+  );
   details.querySelectorAll('[data-detail-quantity]').forEach((button) =>
     button.addEventListener('click', () => {
       state.customization.quantity = Math.max(
@@ -1059,7 +1196,7 @@ function renderCard(item) {
     <article class="card">
       <button class="card-open-btn" type="button" data-open-item="${escapeHtml(item.id)}" aria-label="Ver detalhes e observações de ${escapeHtml(item.name)}">
         <div class="card-image-wrap">
-          ${renderMediaThumb(item.image, '', 'card-image')}
+          ${renderMediaThumb(item.image, '', 'card-image', item.category)}
           ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
         </div>
         <div class="card-copy">
@@ -1177,9 +1314,9 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
     .map((category) => {
       const isActive = category === state.category;
       const itemCount = itemsInCategory(category).length;
-      const icon = categoryIcons[category] || '';
+      const icon = categoryIconFor(category);
       const label = categoryLabel(category);
-      return `<button class="category ${isActive ? 'active' : ''}" type="button" data-category="${escapeHtml(category)}" aria-pressed="${isActive}">${icon ? `<span class="category-icon">${icon}</span>` : ''}<span class="category-label">${escapeHtml(label)}</span><span class="category-count" aria-label="${itemCount} ${itemCount === 1 ? 'item' : 'itens'}">${itemCount}</span></button>`;
+      return `<button class="category ${isActive ? 'active' : ''}" type="button" data-category="${escapeHtml(category)}" aria-pressed="${isActive}"><span class="category-icon" aria-hidden="true">${icon}</span><span class="category-label">${escapeHtml(label)}</span><span class="category-count" aria-label="${itemCount} ${itemCount === 1 ? 'item' : 'itens'}">${itemCount}</span></button>`;
     })
     .join('');
   categoryElement.querySelectorAll('button').forEach((button) => {
@@ -1249,13 +1386,13 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
   $('menu').innerHTML = sections
     .map((section) => {
       const slug = String(section.id).toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      const icon = categoryIcons[section.id] || '';
+      const icon = categoryIconFor(section.id);
       return `
       <section class="menu-section" id="section-${escapeHtml(slug)}" aria-labelledby="heading-${escapeHtml(slug)}">
         <header class="section-header">
           <div class="section-title-row">
             <div class="section-heading">
-              ${icon ? `<span class="section-icon">${icon}</span>` : ''}
+              <span class="section-icon" aria-hidden="true">${icon}</span>
               <h2 id="heading-${escapeHtml(slug)}">${escapeHtml(section.title)}</h2>
             </div>
             <span class="section-count">${section.items.length} ${section.items.length === 1 ? 'opção' : 'opções'}</span>
@@ -1310,7 +1447,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
         const isJustAdded = rowKey === state.lastUpdatedCartKey;
         return `
     <div class="cart-row ${isJustAdded ? 'just-added' : ''}">
-      ${renderMediaThumb(row.item.image, '', 'cart-item-image')}
+      ${renderMediaThumb(row.item.image, '', 'cart-item-image', row.item.category)}
       <div class="cart-item-details">
         <strong>${escapeHtml(row.item.name)}</strong>
         <small class="cart-category">${escapeHtml(categoryLabel(row.item.category))}</small>
@@ -1394,7 +1531,7 @@ function setCartOpen(isOpen) {
   $('open-cart').setAttribute('aria-expanded', String(isOpen));
   syncBodyOverlayLock();
   if (isOpen && !wasOpen) {
-    $('close-cart')?.focus?.({ preventScroll: true });
+    focusDialogWhenVisible(panel, '#close-cart', 'open');
   } else if (!isOpen && wasOpen) {
     if (count() > 0) $('open-cart')?.focus?.({ preventScroll: true });
     else $('search')?.focus?.({ preventScroll: true });
@@ -2203,13 +2340,10 @@ $('item-details').addEventListener('click', (event) => {
   if (event.target === $('item-details')) closeItemDetails();
 });
 $('cart-panel').addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') $('close-cart').click();
+  trapDialogKeydown(event, $('cart-panel'), () => $('close-cart').click());
 });
 $('item-details').addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeItemDetails();
-});
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape' && state.selectedItem) closeItemDetails();
+  trapDialogKeydown(event, $('item-details'), () => closeItemDetails());
 });
 $('checkout-form').addEventListener('submit', sendWhatsApp);
 
