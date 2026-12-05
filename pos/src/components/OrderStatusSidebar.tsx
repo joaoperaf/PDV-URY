@@ -53,14 +53,14 @@ const OrderStatusSidebar = ({
                   {isActive && (
                     <span
                       aria-hidden="true"
-                      className="absolute start-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-blue-600 rounded-e-full"
+                      className="absolute start-0 top-1/2 -translate-y-1/2 w-1 h-5 bg-primary rounded-e-full"
                     />
                   )}
                   <span className="flex items-center gap-2.5 ms-1 min-w-0 truncate">
                     <FileText
                       className={cn(
                         'w-4 h-4 shrink-0',
-                        isActive ? 'text-blue-600' : 'text-gray-500'
+                        isActive ? 'text-primary' : 'text-gray-500'
                       )}
                       aria-hidden="true"
                     />

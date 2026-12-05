@@ -82,7 +82,7 @@ const Sidebar = ({ disabled }: SidebarProps) => {
             <Badge
               variant="secondary"
               size="sm"
-              className="text-xs text-gray-500 bg-gray-100 min-w-[24px] text-center"
+              className="text-xs text-gray-500 bg-gray-100 min-w-[24px] text-center tabular-nums"
             >
               {getAllItemsCount()}
             </Badge>
@@ -107,7 +107,7 @@ const Sidebar = ({ disabled }: SidebarProps) => {
               <Badge
                 variant="secondary"
                 size="sm"
-                className="text-xs text-amber-700 bg-amber-50 min-w-[24px] text-center"
+                className="text-xs text-amber-700 bg-amber-50 min-w-[24px] text-center tabular-nums"
               >
                 {specialCount}
               </Badge>
@@ -146,7 +146,7 @@ const Sidebar = ({ disabled }: SidebarProps) => {
                   <Badge
                     variant="secondary"
                     size="sm"
-                    className="text-xs text-gray-500 bg-gray-100 min-w-[24px] text-center"
+                    className="text-xs text-gray-500 bg-gray-100 min-w-[24px] text-center tabular-nums"
                   >
                     {count}
                   </Badge>

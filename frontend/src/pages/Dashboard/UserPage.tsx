@@ -90,7 +90,7 @@ function getProfileBadgeStyle(profileKey: ProfileKey): {
   switch (profileKey) {
     case 'owner_manager':
       return {
-        className: 'bg-blue-50 text-blue-800 border-blue-200',
+        className: 'bg-primary-50 text-primary-900 border-primary-200',
         Icon: ShieldCheck,
       };
     case 'kitchen':
@@ -301,7 +301,63 @@ export const UserPage: React.FC = () => {
         />
       ) : (
         <div className="rounded-xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+          <div className="space-y-3 p-3 sm:hidden">
+            {members.map((member) => {
+              const { className: roleClass, Icon: RoleIcon } =
+                getProfileBadgeStyle(member.profile_key);
+
+              return (
+                <article
+                  key={member.name}
+                  className="space-y-3 rounded-lg border border-slate-200 p-3"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold uppercase text-primary">
+                      {(member.full_name || member.email || '?').charAt(0)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h2 className="truncate font-semibold text-slate-900">
+                        {member.full_name}
+                      </h2>
+                      {member.is_system_admin && (
+                        <p className="text-xs text-slate-600">Conta principal do sistema</p>
+                      )}
+                    </div>
+                  </div>
+                  <p className="break-all text-sm text-slate-700">
+                    {member.is_system_admin ? 'Administrator' : member.email}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${roleClass}`}
+                    >
+                      <RoleIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{member.profile_label}</span>
+                    </span>
+                    <span className={`text-xs font-medium ${
+                      member.enabled ? 'text-emerald-800' : 'text-slate-700'
+                    }`}>
+                      {member.enabled
+                        ? member.ready_for_pos
+                          ? 'Ativo e liberado'
+                          : 'Ativo (pendente de vínculo)'
+                        : 'Desativado'}
+                    </span>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => openEditDrawer(member)}
+                    className="min-h-11 w-full text-slate-700"
+                  >
+                    <Edit2 className="mr-1.5 h-4 w-4" aria-hidden="true" />
+                    Editar colaborador
+                  </Button>
+                </article>
+              );
+            })}
+          </div>
+          <div className="hidden overflow-x-auto sm:block">
             <table className="w-full text-left text-sm text-slate-700">
               <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-600">
                 <tr>

@@ -144,7 +144,7 @@ export const KPIGrid: React.FC<KPIGridProps> = ({
             <span className="text-xs font-semibold text-slate-600">
               Pedidos Concluídos
             </span>
-            <span className="w-8 h-8 rounded-lg bg-blue-50 text-blue-800 flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-lg bg-primary-50 text-primary-900 flex items-center justify-center shrink-0">
               <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             </span>
           </div>
@@ -202,7 +202,7 @@ export const KPIGrid: React.FC<KPIGridProps> = ({
             </span>
             <a
               href="/pos/kitchen"
-              className="font-semibold text-blue-700 hover:text-blue-800 hover:underline shrink-0"
+              className="font-semibold text-primary-700 hover:text-primary-800 hover:underline shrink-0"
             >
               Ver KDS
             </a>

@@ -964,7 +964,124 @@ export const MenuPage: React.FC = () => {
           </Card>
         ) : (
           <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
+            <div className="divide-y divide-gray-100 p-3 sm:hidden">
+              {filteredProducts.map((item) => {
+                const isPaused = Boolean(item.disabled);
+                const isBusy = togglingCode === item.item;
+
+                return (
+                  <article key={item.row_name || item.item} className="space-y-3 py-3 first:pt-0 last:pb-0">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                        {item.image ? (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => setPreviewImageUrl(item.image)}
+                            aria-label={`Ampliar foto do ${item.item_name}`}
+                            className="h-full min-h-0 w-full rounded-none p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
+                          >
+                            <img
+                              src={item.image}
+                              alt=""
+                              loading="lazy"
+                              decoding="async"
+                              className="h-full w-full object-cover"
+                            />
+                          </Button>
+                        ) : (
+                          <div className="flex h-full w-full items-center justify-center">
+                            <Utensils className="h-5 w-5 text-gray-500" aria-hidden="true" />
+                          </div>
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <h3 className={cn(
+                            'min-w-0 flex-1 font-semibold text-gray-900',
+                            isPaused && 'line-through text-gray-500'
+                          )}>
+                            {item.item_name}
+                          </h3>
+                          <span className="shrink-0 font-bold text-gray-900 tabular-nums">
+                            {formatCurrency(item.rate)}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-xs text-gray-600">
+                          {item.course_label || 'Geral'}
+                          {item.accepts_meat_point && ' · Ponto da carne'}
+                          {item.addon_items.length > 0 &&
+                            ` · ${item.addon_items.length} ${
+                              item.addon_items.length === 1 ? 'adicional' : 'adicionais'
+                            }`}
+                        </p>
+                        {item.description && (
+                          <p className="mt-1 line-clamp-2 text-xs text-gray-600">
+                            {item.description}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex min-h-11 items-center gap-2">
+                        <span className={cn(
+                          'text-xs font-semibold',
+                          isPaused ? 'text-red-700' : 'text-emerald-700'
+                        )}>
+                          {isPaused ? 'Esgotado' : 'Disponível'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleQuickToggleAvailability(
+                              item.item,
+                              item.item_name,
+                              isPaused
+                            )
+                          }
+                          aria-pressed={!isPaused}
+                          aria-label={
+                            isPaused
+                              ? `Ativar ${item.item_name}`
+                              : `Pausar ${item.item_name} como esgotado`
+                          }
+                          className="min-h-11 px-3 text-gray-700"
+                        >
+                          {isPaused ? 'Ativar' : 'Pausar'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => openEditProductDrawer(item)}
+                          aria-label={`Editar ${item.item_name}`}
+                          className="min-h-11 gap-1.5 px-3 text-gray-700"
+                        >
+                          <Edit2 className="h-4 w-4" aria-hidden="true" />
+                          Editar
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={deletingCode === item.item}
+                          onClick={() => void handleDeleteItem(item.item, item.item_name)}
+                          aria-label={`Remover ${item.item_name}`}
+                          className="min-h-11 gap-1.5 px-3 text-red-700"
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Remover
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <div className="hidden overflow-x-auto sm:block">
               <table className="w-full text-left text-sm text-gray-700">
                 <thead className="bg-gray-50 border-b border-gray-200 text-xs uppercase text-gray-500 font-semibold tracking-wider">
                   <tr>
@@ -992,16 +1109,21 @@ export const MenuPage: React.FC = () => {
                           <div className="flex items-start sm:items-center gap-3">
                             <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200">
                               {item.image ? (
-                                <img
-                                  src={item.image}
-                                  alt={item.item_name}
-                                  className={cn(
-                                    'w-full h-full object-cover cursor-pointer hover:opacity-90 transition-opacity',
-                                    isPaused && 'grayscale opacity-60'
-                                  )}
+                                <Button
+                                  type="button"
+                                  variant="ghost"
                                   onClick={() => setPreviewImageUrl(item.image)}
-                                  title="Ampliar foto"
-                                />
+                                  aria-label={`Ampliar foto do ${item.item_name}`}
+                                  className="h-full min-h-0 w-full rounded-none p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
+                                >
+                                  <img
+                                    src={item.image}
+                                    alt=""
+                                    loading="lazy"
+                                    decoding="async"
+                                    className="h-full w-full object-cover transition-opacity hover:opacity-90"
+                                  />
+                                </Button>
                               ) : (
                                 <Utensils className="w-4 h-4 text-gray-400" />
                               )}

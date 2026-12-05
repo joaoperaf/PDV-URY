@@ -163,7 +163,7 @@ const MainPanel: React.FC<{ isManager: boolean; onNavigate?: () => void }> = ({
             aria-hidden="true"
             className={cn(
               'w-4 h-4 transition-transform duration-200',
-              isSettingsOpen ? 'rotate-180 text-blue-600' : 'text-slate-600',
+              isSettingsOpen ? 'rotate-180 text-primary' : 'text-slate-600',
             )}
           />
         </button>

@@ -190,7 +190,7 @@ export const DashboardPage: React.FC = () => {
                 aria-pressed={period === opt.id}
                 onClick={() => handleSelectPresetPeriod(opt.id)}
                 className={cn(
-                  'min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                  'min-h-9 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                   period === opt.id
                     ? 'bg-white text-slate-900 shadow-xs'
                     : 'text-slate-700 hover:text-slate-900',
@@ -214,9 +214,9 @@ export const DashboardPage: React.FC = () => {
               max={new Date().toISOString().slice(0, 10)}
               onChange={handleCustomDateChange}
               className={cn(
-                'min-h-10 pl-8 pr-2.5 py-1.5 rounded-xl border text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600',
+                'min-h-10 pl-8 pr-2.5 py-1.5 rounded-xl border text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
                 period === 'custom'
-                  ? 'bg-blue-50 border-blue-300 text-blue-900'
+                  ? 'bg-primary-50 border-primary-300 text-primary-900'
                   : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50',
               )}
             />
@@ -257,10 +257,10 @@ export const DashboardPage: React.FC = () => {
         ) : alertsError ? (
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-red-950"
+            className="dashboard-alert dashboard-alert--error rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm text-red-950"
           >
             <div className="flex items-center gap-2.5">
-              <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
+              <AlertTriangle className="dashboard-alert__icon w-4 h-4 text-red-700 shrink-0" aria-hidden="true" />
               <span>{alertsError}</span>
             </div>
             <Button
@@ -268,7 +268,7 @@ export const DashboardPage: React.FC = () => {
               size="sm"
               variant="outline"
               onClick={fetchAlerts}
-              className="bg-white text-slate-900 border-slate-300"
+              className="dashboard-alert__action bg-white text-slate-900 border-slate-300"
             >
               Tentar novamente
             </Button>
@@ -282,7 +282,8 @@ export const DashboardPage: React.FC = () => {
                   key={alert.id}
                   role="alert"
                   className={cn(
-                    'rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs',
+                    'dashboard-alert rounded-xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 shadow-xs',
+                    isHigh ? 'dashboard-alert--urgent' : 'dashboard-alert--attention',
                     isHigh
                       ? 'bg-red-50 border-red-200 text-red-950'
                       : 'bg-amber-50 border-amber-200 text-amber-950',
@@ -291,7 +292,7 @@ export const DashboardPage: React.FC = () => {
                   <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
                     <AlertTriangle
                       className={cn(
-                        'w-5 h-5 shrink-0 mt-0.5 sm:mt-0',
+                        'dashboard-alert__icon w-5 h-5 shrink-0 mt-0.5 sm:mt-0',
                         isHigh ? 'text-red-700' : 'text-amber-800',
                       )}
                       aria-hidden="true"
@@ -300,7 +301,7 @@ export const DashboardPage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-2">
                         <span
                           className={cn(
-                            'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase',
+                            'dashboard-alert__badge inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold uppercase',
                             isHigh
                               ? 'bg-red-700 text-white'
                               : 'bg-amber-800 text-white',
@@ -317,7 +318,7 @@ export const DashboardPage: React.FC = () => {
                   {alert.is_external ? (
                     <a
                       href={alert.action_href}
-                      className="min-h-9 px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="dashboard-alert__action min-h-9 px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       <span>{alert.action_label}</span>
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -325,7 +326,7 @@ export const DashboardPage: React.FC = () => {
                   ) : (
                     <Link
                       to={alert.action_href}
-                      className="min-h-9 px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      className="dashboard-alert__action min-h-9 px-3.5 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-900 text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       <span>{alert.action_label}</span>
                       <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
@@ -338,15 +339,15 @@ export const DashboardPage: React.FC = () => {
         ) : (
           <div
             role="status"
-            className="rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950"
+            className="dashboard-alert dashboard-alert--success rounded-xl border border-emerald-200 bg-emerald-50/60 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-950"
           >
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
+              <CheckCircle2 className="dashboard-alert__icon w-4 h-4 text-emerald-700 shrink-0" aria-hidden="true" />
               <span className="font-medium">
                 Operação em dia — KDS, turnos de caixa e integrações sem pendências críticas.
               </span>
             </div>
-            <Link to="/reports" className="font-semibold text-emerald-900 hover:underline">
+            <Link to="/reports" className="dashboard-alert__action font-semibold text-emerald-900 hover:underline">
               Ver relatórios
             </Link>
           </div>

@@ -299,7 +299,7 @@ function MenuCard({
   return (
     <button
       onClick={onAdd}
-      className="flex flex-col overflow-hidden rounded-xl border text-left transition active:scale-[0.98]"
+      className="flex flex-col overflow-hidden rounded-xl border text-left transition active:scale-[0.98] motion-reduce:active:scale-100"
     >
       {showImage && item.item_image && (
         <img src={item.item_image} alt={item.item_name} className="h-48 w-full object-cover" />

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { showToast, Button, Badge, Card, StateMessage, cn } from '@ury/ui';
+import { showToast, Button, Badge, Card, StateMessage, cn, useTheme } from '@ury/ui';
 import { call as frappeCall, parseFrappeError } from '@ury/core';
 import {
   ChefHat,
@@ -60,7 +60,6 @@ interface KotDoc {
 const CHECK_STORAGE_PREFIX = 'ury_kds_check_';
 const STARTED_STORAGE_PREFIX = 'ury_kds_started_';
 const SOUND_STORAGE_KEY = 'ury_kds_sound_enabled';
-const DARK_MODE_STORAGE_KEY = 'ury_kds_dark_mode';
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -108,14 +107,6 @@ function readStoredSoundPref(): boolean {
     return stored === null ? true : stored === '1';
   } catch {
     return true;
-  }
-}
-
-function readStoredDarkModePref(): boolean {
-  try {
-    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === '1';
-  } catch {
-    return false;
   }
 }
 
@@ -362,7 +353,7 @@ export default function Kitchen() {
   const [productionUnits, setProductionUnits] = useState<string[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [soundEnabled, setSoundEnabled] = useState<boolean>(readStoredSoundPref);
-  const [darkMode, setDarkMode] = useState<boolean>(readStoredDarkModePref);
+  const { darkMode, toggleDarkMode } = useTheme();
   const [isFullscreen, setIsFullscreen] = useState<boolean>(() =>
     typeof document !== 'undefined' ? Boolean(document.fullscreenElement) : false,
   );
@@ -429,21 +420,11 @@ export default function Kitchen() {
   }, []);
 
   const handleToggleDarkMode = useCallback(() => {
-    setDarkMode((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem(DARK_MODE_STORAGE_KEY, next ? '1' : '0');
-      } catch {
-        // Ignore storage errors
-      }
-      if (next) {
-        showToast.info(t('kitchen.dark_mode_enabled_toast'));
-      } else {
-        showToast.info(t('kitchen.dark_mode_disabled_toast'));
-      }
-      return next;
-    });
-  }, []);
+    toggleDarkMode();
+    showToast.info(
+      darkMode ? t('kitchen.dark_mode_disabled_toast') : t('kitchen.dark_mode_enabled_toast'),
+    );
+  }, [darkMode, toggleDarkMode]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 30000);

@@ -112,7 +112,7 @@ export default function POS() {
             className={cn(
               'shrink-0 min-h-10 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50',
               selectedCategory === '' && quickFilter === 'all'
-                ? 'bg-blue-600 text-white'
+                ? 'bg-primary text-primary-foreground'
                 : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
             )}
           >
@@ -156,7 +156,9 @@ export default function POS() {
                 }}
                 className={cn(
                   'shrink-0 min-h-10 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors disabled:opacity-50',
-                  active ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                  active
+                    ? 'bg-primary text-primary-foreground'
+                    : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                 )}
               >
                 {getCategoryLabel(c.label, c.name)}

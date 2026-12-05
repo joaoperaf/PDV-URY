@@ -85,7 +85,7 @@ const CaptainTableCard = ({
       type="button"
       onClick={onTap}
       className={cn(
-        'flex min-h-[7.5rem] flex-col items-stretch rounded-xl border-2 p-3 text-left transition-all active:scale-[0.98]',
+        'flex min-h-[7.5rem] flex-col items-stretch rounded-xl border-2 p-3 text-left transition-all active:scale-[0.98] motion-reduce:active:scale-100',
         colorClasses
       )}
     >

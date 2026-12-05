@@ -89,8 +89,8 @@ export const ReportWidgets: React.FC<ReportWidgetsProps> = ({
             </div>
 
             <Link
-              to="/reports/daywise-invoices"
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-800 hover:underline"
+              to="/reports/orders"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary-700 hover:text-primary-800 hover:underline"
             >
               <span>Ver histórico completo</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />

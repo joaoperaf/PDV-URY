@@ -1,0 +1,172 @@
+.ury-branded-login,
+.ury-branded-login body {
+  background: #fff !important;
+  color: #211a12;
+}
+
+.ury-branded-login .page-card {
+  position: relative;
+  border: 1px solid #eadfd1;
+  background: #fff;
+  box-shadow: 0 8px 24px rgb(33 26 18 / 10%);
+}
+
+.ury-login-theme-toggle {
+  position: absolute;
+  top: -3.25rem;
+  right: 0.75rem;
+  z-index: 1;
+  display: inline-flex;
+  width: 2.75rem;
+  height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #c8ad86;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #5d2b12;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.ury-login-theme-toggle:hover {
+  background: #fff8ed;
+}
+
+.ury-login-theme-toggle:focus-visible {
+  outline: 2px solid #5d2b12;
+  outline-offset: 2px;
+}
+
+.ury-login-theme-toggle svg {
+  width: 1.2rem;
+  height: 1.2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.ury-branded-login .page-card-head .app-logo {
+  max-height: 4.5rem;
+  width: auto;
+  object-fit: contain;
+}
+
+.ury-branded-login input,
+.ury-branded-login select,
+.ury-branded-login textarea {
+  border-color: #c8ad86;
+  color: #211a12;
+}
+
+.ury-branded-login input::placeholder,
+.ury-branded-login textarea::placeholder {
+  color: #655b52 !important;
+  opacity: 1;
+}
+
+.ury-branded-login .toggle-password,
+.ury-branded-login .btn-pwd-toggle,
+.ury-branded-login [data-fieldtype='Password'] button {
+  color: #5d2b12 !important;
+}
+
+.ury-branded-login .login-divider {
+  color: #655b52 !important;
+}
+
+.ury-branded-login .forgot-password-message a {
+  color: #655b52 !important;
+}
+
+.ury-branded-login .forgot-password-message a:hover,
+.ury-branded-login .forgot-password-message a:focus-visible {
+  color: #5d2b12 !important;
+}
+
+.ury-branded-login .btn-primary {
+  border-color: #8f3f08;
+  background: #8f3f08;
+  color: #fff;
+}
+
+.ury-branded-login .btn-primary:hover,
+.ury-branded-login .btn-primary:focus-visible {
+  border-color: #7d3510;
+  background: #7d3510;
+  color: #fff;
+}
+
+.ury-branded-login :focus-visible {
+  outline: 2px solid #5d2b12;
+  outline-offset: 2px;
+}
+
+.ury-branded-login.dark,
+.ury-branded-login.dark body {
+  background: #0e1118 !important;
+  color: #f9fafb;
+}
+
+.ury-branded-login.dark .page-card {
+  border-color: #39404c;
+  background: #171b23;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+}
+
+.ury-branded-login.dark .page-card-head h4,
+.ury-branded-login.dark .page-card p {
+  color: #f9fafb;
+}
+
+.ury-branded-login.dark label,
+.ury-branded-login.dark .help-box,
+.ury-branded-login.dark .text-muted {
+  color: #e2e8f0;
+}
+
+.ury-branded-login.dark input,
+.ury-branded-login.dark select,
+.ury-branded-login.dark textarea {
+  border-color: #566171;
+  background: #0e1118;
+  color: #f9fafb;
+}
+
+.ury-branded-login.dark input::placeholder,
+.ury-branded-login.dark textarea::placeholder {
+  color: #cbd5e1 !important;
+}
+
+.ury-branded-login.dark .toggle-password,
+.ury-branded-login.dark .btn-pwd-toggle,
+.ury-branded-login.dark [data-fieldtype='Password'] button {
+  color: #fbbf24 !important;
+}
+
+.ury-branded-login.dark .login-divider,
+.ury-branded-login.dark .forgot-password-message,
+.ury-branded-login.dark .forgot-password-message a {
+  color: #cbd5e1 !important;
+}
+
+.ury-branded-login.dark .forgot-password-message a:hover,
+.ury-branded-login.dark .forgot-password-message a:focus-visible {
+  color: #fbbf24 !important;
+}
+
+.ury-branded-login.dark .ury-login-theme-toggle {
+  border-color: #665027;
+  background: #312719;
+  color: #fcd34d;
+}
+
+.ury-branded-login.dark .ury-login-theme-toggle:hover {
+  background: #46371e;
+}
+
+.ury-branded-login.dark .ury-login-theme-toggle:focus-visible {
+  outline-color: #fcd34d;
+}
