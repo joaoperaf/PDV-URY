@@ -83,10 +83,18 @@ Como o sistema rodará localmente neste notebook via Docker:
 ## 6. Histórico de Sessões / Últimos Passos
 
 ### [2026-12-05] — Integração da #54 e retomada da #55
-- **Issue #54:** PR #60 foi squash-merged na `version-2` (commit `3375966`); a branch da #55 ainda está baseada em `e82a839` e precisa ser sincronizada antes de abrir PR.
+- **Issue #54:** PR #60 foi squash-merged na `version-2` (commit `3375966`); a branch da #55 foi sincronizada com essa base nesta continuação.
 - **Retomada da #55:** reduced motion agora neutraliza apenas transições/efeitos espaciais, e os botões de prévia de foto em `/ury/menu` usam a primitiva compartilhada `Button`. O link externo do Google Fonts também foi removido do `self-order`, que já recebe Inter local via `@ury/ui`.
 - **Validação:** typecheck de `@ury/ui` e POS, builds de POS, painel e autoatendimento passaram. O build do painel passa; seu typecheck/lint continuam falhando em erros preexistentes fora dos trechos alterados (`DynamicForm.tsx`, relatórios e usos antigos de `any`). A varredura Impeccable por regex das fontes não retornou findings; a checagem renderizada não foi concluída porque o Frappe não está ativo em `localhost` e os caminhos absolutos de assets não resolvem no scan estático. Os contrastes do login foram medidos acima de 4.5:1.
-- **Próximo passo:** revisar visualmente com o Frappe disponível e aguardar aprovação antes de commit/push/merge; sincronizar a branch com a `version-2` atual ao preparar a integração.
+- **Próximo passo:** concluir a validação visual quando o Frappe estiver disponível e abrir a PR da #55; merge autorizado pelo usuário, condicionado aos checks.
+
+### [2026-12-05] — Issue #54: Acessibilidade e acabamento do Cardápio Digital (`/menu`)
+- **Status:** PR #60 foi squash-merged na `version-2` (commit `3375966`).
+- **Diálogos e teclado (`static-menu/app.js`, `styles.css`, `index.html`, `ury/www/menu.html`):** `#item-details` e `#cart-panel` mantêm o foco dentro do diálogo, movem o foco ao abrir, restauram ao fechar com `Escape`/botão e tornam o conteúdo de fundo `inert`; scroll da página continua bloqueado durante os diálogos.
+- **Observações rápidas e alvos de toque:** adicionados chips sem duplicação de opções já escritas; controles relevantes elevados para pelo menos `44×44px` e foco com cores de alto contraste.
+- **Categorias e imagens:** navegação, ordem, rótulos, ponto da carne e ícones usam `state.menu.categories`, preservando aliases antigos e aceitando categorias novas; placeholders usam ícones semânticos por categoria.
+- **Carga inicial e identidade:** `ury/www/menu.py` injeta o payload público em JSON escapado, evitando a chamada API inicial e mantendo o fallback existente. A logo WebP foi otimizada; favicon dedicado criado e `static-menu/` sincronizado.
+- **Validação:** `node --check`, parse de Python/HTML e `git diff --check` aprovados; rota Frappe `/menu` carregou 6 itens/3 categorias sem chamada client-side a `get_public_menu`; testes Chrome cobriram chips, categorias dinâmicas, `inert`, foco inicial/restaurado, Tab/Shift+Tab e `Escape`. Capturas desktop `1440×900` e mobile `390×844` revisadas.
 
 ### [2026-12-05] — Cores dos alertas operacionais no modo escuro
 - **Escopo:** corrigido o contraste e a semântica de cor dos avisos do Painel Operacional em `frontend/src/pages/Dashboard/DashboardPage.tsx` e `frontend/src/index.css`, preservando a aparência do tema claro.
