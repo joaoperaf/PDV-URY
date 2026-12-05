@@ -125,7 +125,7 @@ function MobileQRLayout({ initialContext }: LayoutProps) {
           <button
             key={item.item}
             onClick={() => addToCart(item)}
-            className="flex flex-col overflow-hidden rounded-lg border text-left transition active:scale-[0.98]"
+            className="flex flex-col overflow-hidden rounded-lg border text-left transition active:scale-[0.98] motion-reduce:active:scale-100"
           >
             {context?.capabilities.show_item_images && item.item_image && (
               <img src={item.item_image} alt={item.item_name} className="h-24 w-full object-cover" />

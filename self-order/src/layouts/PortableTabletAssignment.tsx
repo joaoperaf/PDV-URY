@@ -118,7 +118,7 @@ function PortableTabletAssignment() {
                 <button
                   key={idx}
                   onClick={() => (key === '⌫' ? handlePinBackspace() : handlePinDigit(key))}
-                  className="h-14 w-14 rounded-full border text-lg font-medium active:scale-95"
+                  className="h-14 w-14 rounded-full border text-lg font-medium active:scale-95 motion-reduce:active:scale-100"
                 >
                   {key}
                 </button>

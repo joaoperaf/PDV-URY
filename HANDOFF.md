@@ -82,6 +82,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-05] — Integração da #54 e retomada da #55
+- **Issue #54:** PR #60 foi squash-merged na `version-2` (commit `3375966`); a branch da #55 ainda está baseada em `e82a839` e precisa ser sincronizada antes de abrir PR.
+- **Retomada da #55:** reduced motion agora neutraliza apenas transições/efeitos espaciais, e os botões de prévia de foto em `/ury/menu` usam a primitiva compartilhada `Button`. O link externo do Google Fonts também foi removido do `self-order`, que já recebe Inter local via `@ury/ui`.
+- **Validação:** typecheck de `@ury/ui` e POS, builds de POS, painel e autoatendimento passaram. O build do painel passa; seu typecheck/lint continuam falhando em erros preexistentes fora dos trechos alterados (`DynamicForm.tsx`, relatórios e usos antigos de `any`). A varredura Impeccable por regex das fontes não retornou findings; a checagem renderizada não foi concluída porque o Frappe não está ativo em `localhost` e os caminhos absolutos de assets não resolvem no scan estático. Os contrastes do login foram medidos acima de 4.5:1.
+- **Próximo passo:** revisar visualmente com o Frappe disponível e aguardar aprovação antes de commit/push/merge; sincronizar a branch com a `version-2` atual ao preparar a integração.
+
 ### [2026-12-05] — Cores dos alertas operacionais no modo escuro
 - **Escopo:** corrigido o contraste e a semântica de cor dos avisos do Painel Operacional em `frontend/src/pages/Dashboard/DashboardPage.tsx` e `frontend/src/index.css`, preservando a aparência do tema claro.
 - **Alterações:** alertas urgentes, de atenção, erro e estado normal agora usam superfícies e bordas adequadas ao tema escuro; ícones, selos e ações também mantêm contraste legível.
@@ -538,7 +544,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Issue #3 (acessibilidade e prevenção de erro no pagamento) + estados/responsividade de `/pos/orders` (parte POS da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #28).
 - [x] **Issue #2 + parte KDS da Issue #11 (`/pos/kitchen` e `/mosaic`):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #29).
 - [x] **Dashboard Gerencial (Issues #5 + #16 + parte `/ury` da Issue #11):** concluídas, validadas manualmente e mergeadas na `version-2` (PR #30).
-- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário). `#55` foi implementada em branch local e aguarda avaliação final; próxima P2: `#54`; P3: `#56`. *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
+- [ ] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1 100% concluída e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58 e `#53` — `/menu` compra contínua, 2 etapas, PIX/Dinheiro no balcão, `localStorage` e horário). `#54` foi integrada pelo PR #60; `#55` está em revisão na branch `feature/issue-55-brand-identity-accessibility`; P3: `#56`. *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.

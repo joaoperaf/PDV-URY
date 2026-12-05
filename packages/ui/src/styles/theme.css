@@ -138,8 +138,12 @@
       scroll-behavior: auto !important;
     }
 
-    .transition-transform {
-      transition-duration: 0.01ms !important;
+    html .transition-transform {
+      transition-duration: 0ms;
+    }
+
+    html .animate-spin {
+      animation: none;
     }
 
     .animate-dialog-in {

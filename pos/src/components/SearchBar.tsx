@@ -31,7 +31,7 @@ export default function SearchBar({
       <button
         onClick={() => onVisibilityChange(true)}
         className={cn(
-          'h-9 flex items-center gap-2 px-3 rounded-full text-sm font-medium transition-all duration-200 ease-in-out hover:scale-105 active:scale-95',
+          'h-9 flex items-center gap-2 px-3 rounded-full text-sm font-medium transition-all duration-200 ease-in-out hover:scale-105 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100',
           isVisible ? 'hidden' : 'bg-gray-100 text-gray-700 hover:bg-gray-200',
           disabled && 'opacity-50 cursor-not-allowed pointer-events-none'
         )}
@@ -71,7 +71,7 @@ export default function SearchBar({
               onChange('');
             }}
             className={cn(
-              "absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-200 hover:scale-110 active:scale-90",
+              "absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 transition-all duration-200 hover:scale-110 active:scale-90 motion-reduce:hover:scale-100 motion-reduce:active:scale-100",
               disabled && "opacity-50 cursor-not-allowed pointer-events-none"
             )}
             disabled={disabled}

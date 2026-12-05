@@ -974,11 +974,12 @@ export const MenuPage: React.FC = () => {
                     <div className="flex min-w-0 items-center gap-3">
                       <div className="h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
                         {item.image ? (
-                          <button
+                          <Button
                             type="button"
+                            variant="ghost"
                             onClick={() => setPreviewImageUrl(item.image)}
                             aria-label={`Ampliar foto do ${item.item_name}`}
-                            className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                            className="h-full min-h-0 w-full rounded-none p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
                           >
                             <img
                               src={item.image}
@@ -987,7 +988,7 @@ export const MenuPage: React.FC = () => {
                               decoding="async"
                               className="h-full w-full object-cover"
                             />
-                          </button>
+                          </Button>
                         ) : (
                           <div className="flex h-full w-full items-center justify-center">
                             <Utensils className="h-5 w-5 text-gray-500" aria-hidden="true" />
@@ -1108,11 +1109,12 @@ export const MenuPage: React.FC = () => {
                           <div className="flex items-start sm:items-center gap-3">
                             <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center shrink-0 overflow-hidden border border-gray-200">
                               {item.image ? (
-                                <button
+                                <Button
                                   type="button"
+                                  variant="ghost"
                                   onClick={() => setPreviewImageUrl(item.image)}
                                   aria-label={`Ampliar foto do ${item.item_name}`}
-                                  className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                                  className="h-full min-h-0 w-full rounded-none p-0 focus-visible:ring-inset focus-visible:ring-offset-0"
                                 >
                                   <img
                                     src={item.image}
@@ -1121,7 +1123,7 @@ export const MenuPage: React.FC = () => {
                                     decoding="async"
                                     className="h-full w-full object-cover transition-opacity hover:opacity-90"
                                   />
-                                </button>
+                                </Button>
                               ) : (
                                 <Utensils className="w-4 h-4 text-gray-400" />
                               )}
