@@ -1,5 +1,16 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { showToast, Button, Badge, Card, StateMessage, cn, useTheme } from '@ury/ui';
+import {
+  showToast,
+  Button,
+  Badge,
+  Card,
+  Kbd,
+  StateMessage,
+  cn,
+  useTheme,
+  isEditableTarget,
+  hasOpenModalDialog,
+} from '@ury/ui';
 import { call as frappeCall, parseFrappeError } from '@ury/core';
 import {
   ChefHat,
@@ -674,6 +685,30 @@ export default function Kitchen() {
     });
   }, [kots, orderTypeFilter]);
 
+  const handleServeKotRef = useRef(handleServeKot);
+  handleServeKotRef.current = handleServeKot;
+
+  useEffect(() => {
+    if (activeTab !== 'active') return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.isComposing) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (!/^[1-9]$/.test(e.key)) return;
+      if (isEditableTarget(e.target) || hasOpenModalDialog()) return;
+      if (loading || servingId !== null) return;
+
+      const targetKot = filteredKots[Number(e.key) - 1];
+      if (!targetKot) return;
+
+      e.preventDefault();
+      void handleServeKotRef.current(targetKot);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeTab, filteredKots, loading, servingId]);
+
   const queueStats = useMemo(() => {
     if (activeTab !== 'active') return { queued: 0, preparing: 0 };
     let queued = 0;
@@ -1185,7 +1220,9 @@ export default function Kitchen() {
           />
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5 items-start">
-            {filteredKots.map((kot) => {
+            {filteredKots.map((kot, kotIndex) => {
+              const shortcutKey =
+                activeTab === 'active' && kotIndex < 9 ? String(kotIndex + 1) : null;
               const elapsed = getElapsedMinutes(kot.creation, nowMs);
               const isCancelled =
                 kot.type === 'Cancelled' || kot.type === 'Partially cancelled';
@@ -1599,6 +1636,7 @@ export default function Kitchen() {
                           type="button"
                           onClick={() => handleServeKot(kot)}
                           disabled={servingId === kot.name}
+                          aria-keyshortcuts={shortcutKey ?? undefined}
                           className={cn(
                             'w-full min-h-12 text-base font-bold text-white shadow-sm flex items-center justify-center gap-2',
                             isCancelled
@@ -1623,6 +1661,15 @@ export default function Kitchen() {
                               ? t('kitchen.confirm_cancel_action')
                               : t('kitchen.serve_action')}
                           </span>
+                          {shortcutKey && servingId !== kot.name && (
+                            <Kbd
+                              variant="onSolid"
+                              aria-hidden="true"
+                              className="hidden sm:inline-flex ms-1 px-1.5 py-0.5 text-xs"
+                            >
+                              {shortcutKey}
+                            </Kbd>
+                          )}
                         </Button>
                       </div>
                     </div>

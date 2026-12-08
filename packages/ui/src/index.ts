@@ -1,6 +1,8 @@
 export { cn } from './lib/cn';
+export { isEditableTarget, hasOpenModalDialog } from './lib/keyboard';
 
 export * from './components/button';
+export * from './components/kbd';
 export * from './components/dialog';
 export * from './components/input';
 export * from './components/textarea';
@@ -16,3 +18,5 @@ export * from './components/data-table';
 export * from './components/toast';
 export * from './components/sidebar';
 export * from './components/theme-provider';
+export * from './components/quick-help-dialog';
+export * from './components/clear-cache-dialog';

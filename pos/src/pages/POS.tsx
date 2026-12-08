@@ -175,7 +175,7 @@ export default function POS() {
             <div className="text-xs text-gray-500">
               {cartCount} {t('cart.items')}
             </div>
-            <div className="text-lg font-bold tabular-nums text-gray-950">
+            <div className="text-lg font-bold tabular-nums text-gray-900">
               {formatCurrency(cartTotal)}
             </div>
           </div>

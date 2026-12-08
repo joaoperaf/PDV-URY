@@ -3,12 +3,15 @@ import { usePOSStore, generateCartHash } from '../store/pos-store';
 import {
   cn,
   Button,
+  Kbd,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  isEditableTarget,
+  hasOpenModalDialog,
 } from '@ury/ui';
 import { useRef, useEffect, useState } from 'react';
 import { t } from '../i18n';
@@ -62,6 +65,28 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
     }
   }, [activeTabId, tabOrder.length]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.isComposing) return;
+      if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (disabled || isEditableTarget(e.target) || hasOpenModalDialog()) return;
+
+      const codeMatch = /^Digit([1-9])$/.exec(e.code);
+      const keyMatch = /^[1-9]$/.exec(e.key);
+      const digitStr = codeMatch ? codeMatch[1] : keyMatch ? keyMatch[0] : null;
+      if (!digitStr) return;
+
+      const targetTab = tabOrder[Number(digitStr) - 1];
+      if (!targetTab) return;
+
+      e.preventDefault();
+      switchTab(targetTab.id);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [disabled, tabOrder, switchTab]);
+
   const handleConfirmDiscardAndClose = () => {
     if (confirmCloseTabId) {
       closeTab(confirmCloseTabId);
@@ -71,7 +96,7 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
 
   return (
     <div ref={scrollContainerRef} className="flex overflow-x-auto">
-      <div className="flex items-center p-1 bg-gray-100/80 rounded-lg min-w-max gap-1.5 w-full">
+      <div className="flex items-center p-1 bg-gray-100 rounded-lg min-w-max gap-1.5 w-full">
         {tabOrder.map((tab, index) => {
           const isActive = activeTabId === tab.id;
           const isDraft = isActive ? !!orderId : !!heldTabs[tab.id]?.orderId;
@@ -114,7 +139,7 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
                 'group flex items-center min-h-11 ps-2.5 pe-1 text-xs sm:text-sm font-medium whitespace-nowrap transition-all rounded-md flex-shrink-0',
                 isActive
                   ? 'text-primary-800 bg-white shadow-sm border border-gray-200'
-                  : 'text-gray-600 hover:text-gray-900 hover:bg-white/60',
+                  : 'text-gray-600 hover:text-gray-900 hover:bg-gray-50',
                 disabled && 'opacity-50 cursor-not-allowed',
                 !disabled && 'cursor-grab active:cursor-grabbing',
                 draggedTabIndex === index && 'opacity-40 scale-95',
@@ -130,6 +155,8 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
                 variant="ghost"
                 onClick={() => !disabled && switchTab(tab.id)}
                 disabled={disabled}
+                aria-keyshortcuts={index < 9 ? `Alt+${index + 1}` : undefined}
+                title={index < 9 ? `${tab.name} (Alt+${index + 1})` : tab.name}
                 className="min-h-10 h-10 px-1.5 py-0 gap-1.5 font-medium text-current hover:bg-transparent focus-visible:ring-2 focus-visible:ring-primary-500"
               >
                 {isDraft ? (
@@ -138,6 +165,11 @@ const OrderTabs = ({ disabled }: { disabled?: boolean }) => {
                   <FilePlusCorner className="w-3.5 h-3.5 text-emerald-500 shrink-0" aria-hidden="true" />
                 )}
                 <span>{tab.name}</span>
+                {index < 9 && (
+                  <Kbd aria-hidden="true" className="hidden lg:inline-flex px-1 py-0.5">
+                    Alt+{index + 1}
+                  </Kbd>
+                )}
               </Button>
 
               <Button

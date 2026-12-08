@@ -19,6 +19,7 @@ import {
   cn,
   Button,
   Input,
+  Kbd,
   Spinner,
   showToast,
   Dialog,
@@ -27,6 +28,8 @@ import {
   DialogTitle,
   DialogDescription,
   DialogFooter,
+  isEditableTarget,
+  hasOpenModalDialog,
 } from '@ury/ui';
 import { formatCurrency, parseFrappeError, flt } from '@ury/core';
 import { CustomerSelect } from './CustomerSelect';
@@ -392,6 +395,29 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
 
   const isInteractionDisabled = isOrderInteractionDisabled() || isSubmitting;
 
+  const handleSubmitRef = useRef(handleSubmit);
+  handleSubmitRef.current = handleSubmit;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.isComposing) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.key !== 'F2' && e.key !== 'F4') return;
+      if (isEditableTarget(e.target) || hasOpenModalDialog()) return;
+      if (isInteractionDisabled || orderLoading || activeOrders.length === 0) return;
+
+      e.preventDefault();
+      if (e.key === 'F2') {
+        void handleSubmitRef.current(true);
+      } else {
+        void handleSubmitRef.current(false);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isInteractionDisabled, orderLoading, activeOrders.length]);
+
   return (
     <>
       {isOpen && (
@@ -435,7 +461,7 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
           <CustomerSelect disabled={isInteractionDisabled} />
 
           {selectedOrderType === 'Delivery' && (
-            <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50/80 p-2.5">
+            <div className="space-y-2 rounded-lg border border-gray-200 bg-gray-50 p-2.5">
               <div className="relative">
                 <MapPin className="pointer-events-none absolute left-2.5 top-3 h-4 w-4 text-gray-400" />
                 <Input
@@ -682,7 +708,7 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
                     {t('cart.total')}
                   </span>
                 </div>
-                <span className="text-2xl font-bold tabular-nums text-gray-950">
+                <span className="text-2xl font-bold tabular-nums text-gray-900">
                   {formatCurrency(total)}
                 </span>
               </div>
@@ -693,22 +719,27 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
                   onClick={() => void handleSubmit(false)}
                   variant="outline"
                   size="lg"
-                  className="w-full min-h-11 px-2 text-xs sm:text-sm font-semibold gap-1.5"
+                  aria-keyshortcuts="F4"
+                  title={`${isUpdatingOrder ? t('cart.update_order') : t('cart.send_to_kitchen')} (F4)`}
+                  className="w-full min-h-11 px-2 text-xs font-semibold gap-1"
                   disabled={isInteractionDisabled}
                 >
                   {submittingMode === 'send' ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
                       <span className="truncate">
                         {isUpdatingOrder ? t('cart.updating_order') : t('cart.processing_order')}
                       </span>
                     </>
                   ) : (
                     <>
-                      <ChefHat className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <ChefHat className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">
                         {isUpdatingOrder ? t('cart.update_order') : t('cart.send_to_kitchen')}
                       </span>
+                      <Kbd aria-hidden="true" className="hidden lg:inline-flex px-1 py-0.5">
+                        F4
+                      </Kbd>
                     </>
                   )}
                 </Button>
@@ -718,18 +749,27 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
                   onClick={() => void handleSubmit(true)}
                   variant="default"
                   size="lg"
-                  className="w-full min-h-11 px-2 text-xs sm:text-sm font-semibold gap-1.5"
+                  aria-keyshortcuts="F2"
+                  title={`${t('cart.charge_and_send')} (F2)`}
+                  className="w-full min-h-11 px-2 text-xs font-semibold gap-1"
                   disabled={isInteractionDisabled}
                 >
                   {submittingMode === 'pay' ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
                       <span className="truncate">{t('cart.processing_order')}</span>
                     </>
                   ) : (
                     <>
-                      <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <Wallet className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span className="truncate">{t('cart.charge_and_send')}</span>
+                      <Kbd
+                        variant="onPrimary"
+                        aria-hidden="true"
+                        className="hidden lg:inline-flex px-1 py-0.5"
+                      >
+                        F2
+                      </Kbd>
                     </>
                   )}
                 </Button>
