@@ -15,8 +15,10 @@
     "ury-posv2-build": "cd pos && yarn build",
     "ury-frontend-build": "cd frontend && yarn build",
     "ury-self-order-build": "cd self-order && yarn build",
+    "sync-static-menu": "bash scripts/sync-static-menu.sh",
+    "sync-static-menu:check": "bash scripts/sync-static-menu.sh --check",
     "postinstall": "yarn ury-pos-install && yarn ury-mosaic-install",
-    "build": "yarn ury-pos-build && yarn ury-mosaic-build && yarn ury-posv2-build && yarn ury-frontend-build && yarn ury-self-order-build"
+    "build": "yarn ury-pos-build && yarn ury-mosaic-build && yarn ury-posv2-build && yarn ury-frontend-build && yarn ury-self-order-build && yarn sync-static-menu"
   },
   "devDependencies": {
     "@types/qz-tray": "^2.2.2"

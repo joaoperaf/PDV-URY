@@ -1,0 +1,24 @@
+{
+  "hook": {
+    "enabled": true,
+    "limits": {
+      "maxFindings": 5,
+      "maxChars": 8000
+    }
+  },
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "static-menu/index.html"
+        ],
+        "createdAt": "2026-12-03T20:39:37.766Z",
+        "reason": "Agent: incumbent Péricles Burger artisanal warm paper surface (#fffaf3) preserved per Issue #53/#55"
+      }
+    ]
+  }
+}
