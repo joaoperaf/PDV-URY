@@ -1,20 +1,36 @@
-# Cardápio estático
+# Cardápio Digital Estático (`static-menu/`)
 
-Este site não depende do Frappe, Docker, banco de dados ou notebook ligado.
+Vitrine pública leve do **Péricles Burger**, capaz de operar de dois modos a partir da mesma base de código:
 
-## Alterar produtos
+1. **Integrada ao Frappe (`/menu`):** servida em `http://localhost:8000/menu` via `ury/www/menu.py` + `ury/www/menu.html` + `ury/public/static-menu/`, recebendo o cardápio ativo injetado no HTML inicial e criando pré-pedidos em rascunho no PDV.
+2. **100% Estática (Cloudflare Pages / GitHub Pages / Netlify):** independente de Frappe, Docker, banco de dados ou notebook ligado, lendo `menu.json` e enviando o pedido formatado direto ao WhatsApp.
 
-Edite `menu.json`. Para ocultar um item temporariamente, use `"available": false`.
-Para destacar um produto na seção **Mais pedidos**, adicione `"featured": true` ao item correspondente.
-Depois de editar, publique novamente a pasta `static-menu` no GitHub Pages, Cloudflare Pages ou Netlify.
+## Sincronizar com o Frappe (`/menu`)
 
-Preencha `whatsappPhone` com o número da loja, incluindo DDD. Exemplo: `"5511999999999"`.
-
-## Testar localmente
-
-Acesse esta pasta com um servidor HTTP, pois o navegador pode bloquear `fetch` ao abrir o arquivo diretamente:
+Sempre que editar `static-menu/app.js`, `static-menu/styles.css`, `static-menu/index.html`, `static-menu/menu.json` ou `static-menu/assets/`, espelhe automaticamente para `ury/public/static-menu/` e `ury/www/menu.html` com:
 
 ```bash
+yarn sync-static-menu
+# ou diretamente:
+./scripts/sync-static-menu.sh
+
+# Para apenas verificar se há divergência:
+yarn sync-static-menu:check
+```
+
+> O comando `yarn build` na raiz do repositório já executa `yarn sync-static-menu` automaticamente ao final.
+
+## Alterar produtos no modo estático (`menu.json`)
+
+Edite `menu.json`:
+- Para pausar um item temporariamente, use `"available": false`.
+- Para destacar na seção **Mais pedidos**, adicione `"featured": true`.
+- Configure `whatsappPhone` com DDI + DDD + número (ex.: `"5511999999999"`).
+
+## Testar localmente sem Frappe
+
+```bash
+cd static-menu
 python3 -m http.server 8080
 ```
 

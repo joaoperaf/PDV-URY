@@ -1,9 +1,24 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { useBranchContext } from '../../context/BranchContext';
-import { logout, call, getLoggedUser, getUserRoles } from '@ury/core';
+import {
+  logout,
+  call,
+  getLoggedUser,
+  getUserRoles,
+  getPendingPosTabsSummary,
+  clearAppCache,
+  type PendingPosTabsSummary,
+} from '@ury/core';
 import uryLogo from '../../../Public/logo-pericles-burger.png';
-import { ThemeToggle } from '@ury/ui';
+import {
+  ThemeToggle,
+  Kbd,
+  QuickHelpDialog,
+  ClearCacheDialog,
+  isEditableTarget,
+  hasOpenModalDialog,
+} from '@ury/ui';
 import {
   Bell,
   User,
@@ -18,6 +33,7 @@ import {
   Monitor,
   RefreshCw,
   Menu,
+  HelpCircle,
 } from 'lucide-react';
 
 interface NotificationItem {
@@ -43,6 +59,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [isNotificationOpen, setIsNotificationOpen] = useState(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [isBranchDropdownOpen, setIsBranchDropdownOpen] = useState(false);
+  const [isQuickHelpOpen, setIsQuickHelpOpen] = useState(false);
+  const [cacheConfirmSummary, setCacheConfirmSummary] =
+    useState<PendingPosTabsSummary | null>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [userInfo, setUserInfo] = useState({ fullName: 'Administrador', email: '' });
   const [isTechnicalAdmin, setIsTechnicalAdmin] = useState(false);
@@ -67,6 +86,22 @@ export const Header: React.FC<HeaderProps> = ({
         setIsUserMenuOpen(false);
         setIsBranchDropdownOpen(false);
         setIsNotificationOpen(false);
+        return;
+      }
+
+      if (
+        event.key === '?' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.repeat &&
+        !isEditableTarget(event.target) &&
+        !hasOpenModalDialog()
+      ) {
+        event.preventDefault();
+        setIsUserMenuOpen(false);
+        setIsBranchDropdownOpen(false);
+        setIsQuickHelpOpen(true);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -130,10 +165,19 @@ export const Header: React.FC<HeaderProps> = ({
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
 
-  const handleClearCache = () => {
-    localStorage.clear();
-    sessionStorage.clear();
+  const executeClearCache = (preserveOrderTabs: boolean) => {
+    setCacheConfirmSummary(null);
+    clearAppCache({ preserveOrderTabs });
     window.location.reload();
+  };
+
+  const handleClearCache = () => {
+    const summary = getPendingPosTabsSummary();
+    if (summary.hasPendingTabs) {
+      setCacheConfirmSummary(summary);
+      return;
+    }
+    executeClearCache(true);
   };
 
   const handleLogout = async () => {
@@ -284,7 +328,7 @@ export const Header: React.FC<HeaderProps> = ({
             {isUserMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-60 bg-white rounded-xl shadow-lg border border-slate-200 z-50"
+                className="absolute right-0 mt-2 w-72 bg-white rounded-xl shadow-lg border border-slate-200 z-50"
               >
                 <div className="p-4 border-b border-slate-200">
                   <p className="text-sm font-semibold text-slate-900 truncate">
@@ -298,35 +342,50 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
 
                 <div className="py-1.5">
-                  {isTechnicalAdmin && (
-                    <>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsUserMenuOpen(false);
-                          window.location.href = '/app';
-                        }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
-                      >
-                        <Monitor className="w-4 h-4 text-slate-600" aria-hidden="true" />
-                        <span>Ir para o ERP (Desk)</span>
-                      </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-keyshortcuts="?"
+                    onClick={() => {
+                      setIsUserMenuOpen(false);
+                      setIsQuickHelpOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <HelpCircle className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                      <span className="truncate">Ajuda Rápida &amp; Atalhos</span>
+                    </span>
+                    <Kbd aria-hidden="true">?</Kbd>
+                  </button>
 
-                      <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => {
-                          setIsUserMenuOpen(false);
-                          handleClearCache();
-                        }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
-                      >
-                        <RefreshCw className="w-4 h-4 text-slate-600" aria-hidden="true" />
-                        <span>Limpar Cache</span>
-                      </button>
-                    </>
+                  {isTechnicalAdmin && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIsUserMenuOpen(false);
+                        window.location.href = '/app';
+                      }}
+                      className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                    >
+                      <Monitor className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                      <span>Ir para o ERP (Desk)</span>
+                    </button>
                   )}
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setIsUserMenuOpen(false);
+                      handleClearCache();
+                    }}
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition-colors"
+                  >
+                    <RefreshCw className="w-4 h-4 text-slate-600 shrink-0" aria-hidden="true" />
+                    <span>Limpar Cache</span>
+                  </button>
 
                   <button
                     type="button"
@@ -334,7 +393,7 @@ export const Header: React.FC<HeaderProps> = ({
                     onClick={handleLogout}
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-50 transition-colors"
                   >
-                    <LogOut className="w-4 h-4 text-red-600" aria-hidden="true" />
+                    <LogOut className="w-4 h-4 text-red-600 shrink-0" aria-hidden="true" />
                     <span>Sair</span>
                   </button>
                 </div>
@@ -443,6 +502,22 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
       )}
+      <QuickHelpDialog
+        open={isQuickHelpOpen}
+        onOpenChange={setIsQuickHelpOpen}
+        canManagePosRules
+      />
+
+      <ClearCacheDialog
+        open={Boolean(cacheConfirmSummary)}
+        onOpenChange={(open) => {
+          if (!open) setCacheConfirmSummary(null);
+        }}
+        pendingTabCount={cacheConfirmSummary?.pendingTabCount ?? 0}
+        totalItems={cacheConfirmSummary?.totalItems ?? 0}
+        onConfirmPreserve={() => executeClearCache(true)}
+        onConfirmDiscard={() => executeClearCache(false)}
+      />
     </header>
   );
 };

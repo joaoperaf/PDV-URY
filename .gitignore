@@ -22,3 +22,12 @@ ury/www/mosaic.html
 build
 
 *.lock
+!/yarn.lock
+
+.impeccable/config.local.json
+.impeccable/shots/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+static-menu/.impeccable/
+.theme-*

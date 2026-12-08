@@ -1,0 +1,199 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-07T23:55:00.000Z",
+  "title": "Design System: Péricles Burger (PDV-URY)",
+  "extensions": {
+    "colorMeta": {
+      "terracotta-grill": {
+        "role": "primary",
+        "displayName": "Terracotta Grill",
+        "canonical": "#913f08",
+        "tonalRamp": ["#211a12", "#3a2515", "#5f2a0d", "#7b330b", "#913f08", "#c26116", "#e49d56", "#fffbf5"]
+      },
+      "mustard-amber": {
+        "role": "secondary",
+        "displayName": "Mustard Amber",
+        "canonical": "#db8f00",
+        "tonalRamp": ["#211a12", "#472e05", "#784906", "#a86704", "#db8f00", "#f5b914", "#f6df98", "#fff9eb"]
+      },
+      "kitchen-ready": {
+        "role": "tertiary",
+        "displayName": "Kitchen Ready",
+        "canonical": "#047857",
+        "tonalRamp": ["#022c22", "#064e3b", "#065f46", "#047857", "#059669", "#10b981", "#6ee7b7", "#ecfdf5"]
+      },
+      "warm-paper": {
+        "role": "neutral",
+        "displayName": "Warm Paper",
+        "canonical": "#fffbf5",
+        "tonalRamp": ["#16110c", "#211a12", "#35281d", "#665c52", "#c8b9a6", "#e9ded3", "#f5efe5", "#fffbf5"]
+      },
+      "espresso-ink": {
+        "role": "neutral",
+        "displayName": "Espresso Ink",
+        "canonical": "#211a12",
+        "tonalRamp": ["#0d0a07", "#16110c", "#211a12", "#2b2018", "#4b4139", "#665c52", "#d8c7b2", "#fffbf5"]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Totais principais de caixa, vitrine /menu e #Pedido + cronômetro de 24px no KDS."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Títulos de páginas do painel /ury e linhas de itens (18px-20px) no KDS."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Títulos de diálogos modais, cartões de produto e seções."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Linhas de pedido, descrições de produtos, campos e instruções operacionais."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Badges de canal/status, contadores tabulares e teclas <kbd>."
+      }
+    },
+    "shadows": [
+      {
+        "name": "xs",
+        "value": "0 1px 1px 0 rgba(0, 0, 0, 0.04)",
+        "purpose": "Cabeçalhos fixos e teclas <kbd>."
+      },
+      {
+        "name": "sm",
+        "value": "0 1px 2px 0 rgba(0, 0, 0, 0.05)",
+        "purpose": "Abas ativas e cartões sutis."
+      },
+      {
+        "name": "lg",
+        "value": "0 4px 8px -2px rgba(0, 0, 0, 0.06), 0 12px 20px -4px rgba(0, 0, 0, 0.10)",
+        "purpose": "Menus suspensos do cabeçalho e barra flutuante da sacola."
+      },
+      {
+        "name": "xl",
+        "value": "0 8px 16px -4px rgba(0, 0, 0, 0.08), 0 24px 40px -8px rgba(0, 0, 0, 0.14)",
+        "purpose": "Diálogos modais de pagamento, opções de item e ajuda rápida."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-system",
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "purpose": "Curva única de desaceleração para controles (150ms) e entrada de diálogos (200ms)."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button (Cobrar e Enviar)",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "CTA principal do caixa com alvo mínimo de 44px e dica discreta <kbd>.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><span>Cobrar e Enviar</span><kbd class=\"ds-kbd-on-primary\">F2</kbd></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 16px; background: #913f08; color: #ffffff; border: 0; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-primary:hover { background: #7b330b; } .ds-btn-primary:focus-visible { outline: 2px solid #913f08; outline-offset: 2px; } .ds-kbd-on-primary { display: inline-flex; align-items: center; padding: 2px 5px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.3); background: rgba(0,0,0,0.2); color: #ffffff; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 600; line-height: 1; }"
+    },
+    {
+      "name": "Outline Secondary Button (Enviar p/ Cozinha)",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Ação secundária pareada no painel do pedido com tecla <kbd> neutra.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\"><span>Enviar p/ Cozinha</span><kbd class=\"ds-kbd\">F4</kbd></button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 10px 16px; background: #ffffff; color: #211a12; border: 1px solid #e9ded3; border-radius: 6px; font-weight: 600; font-size: 13px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-outline:hover { background: #f5efe5; } .ds-btn-outline:focus-visible { outline: 2px solid #913f08; outline-offset: 2px; } .ds-kbd { display: inline-flex; align-items: center; padding: 2px 5px; border-radius: 4px; border: 1px solid #d8c7b2; background: #f5efe5; color: #211a12; font-family: ui-monospace, monospace; font-size: 10px; font-weight: 600; line-height: 1; }"
+    },
+    {
+      "name": "KDS Dispatch Button",
+      "kind": "button",
+      "refersTo": "button-kds-serve",
+      "description": "Botão de conclusão rápida da comanda na cozinha com atalho numérico 1..9.",
+      "html": "<button class=\"ds-btn-kds\" type=\"button\"><span>Pronto / Despachar</span><kbd class=\"ds-kbd-kds\">1</kbd></button>",
+      "css": ".ds-btn-kds { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; width: 100%; padding: 12px 16px; background: #047857; color: #ffffff; border: 0; border-radius: 6px; font-weight: 700; font-size: 16px; cursor: pointer; transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-btn-kds:hover { background: #065f46; } .ds-btn-kds:focus-visible { outline: 2px solid #047857; outline-offset: 2px; } .ds-kbd-kds { display: inline-flex; align-items: center; padding: 3px 6px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.25); color: #ffffff; font-family: ui-monospace, monospace; font-size: 12px; font-weight: 700; line-height: 1; }"
+    },
+    {
+      "name": "Search Field with Shortcut Hint",
+      "kind": "input",
+      "description": "Campo de busca do cabeçalho do PDV com indicador Ctrl+K.",
+      "html": "<label class=\"ds-search\"><input class=\"ds-search-input\" type=\"search\" placeholder=\"Buscar no Cardápio\" /><kbd class=\"ds-kbd\">Ctrl+K</kbd></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 8px; padding: 8px 14px; background: #fffbf5; border: 1px solid #e9ded3; border-radius: 6px; } .ds-search:focus-within { outline: 2px solid #913f08; outline-offset: 1px; background: #ffffff; } .ds-search-input { flex: 1; border: 0; background: transparent; color: #211a12; font-size: 14px; outline: none; }"
+    },
+    {
+      "name": "Category Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-category-active",
+      "description": "Chip tátil de filtro de categoria no PDV móvel.",
+      "html": "<button class=\"ds-chip\" type=\"button\" aria-selected=\"true\">Hamburgers</button>",
+      "css": ".ds-chip { display: inline-flex; align-items: center; min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 0; background: #913f08; color: #ffffff; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.2, 0, 0, 1); } .ds-chip:hover { background: #7b330b; } .ds-chip:focus-visible { outline: 2px solid #913f08; outline-offset: 2px; }"
+    },
+    {
+      "name": "Surface Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Container padrão de produto e resumo operacional com numerais tabulares.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-title\">Péricles Smash Duplo</div><div class=\"ds-card-price\">R$ 34,90</div></div>",
+      "css": ".ds-card { padding: 16px; background: #ffffff; color: #211a12; border: 1px solid #e9ded3; border-radius: 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; } .ds-card-title { font-size: 15px; font-weight: 600; } .ds-card-price { font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; color: #913f08; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Balcão Artesanal de Alta Cadência",
+    "overview": "O sistema visual do Péricles Burger une o calor apetitoso de uma hamburgueria artesanal à precisão ergonômica de um terminal operacional de horário de pico. As superfícies fogem do cinza hospitalar de ERPs tradicionais usando papel creme quente, tinta café-expresso e acentos terracota de chapa selada e amarelo mostarda/cheddar herdados da marca oficial, enquanto mantêm disciplina rigorosa de contraste, alinhamento numérico tabular e alvos táteis generosos.\n\nO sistema opera em duas atmosferas coordenadas: Papel Artesanal Quente (padrão claro para o cardápio público /menu, frente de caixa /pos diurno e gestão /ury) e Chapa Noturna de Alto Contraste (ury_theme_mode = dark, compartilhado entre /login, /pos, /ury e /pos/kitchen para turnos noturnos e leitura sem ofuscamento na cozinha).",
+    "keyCharacteristics": [
+      "Paleta neutra aquecida (papel creme, migalha tostada e tinta expresso) sincronizada entre /menu, /pos, /ury e /login.",
+      "Tipografia 100% auto-hospedada (Inter Variable em @ury/ui) com numerais tabulares obrigatórios para preços, quantidades, contadores e cronômetros do KDS.",
+      "Ergonomia híbrida toque + teclado: controles interativos com mínimo de 44×44 px acompanhados de teclas <kbd> discretas para atalhos de pico (F2, F4, Alt+1..9, 1..9, ?).",
+      "Modo escuro operacional de verdade: superfícies ardósia-noturna profundas com alertas semânticos recalibrados e contraste >= 4,5:1 auditado."
+    ],
+    "rules": [
+      {
+        "name": "The Unfiltered Food Rule",
+        "body": "Fotografias de hambúrgueres, porções e bebidas jamais recebem overlays coloridos, sepia, brightness reduzido ou máscaras circulares/poligonais; a cor real do ingrediente é intocável.",
+        "section": "colors"
+      },
+      {
+        "name": "The Semantic Restraint Rule",
+        "body": "Verde esmeralda e vermelho intenso pertencem estritamente a estados reais da operação (pronto/online vs. atrasado/cancelado/erro); nunca os utilize como decoração estética.",
+        "section": "colors"
+      },
+      {
+        "name": "The Inverted Dark Foreground Rule",
+        "body": "No modo escuro, --primary clareia para âmbar-terracota e seu texto (--primary-foreground) inverte para tinta expresso escura; badges internos como <kbd> devem acompanhar esse contraste em vez de fixar texto branco.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Money & Timer Rule",
+        "body": "Todo valor em R$, quantidade de item, contador de sacola, número de pedido e minuto decorrido no KDS deve aplicar tabular-nums para que colunas e botões nunca tremam ao atualizar.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Eyebrow Rule",
+        "body": "Títulos de páginas, seções e modais falam por si mesmos; é proibido inserir rótulos pequenos em caixa-alta (kickers/eyebrows) acima de um título.",
+        "section": "typography"
+      },
+      {
+        "name": "The Full-Border Alert Rule",
+        "body": "Destaques de observação do cliente, avisos operacionais e cartões de KDS usam borda completa (1px ou 2px no KDS) com fundo tonal suave; nunca use barra grossa em apenas um lado de uma caixa arredondada (border-l-4).",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do usar as primitivas compartilhadas de @ury/ui (Button, Dialog, Input, Card, Badge, Kbd, ThemeToggle) ao criar ou ajustar telas em pos/ e frontend/.",
+      "Do manter tabular-nums em todos os preços, subtotais, descontos, trocos, quantidades e cronômetros.",
+      "Do garantir alvos clicáveis de no mínimo 44×44 px e testar o fluxo completo via teclado (Tab, Shift+Tab, Escape e aceleradores operacionais).",
+      "Do executar yarn sync-static-menu (ou yarn build) sempre que alterar qualquer arquivo em static-menu/."
+    ],
+    "donts": [
+      "Don't carregar fontes externas do Google Fonts por <link> — mantenha Inter Variable auto-hospedada para funcionamento local imediato mesmo sem internet.",
+      "Don't disparar atalhos globais de teclado quando o foco estiver em <input>, <textarea>, <select>, comboboxes ou quando houver um <Dialog> modal aberto.",
+      "Don't chamar localStorage.clear() diretamente sem passar por getPendingPosTabsSummary() / clearAppCache() de @ury/core, preservando pedidos em espera (heldTabs).",
+      "Don't aplicar filtros CSS sobre fotos de produtos, barras laterais unilaterais (border-l-4) em alertas arredondados ou eyebrows em caixa-alta acima de títulos."
+    ]
+  }
+}
