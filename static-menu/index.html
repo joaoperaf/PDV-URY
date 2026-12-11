@@ -12,9 +12,15 @@
   <body>
     <header class="hero">
       <div class="hero-content">
-        <div id="store-status-pill" class="store-status-pill" role="status" aria-live="polite">
-          <span class="status-dot" aria-hidden="true"></span>
-          <span id="store-status-text">Verificando funcionamento...</span>
+        <div class="hero-top-bar">
+          <div id="store-status-pill" class="store-status-pill" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="store-status-text">Verificando funcionamento...</span>
+          </div>
+          <a id="hero-instagram-link" class="hero-social-pill" href="https://www.instagram.com/periclesburger/" target="_blank" rel="noopener noreferrer" aria-label="Instagram @periclesburger">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="4"/><circle cx="10" cy="10" r="3.2"/><circle cx="14.2" cy="5.8" r=".7" fill="currentColor" stroke="none"/></svg>
+            <span id="hero-instagram-text">@periclesburger</span>
+          </a>
         </div>
         <img class="brand-logo" src="assets/logo-pericles-burger.webp" alt="Péricles Burger" width="340" height="112" fetchpriority="high">
         <p>Escolha seus favoritos, monte sua sacola sem pressa e finalize pelo WhatsApp.</p>
@@ -60,6 +66,25 @@
         </div>
       </main>
     </div>
+
+    <footer id="store-footer" class="store-footer" aria-label="Canais oficiais da loja">
+      <div class="store-footer-inner">
+        <div class="store-footer-brand">
+          <strong id="footer-store-name">Péricles Burger</strong>
+          <span id="footer-store-meta">Atendimento oficial e novidades da casa</span>
+        </div>
+        <div class="store-footer-links">
+          <a id="footer-whatsapp-link" class="footer-channel-link" href="https://wa.me/5571991101507" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5a7.3 7.3 0 0 0-6.3 11l-.9 3.6 3.7-.9A7.3 7.3 0 1 0 10 2.5z"/><path d="M7.6 7.4c.2-.4.4-.4.7-.4h.5c.2 0 .4.1.5.4l.6 1.4c.1.2 0 .4-.1.6l-.4.5c.4.8 1.1 1.5 1.9 1.9l.5-.4c.2-.1.4-.2.6-.1l1.4.6c.3.1.4.3.4.5v.5c0 .3-.1.6-.5.8-.5.2-1.4.3-2.9-.4-1.7-.8-3-2.3-3.4-3.2-.4-.9-.2-1.5.2-2.7z"/></svg>
+            <span id="footer-whatsapp-text">(71) 99110-1507</span>
+          </a>
+          <a id="footer-instagram-link" class="footer-channel-link" href="https://www.instagram.com/periclesburger/" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="14" height="14" rx="4"/><circle cx="10" cy="10" r="3.2"/><circle cx="14.2" cy="5.8" r=".7" fill="currentColor" stroke="none"/></svg>
+            <span id="footer-instagram-text">@periclesburger</span>
+          </a>
+        </div>
+      </div>
+    </footer>
 
     <div id="cart-backdrop" class="cart-backdrop" aria-hidden="true"></div>
     <aside id="cart-panel" class="cart-panel" role="dialog" aria-modal="true" aria-labelledby="cart-panel-title" aria-hidden="true" tabindex="-1" inert>
@@ -115,7 +140,7 @@
                 <span id="phone-req-badge" class="field-req" aria-hidden="true">*</span>
                 <span id="phone-opt-badge" class="field-opt" hidden>(opcional)</span>
               </label>
-              <input id="checkout-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(11) 99999-9999" aria-describedby="error-phone">
+              <input id="checkout-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="15" placeholder="(71) 99999-9999" aria-describedby="error-phone">
               <small id="error-phone" class="field-error" role="alert" hidden></small>
             </div>
           </fieldset>

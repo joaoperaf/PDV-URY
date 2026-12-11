@@ -4,8 +4,10 @@
   "branch": "Pericles Burger",
   "menuName": "Default Menu",
   "menu_name": "Default Menu",
-  "whatsappPhone": "(11) 98888-7777",
-  "whatsapp_phone": "(11) 98888-7777",
+  "whatsappPhone": "(71) 99110-1507",
+  "whatsapp_phone": "(71) 99110-1507",
+  "instagramHandle": "periclesburger",
+  "instagram_handle": "periclesburger",
   "deliveryFee": 0.0,
   "delivery_fee": 0.0,
   "deliveryFeeMode": "to_combine",
@@ -31,7 +33,7 @@
     "label": "Aberto para pedidos"
   },
   "currency": "BRL",
-  "updatedAt": "2026-12-03T17:40:51.879097",
+  "updatedAt": "2026-12-11T18:15:04.422432",
   "categories": [
     {
       "id": "Main Course",

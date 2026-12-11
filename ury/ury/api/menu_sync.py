@@ -168,6 +168,7 @@ def _resolve_store_context(branch: str | None = None) -> dict:
         "closing_time",
         "operating_hours_label",
         "store_address",
+        "instagram_handle",
     ):
         if _has_column("URY Restaurant", optional_col):
             restaurant_fields.append(optional_col)
@@ -203,6 +204,11 @@ def _resolve_store_context(branch: str | None = None) -> dict:
 
     pix_key = (restaurant_doc.get("pix_key") or "").strip()
     store_address = (restaurant_doc.get("store_address") or "").strip()
+    instagram_handle = (
+        (restaurant_doc.get("instagram_handle") or "periclesburger")
+        .strip()
+        .lstrip("@")
+    )
     store_status = evaluate_store_open_status(
         digital_menu_status=restaurant_doc.get("digital_menu_status"),
         opening_time=restaurant_doc.get("opening_time"),
@@ -250,6 +256,7 @@ def _resolve_store_context(branch: str | None = None) -> dict:
         "delivery_fee_mode": delivery_fee_mode,
         "pix_key": pix_key,
         "store_address": store_address,
+        "instagram_handle": instagram_handle,
         "store_status": store_status,
     }
 
@@ -615,6 +622,8 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
         "menu_name": active_menu,
         "whatsappPhone": ctx["whatsapp_phone"],
         "whatsapp_phone": ctx["whatsapp_phone"],
+        "instagramHandle": ctx.get("instagram_handle") or "periclesburger",
+        "instagram_handle": ctx.get("instagram_handle") or "periclesburger",
         "deliveryFee": effective_fee,
         "delivery_fee": effective_fee,
         "deliveryFeeMode": ctx["delivery_fee_mode"],

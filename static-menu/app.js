@@ -375,11 +375,87 @@ function resolveLiveStoreStatus() {
   return { isOpen, mode, hoursLabel, label };
 }
 
+function formatBrazilPhoneDisplay(raw) {
+  let digits = String(raw || '').replace(/\D/g, '');
+  if (digits.startsWith('55') && digits.length >= 12) {
+    digits = digits.slice(2);
+  }
+  if (digits.length === 11) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+  }
+  if (digits.length === 10) {
+    return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  }
+  return String(raw || '').trim();
+}
+
+function renderStoreChannelsUI() {
+  if (!state.menu) return;
+  const storeName = state.menu.restaurantName || 'Péricles Burger';
+  const rawPhone = String(state.menu.whatsappPhone || '').trim();
+  const phoneDigits = rawPhone.replace(/\D/g, '');
+  const waDestination = phoneDigits
+    ? `https://wa.me/${phoneDigits.startsWith('55') ? phoneDigits : `55${phoneDigits}`}`
+    : '';
+  const handle = String(state.menu.instagramHandle || '').trim().replace(/^@+/, '');
+  const instaUrl = handle ? `https://www.instagram.com/${encodeURIComponent(handle)}/` : '';
+
+  const heroInsta = $('hero-instagram-link');
+  const heroInstaText = $('hero-instagram-text');
+  if (heroInsta) {
+    if (handle) {
+      heroInsta.href = instaUrl;
+      heroInsta.setAttribute('aria-label', `Instagram @${handle}`);
+      if (heroInstaText) heroInstaText.textContent = `@${handle}`;
+      heroInsta.hidden = false;
+    } else {
+      heroInsta.hidden = true;
+    }
+  }
+
+  const footer = $('store-footer');
+  const footerName = $('footer-store-name');
+  const footerMeta = $('footer-store-meta');
+  const footerWa = $('footer-whatsapp-link');
+  const footerWaText = $('footer-whatsapp-text');
+  const footerInsta = $('footer-instagram-link');
+  const footerInstaText = $('footer-instagram-text');
+
+  if (footerName) footerName.textContent = storeName;
+  if (footerMeta) {
+    footerMeta.textContent =
+      state.menu.storeAddress || 'Atendimento oficial e novidades da casa';
+  }
+  if (footerWa) {
+    if (waDestination) {
+      footerWa.href = waDestination;
+      if (footerWaText) footerWaText.textContent = formatBrazilPhoneDisplay(rawPhone);
+      footerWa.hidden = false;
+    } else {
+      footerWa.hidden = true;
+    }
+  }
+  if (footerInsta) {
+    if (handle) {
+      footerInsta.href = instaUrl;
+      if (footerInstaText) footerInstaText.textContent = `@${handle}`;
+      footerInsta.hidden = false;
+    } else {
+      footerInsta.hidden = true;
+    }
+  }
+  if (footer) {
+    footer.hidden = !waDestination && !handle && !state.menu.storeAddress;
+  }
+}
+
 function renderStoreStatusUI() {
   const pill = $('store-status-pill');
   const pillText = $('store-status-text');
   const closedBanner = $('store-closed-banner');
   if (!state.menu) return;
+
+  renderStoreChannelsUI();
 
   const status = resolveLiveStoreStatus();
   if (pill && pillText) {
@@ -435,9 +511,18 @@ function normalizeMenuPayload(raw) {
       ? 'fixed'
       : 'to_combine';
 
+  const rawInstagram = String(
+    payload?.instagramHandle ?? payload?.instagram_handle ?? 'periclesburger'
+  )
+    .trim()
+    .replace(/^https?:\/\/(www\.)?instagram\.com\//i, '')
+    .replace(/\/+$/, '')
+    .replace(/^@+/, '');
+
   return {
     restaurantName: payload?.restaurantName || payload?.restaurant_name || 'Péricles Burger',
     whatsappPhone: payload?.whatsappPhone ?? payload?.whatsapp_phone ?? '',
+    instagramHandle: rawInstagram,
     deliveryFee: deliveryFeeMode === 'fixed' ? fee : 0,
     deliveryFeeMode,
     pixKey: String(payload?.pixKey ?? payload?.pix_key ?? '').trim(),
@@ -490,6 +575,7 @@ function syncBodyOverlayLock() {
     document.querySelector('.hero'),
     $('store-closed-banner'),
     $('menu-page-shell'),
+    $('store-footer'),
     $('open-cart'),
     $('live-feedback'),
   ].forEach((element) => {

@@ -17,6 +17,7 @@
     "ury-self-order-build": "cd self-order && yarn build",
     "sync-static-menu": "bash scripts/sync-static-menu.sh",
     "sync-static-menu:check": "bash scripts/sync-static-menu.sh --check",
+    "deploy-static-menu": "yarn sync-static-menu:check && npx wrangler pages deploy static-menu --project-name pericles-burger --branch main",
     "postinstall": "yarn ury-pos-install && yarn ury-mosaic-install",
     "build": "yarn ury-pos-build && yarn ury-mosaic-build && yarn ury-posv2-build && yarn ury-frontend-build && yarn ury-self-order-build && yarn sync-static-menu"
   },

@@ -25,7 +25,23 @@ yarn sync-static-menu:check
 Edite `menu.json`:
 - Para pausar um item temporariamente, use `"available": false`.
 - Para destacar na seção **Mais pedidos**, adicione `"featured": true`.
-- Configure `whatsappPhone` com DDI + DDD + número (ex.: `"5511999999999"`).
+- Configure `whatsappPhone` com DDD + número (ex.: `"(71) 99110-1507"`).
+- Configure `instagramHandle` com o usuário sem `@` (ex.: `"periclesburger"`).
+
+## Publicar gratuitamente no Cloudflare Pages
+
+### Opção A — Conectado ao GitHub (atualiza automaticamente a cada `git push`)
+1. Acesse `https://dash.cloudflare.com` → **Workers & Pages** → **Create** → aba **Pages** → **Connect to Git**.
+2. Selecione o repositório `PDV-URY` e a branch `version-2`.
+3. Configure:
+   - **Framework preset:** `None`
+   - **Build command:** *(deixe em branco)*
+   - **Build output directory:** `static-menu`
+4. Clique em **Save and Deploy**.
+
+### Opção B — Upload direto ou pelo terminal (`wrangler`)
+- **Pelo navegador:** em **Workers & Pages** → **Create** → **Pages** → **Upload assets**, dê o nome `pericles-burger` e envie a pasta `static-menu/`.
+- **Pelo terminal:** na raiz do projeto, execute `yarn deploy-static-menu` (na primeira vez ele abrirá o navegador para autenticar sua conta Cloudflare gratuita).
 
 ## Testar localmente sem Frappe
 
