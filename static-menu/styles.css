@@ -78,7 +78,7 @@ main { min-width: 0; padding: 0; scroll-margin-top: 76px; }
 .skeleton-section { display: grid; gap: 16px; }
 .skeleton-heading { width: min(220px, 60%); height: 28px; border-radius: 8px; background: #efe4d6; animation: shimmer 1.4s ease-in-out infinite; }
 .skeleton-card { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 20px; background: white; }
-.skeleton-img { width: 100%; aspect-ratio: 4 / 3; border-radius: 16px; background: #efe4d6; animation: shimmer 1.4s ease-in-out infinite; }
+.skeleton-img { width: 100%; aspect-ratio: 1 / 1; border-radius: 16px; background: #efe4d6; animation: shimmer 1.4s ease-in-out infinite; }
 .skeleton-line { height: 14px; width: 88%; border-radius: 6px; background: #efe4d6; animation: shimmer 1.4s ease-in-out infinite; }
 .skeleton-line.lg { height: 20px; width: 65%; margin-top: 2px; }
 .skeleton-line.sm { height: 38px; width: 100%; margin-top: 8px; border-radius: 10px; }
@@ -114,7 +114,7 @@ main { min-width: 0; padding: 0; scroll-margin-top: 76px; }
 .card:hover { transform: translateY(-3px); border-color: #e2b875; box-shadow: var(--shadow-hover); }
 .card-open-btn { display: flex; flex-direction: column; flex: 1; width: 100%; border: 0; border-radius: 14px; padding: 0; background: transparent; color: inherit; text-align: left; }
 .card-image-wrap { position: relative; width: 100%; }
-.card-image { display: block; width: 100%; aspect-ratio: 4 / 3; height: auto; flex: 0 0 auto; border-radius: 16px; object-fit: cover; background: #f3e5d4; }
+.card-image { display: block; width: 100%; aspect-ratio: 1 / 1; height: auto; flex: 0 0 auto; border-radius: 16px; object-fit: cover; object-position: center 54%; background: #f3e5d4; }
 .card-in-cart { position: absolute; top: 10px; right: 10px; border-radius: 999px; padding: 4px 10px; background: rgba(33,26,18,.92); color: #ffe8ad; font-size: .76rem; font-weight: 800; box-shadow: 0 4px 10px rgba(0,0,0,.18); font-variant-numeric: tabular-nums; }
 .card-copy { padding-top: 12px; }
 .card h3 { margin: 0 0 6px; overflow-wrap: anywhere; font-size: 1.16rem; letter-spacing: -.02em; }
@@ -361,7 +361,7 @@ main { min-width: 0; padding: 0; scroll-margin-top: 76px; }
   .section-header { margin-bottom: 12px; padding-bottom: 10px; }
   .menu-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .card { min-height: 0; padding: 10px; border-radius: 16px; }
-  .card-image { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+  .card-image { width: 100%; height: auto; aspect-ratio: 1 / 1; }
   .card h3 { font-size: 1.1rem; }
   .card p { line-height: 1.4; }
   .card-bottom { align-items: center; flex-wrap: wrap; }

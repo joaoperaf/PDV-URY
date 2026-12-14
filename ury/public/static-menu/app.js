@@ -26,7 +26,8 @@ const state = {
 const $ = (id) => document.getElementById(id);
 const money = (value) =>
   new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
-const menuUrl = new URL('menu.json', document.currentScript?.src || window.location.href);
+const staticBaseUrl = new URL('.', document.currentScript?.src || window.location.href);
+const menuUrl = new URL('menu.json', staticBaseUrl);
 const FEATURED_CATEGORY = 'featured';
 
 const categoryAliases = {
@@ -535,10 +536,22 @@ function normalizeMenuPayload(raw) {
   };
 }
 
-function renderMediaThumb(imageUrl, altText, className, category) {
+function resolveMediaUrl(imageUrl) {
   const cleanUrl = String(imageUrl || '').trim();
-  if (cleanUrl) {
-    return `<img class="${className}" src="${escapeHtml(cleanUrl)}" alt="${escapeHtml(altText)}" loading="lazy" decoding="async">`;
+  if (!cleanUrl) return '';
+  if (cleanUrl.startsWith('/assets/ury/static-menu/')) {
+    return new URL(cleanUrl.slice('/assets/ury/static-menu/'.length), staticBaseUrl).href;
+  }
+  if (cleanUrl.startsWith('assets/')) {
+    return new URL(cleanUrl, staticBaseUrl).href;
+  }
+  return cleanUrl;
+}
+
+function renderMediaThumb(imageUrl, altText, className, category) {
+  const resolvedUrl = resolveMediaUrl(imageUrl);
+  if (resolvedUrl) {
+    return `<img class="${className}" src="${escapeHtml(resolvedUrl)}" alt="${escapeHtml(altText)}" loading="lazy" decoding="async">`;
   }
   return `<div class="${className} media-placeholder" aria-hidden="true">${categoryIconFor(category)}</div>`;
 }
