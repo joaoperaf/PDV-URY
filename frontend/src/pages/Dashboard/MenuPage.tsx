@@ -1899,7 +1899,7 @@ export const MenuPage: React.FC = () => {
                 Perguntar Ponto da Carne
               </span>
               <span className="block text-xs text-gray-500 mt-0.5">
-                Exibe as opções Mal passado, Ao ponto e Bem passado no PDV e no Cardápio Digital.
+                Exibe as opções Ao ponto e Bem passado no PDV e no Cardápio Digital.
               </span>
             </div>
           </label>

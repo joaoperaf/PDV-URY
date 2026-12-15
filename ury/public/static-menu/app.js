@@ -5,6 +5,11 @@ const CUSTOMER_STORAGE_KEY = 'ury_public_menu_customer_v1';
 // e campo "Troco para" desativado (altere para true quando ativar entrega própria).
 const ALLOW_CASH_ON_DELIVERY = false;
 const ENABLE_CASH_CHANGE_PROMPT = false;
+const MEAT_POINT_OPTIONS = ['Ao ponto', 'Bem passado'];
+
+function normalizeMeatPoint(value) {
+  return MEAT_POINT_OPTIONS.includes(value) ? value : 'Ao ponto';
+}
 
 const state = {
   menu: null,
@@ -161,7 +166,7 @@ function rehydrateAndValidateCart() {
         quantity: qty,
         details: {
           meatPoint: itemAcceptsMeatPoint(liveItem)
-            ? saved.details?.meatPoint || 'Ao ponto'
+            ? normalizeMeatPoint(saved.details?.meatPoint)
             : '',
           notes: String(saved.details?.notes || ''),
           extras: validExtras,
@@ -1019,7 +1024,7 @@ function openItemDetails(item, existing = null, cartKey = null) {
   state.selectedItem = baseItem;
   state.editingCartKey = cartKey;
   state.customization = {
-    meatPoint: existing?.details?.meatPoint || 'Ao ponto',
+    meatPoint: normalizeMeatPoint(existing?.details?.meatPoint),
     notes: existing?.details?.notes || '',
     addOns: Object.fromEntries(
       availableAddOns.map((option) => [
@@ -1108,7 +1113,7 @@ function renderDetails() {
           <fieldset>
             <legend>Ponto da carne</legend>
             <div class="option-grid">
-              ${['Mal passado', 'Ao ponto', 'Bem passado']
+              ${MEAT_POINT_OPTIONS
                 .map(
                   (point) => `
                 <label class="choice ${customization.meatPoint === point ? 'selected' : ''}">

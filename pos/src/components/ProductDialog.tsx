@@ -42,7 +42,7 @@ interface ProductDialogProps {
   itemToReplace?: OrderItem;
 }
 
-const DONENESS_KEYS = ['rare', 'medium', 'well_done'] as const;
+const DONENESS_KEYS = ['medium', 'well_done'] as const;
 const QUICK_NOTE_KEYS = [
   'no_onion',
   'no_pickles',
@@ -475,7 +475,7 @@ const ProductDialog: React.FC<ProductDialogProps> = ({
                 <Flame className="w-3.5 h-3.5 text-orange-500" />
                 {t('product_dialog.doneness_title')}
               </h3>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {donenessOptions.map((opt) => {
                   const active = selectedDoneness === opt.label;
                   return (
