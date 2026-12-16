@@ -34,6 +34,46 @@
   },
   "currency": "BRL",
   "updatedAt": "2026-12-15T16:09:54.858563",
+  "comboOffer": {
+    "enabled": true,
+    "title": "Quer transformar em Combo?",
+    "subtitle": "Leve acompanhamento + bebida gelada com desconto:",
+    "sides": [
+      {
+        "item": "Batata Frita",
+        "comboPrice": 14.9
+      },
+      {
+        "item": "Onion Rings 150g",
+        "comboPrice": 17.9
+      }
+    ],
+    "drinks": [
+      "Coca-Cola",
+      "Guaraná",
+      "Sprite"
+    ]
+  },
+  "combo_offer": {
+    "enabled": true,
+    "title": "Quer transformar em Combo?",
+    "subtitle": "Leve acompanhamento + bebida gelada com desconto:",
+    "sides": [
+      {
+        "item": "Batata Frita",
+        "comboPrice": 14.9
+      },
+      {
+        "item": "Onion Rings 150g",
+        "comboPrice": 17.9
+      }
+    ],
+    "drinks": [
+      "Coca-Cola",
+      "Guaraná",
+      "Sprite"
+    ]
+  },
   "categories": [
     {
       "id": "Main Course",

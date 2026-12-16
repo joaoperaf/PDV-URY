@@ -1,7 +1,12 @@
 import { create } from 'zustand';
 import { v4 as uuidv4 } from 'uuid';
-import { storage } from '@ury/core';
-import { getRestaurantMenu, getAggregatorMenu, MenuItem as APIMenuItem } from '../lib/menu-api';
+import { flt, storage } from '@ury/core';
+import {
+  getRestaurantMenuWithMeta,
+  getAggregatorMenu,
+  MenuItem as APIMenuItem,
+  type ComboOfferConfig,
+} from '../lib/menu-api';
 import { getCurrencyInfo, PosProfileCombined, getCombinedPosProfile } from '../lib/pos-profile-api';
 import { getMenuCourses } from '../lib/menu-course-api';
 import { getCustomerGroups, getCustomerTerritories } from '../lib/customer-api';
@@ -86,6 +91,7 @@ export interface Order {
 
 interface CartTotals {
   subtotal: number;
+  discount: number;
   tax: number;
   total: number;
   itemCount: number;
@@ -107,11 +113,14 @@ interface OrderTabState {
   orderComment: string;
   deliveryAddress: string;
   deliveryFee: string;
+  draftDiscountAmount?: number;
+  isComboDraft?: boolean;
   originalCartHash: string;
 }
 
 interface POSState {
   menuItems: MenuItem[];
+  comboOffer: ComboOfferConfig | null;
   categories: Category[];
   activeOrders: OrderItem[];
   selectedCategory: string;
@@ -143,6 +152,8 @@ interface POSState {
   orderComment: string;
   deliveryAddress: string;
   deliveryFee: string;
+  draftDiscountAmount: number;
+  isComboDraft: boolean;
   originalCartHash: string;
   tabOrder: { id: string, name: string }[];
   activeTabId: string;
@@ -212,6 +223,8 @@ interface POSStore extends POSState {
     comments?: string;
     deliveryAddress?: string;
     deliveryFee?: string;
+    discountAmount?: number;
+    isComboDraft?: boolean;
     lastModifiedTime?: string | null;
   }) => void;
   reorderTabs: (sourceIndex: number, destinationIndex: number) => void;
@@ -295,6 +308,101 @@ const calculateItemPrice = (item: OrderItem): number => {
   return basePrice + addonsTotal;
 };
 
+export function hasComboOrderMarkers(items: OrderItem[]): boolean {
+  return items.some((item) => {
+    const comment = item.comment || '';
+    return comment.includes('Combo:') || comment.includes('Combo c/');
+  });
+}
+
+export function computeComboDiscount(
+  items: OrderItem[],
+  comboOffer: ComboOfferConfig | null
+): number {
+  if (!comboOffer || !comboOffer.enabled) return 0;
+
+  const sidePriceByCode = new Map<string, number>();
+  for (const entry of comboOffer.sides || []) {
+    const code = String(entry?.item || '').trim();
+    const comboPrice = flt(Number(entry?.comboPrice) || 0, 2);
+    if (code && comboPrice > 0) {
+      sidePriceByCode.set(code, comboPrice);
+    }
+  }
+  const drinkCodes = new Set(
+    (comboOffer.drinks || []).map((d) => String(d || '').trim()).filter(Boolean)
+  );
+  if (sidePriceByCode.size === 0 || drinkCodes.size === 0) return 0;
+
+  let comboBurgerUnits = 0;
+  const sideUnits: Array<{ priority: number; rate: number; comboPrice: number }> = [];
+  const drinkUnits: Array<{ priority: number; rate: number }> = [];
+
+  for (const row of items) {
+    const code = String(row.item || row.id || '').trim();
+    const unitCount = Math.max(0, Math.round(Number(row.quantity) || 0));
+    if (!code || unitCount <= 0) continue;
+
+    const comment = row.comment || '';
+    const rateVal = flt(calculateItemPrice(row), 2);
+    const priority = comment.includes('Combo c/') ? 0 : 1;
+
+    if (comment.includes('Combo:') && !sidePriceByCode.has(code) && !drinkCodes.has(code)) {
+      comboBurgerUnits += unitCount;
+    } else if (sidePriceByCode.has(code)) {
+      const comboPrice = sidePriceByCode.get(code)!;
+      for (let i = 0; i < unitCount; i += 1) {
+        sideUnits.push({ priority, rate: rateVal, comboPrice });
+      }
+    } else if (drinkCodes.has(code)) {
+      for (let i = 0; i < unitCount; i += 1) {
+        drinkUnits.push({ priority, rate: rateVal });
+      }
+    }
+  }
+
+  if (comboBurgerUnits <= 0 || sideUnits.length === 0 || drinkUnits.length === 0) {
+    return 0;
+  }
+
+  sideUnits.sort((a, b) => a.priority - b.priority);
+  drinkUnits.sort((a, b) => a.priority - b.priority);
+
+  const pairCount = Math.min(comboBurgerUnits, sideUnits.length, drinkUnits.length);
+  let totalDiscount = 0;
+  for (let i = 0; i < pairCount; i += 1) {
+    const side = sideUnits[i];
+    const drink = drinkUnits[i];
+    const unitDisc = Math.max(0, flt(side.rate + drink.rate - side.comboPrice, 2));
+    totalDiscount = flt(totalDiscount + unitDisc, 2);
+  }
+
+  return flt(totalDiscount, 2);
+}
+
+export function resolveDraftOrderDiscount(
+  items: OrderItem[],
+  draftDiscountAmount: number,
+  isComboDraft: boolean,
+  comboOffer: ComboOfferConfig | null
+): number {
+  const subtotal = flt(
+    items.reduce((sum, item) => sum + flt(calculateItemPrice(item) * item.quantity, 2), 0),
+    2
+  );
+  if (subtotal <= 0) return 0;
+
+  const hasComboNow = hasComboOrderMarkers(items);
+  if (isComboDraft || hasComboNow) {
+    if (comboOffer) {
+      return flt(Math.min(subtotal, computeComboDiscount(items, comboOffer)), 2);
+    }
+    return flt(Math.min(subtotal, Math.max(0, flt(draftDiscountAmount || 0, 2))), 2);
+  }
+
+  return flt(Math.min(subtotal, Math.max(0, flt(draftDiscountAmount || 0, 2))), 2);
+}
+
 
 
 export const generateCartHash = (state: Partial<POSState>) => {
@@ -355,6 +463,8 @@ const getInitialTabsState = () => {
           heldTabs: hydratedHeldTabs,
           deliveryAddress: '',
           deliveryFee: '',
+          draftDiscountAmount: 0,
+          isComboDraft: false,
           ...activeState
         };
       }
@@ -380,6 +490,8 @@ const getInitialTabsState = () => {
     orderComment: '',
     deliveryAddress: '',
     deliveryFee: '',
+    draftDiscountAmount: 0,
+    isComboDraft: false,
     originalCartHash: '',
   };
 };
@@ -390,6 +502,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   ...initialTabsState,
 
   menuItems: [],
+  comboOffer: null,
   categories: [],
   selectedCategory: '',
   searchQuery: '',
@@ -509,7 +622,11 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
     try {
       set({ menuLoading: true, error: null });
-      const items = await getRestaurantMenu(posProfile.name, selectedRoom, selectedOrderType);
+      const { items, comboOffer } = await getRestaurantMenuWithMeta(
+        posProfile.name,
+        selectedRoom,
+        selectedOrderType
+      );
       
       const menuItems: MenuItem[] = items.map((item: any) => ({
         id: item.item,
@@ -529,7 +646,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         tax_rate: 0,
       }));
 
-      set({ menuItems });
+      set({ menuItems, comboOffer });
     } catch (error) {
       set({ error: t('common.error_loading_menu_items') });
       console.error('Error loading menu items:', error);
@@ -742,6 +859,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         selectedOrderType: type,
         isUpdatingOrder: false,
         orderId: null,
+        draftDiscountAmount: 0,
+        isComboDraft: false,
       });
     }
 
@@ -823,13 +942,21 @@ export const usePOSStore = create<POSStore>((set, get) => ({
   },
 
   getCartTotals: (): CartTotals => {
-    const items = get().activeOrders;
+    const state = get();
+    const items = state.activeOrders;
     const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
     
     const subtotal = items.reduce((sum, item) => {
       const itemPrice = calculateItemPrice(item);
       return sum + (itemPrice * item.quantity);
     }, 0);
+
+    const discount = resolveDraftOrderDiscount(
+      items,
+      state.draftDiscountAmount,
+      state.isComboDraft,
+      state.comboOffer
+    );
 
     const tax = items.reduce((sum, item) => {
       const itemPrice = calculateItemPrice(item);
@@ -839,8 +966,9 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
     return {
       subtotal,
+      discount,
       tax,
-      total: subtotal + tax,
+      total: Math.max(0, subtotal - discount) + tax,
       itemCount
     };
   },
@@ -910,6 +1038,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
           noOfPax: order.no_of_pax || 1,
           lastModifiedTime: order.modified || null,
           orderComment: order.custom_comments || '',
+          draftDiscountAmount: flt(Number(order.discount_amount) || 0, 2),
+          isComboDraft: hasComboOrderMarkers(linkedItems),
         });
       } else {
         set({
@@ -921,6 +1051,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
           noOfPax: 1,
           lastModifiedTime: null,
           orderComment: '',
+          draftDiscountAmount: 0,
+          isComboDraft: false,
         });
       }
     } catch (error) {
@@ -934,6 +1066,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         noOfPax: 1,
         lastModifiedTime: null,
         orderComment: '',
+        draftDiscountAmount: 0,
+        isComboDraft: false,
       });
     } finally {
       set({ orderLoading: false });
@@ -950,6 +1084,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       noOfPax: 1,
       lastModifiedTime: null,
       orderComment: '',
+      draftDiscountAmount: 0,
+      isComboDraft: false,
     });
   },
 
@@ -987,6 +1123,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         deliveryAddress: targetTabState.deliveryAddress ?? '',
         deliveryFee: targetTabState.deliveryFee ?? '',
+        draftDiscountAmount: targetTabState.draftDiscountAmount ?? 0,
+        isComboDraft: Boolean(targetTabState.isComboDraft),
         originalCartHash: targetTabState.originalCartHash,
         selectedItem: null,
         orderLoading: false,
@@ -1011,6 +1149,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: '',
         deliveryAddress: '',
         deliveryFee: '',
+        draftDiscountAmount: 0,
+        isComboDraft: false,
         originalCartHash: '',
         selectedItem: null,
         orderLoading: false,
@@ -1035,6 +1175,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       deliveryAddress: state.deliveryAddress,
       deliveryFee: state.deliveryFee,
+      draftDiscountAmount: state.draftDiscountAmount,
+      isComboDraft: state.isComboDraft,
       originalCartHash: state.originalCartHash,
     };
     
@@ -1057,6 +1199,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: '',
       deliveryAddress: '',
       deliveryFee: '',
+      draftDiscountAmount: 0,
+      isComboDraft: false,
       originalCartHash: '',
       noOfPax: 1,
       lastModifiedTime: null,
@@ -1096,6 +1240,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       deliveryAddress: state.deliveryAddress,
       deliveryFee: state.deliveryFee,
+      draftDiscountAmount: state.draftDiscountAmount,
+      isComboDraft: state.isComboDraft,
       originalCartHash: state.originalCartHash,
     };
 
@@ -1116,6 +1262,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: targetTabState.orderComment,
       deliveryAddress: targetTabState.deliveryAddress ?? '',
       deliveryFee: targetTabState.deliveryFee ?? '',
+      draftDiscountAmount: targetTabState.draftDiscountAmount ?? 0,
+      isComboDraft: Boolean(targetTabState.isComboDraft),
       originalCartHash: targetTabState.originalCartHash,
     });
   },
@@ -1146,6 +1294,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: '',
         deliveryAddress: '',
         deliveryFee: '',
+        draftDiscountAmount: 0,
+        isComboDraft: false,
         originalCartHash: '',
         selectedItem: null,
         orderLoading: false,
@@ -1177,6 +1327,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         deliveryAddress: targetTabState.deliveryAddress ?? '',
         deliveryFee: targetTabState.deliveryFee ?? '',
+        draftDiscountAmount: targetTabState.draftDiscountAmount ?? 0,
+        isComboDraft: Boolean(targetTabState.isComboDraft),
         originalCartHash: targetTabState.originalCartHash,
         selectedItem: null,
         orderLoading: false,
@@ -1216,6 +1368,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: state.orderComment,
         deliveryAddress: state.deliveryAddress,
         deliveryFee: state.deliveryFee,
+        draftDiscountAmount: state.draftDiscountAmount,
+        isComboDraft: state.isComboDraft,
         originalCartHash: state.originalCartHash,
       };
       const newHeldTabs = { ...state.heldTabs, [state.activeTabId]: currentTabState };
@@ -1234,6 +1388,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         orderComment: targetTabState.orderComment,
         deliveryAddress: targetTabState.deliveryAddress ?? '',
         deliveryFee: targetTabState.deliveryFee ?? '',
+        draftDiscountAmount: targetTabState.draftDiscountAmount ?? 0,
+        isComboDraft: Boolean(targetTabState.isComboDraft),
         originalCartHash: targetTabState.originalCartHash,
       });
       return;
@@ -1252,6 +1408,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: state.orderComment,
       deliveryAddress: state.deliveryAddress,
       deliveryFee: state.deliveryFee,
+      draftDiscountAmount: state.draftDiscountAmount,
+      isComboDraft: state.isComboDraft,
       originalCartHash: state.originalCartHash,
     };
 
@@ -1262,6 +1420,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
     const draftAddress = draft.deliveryAddress ?? draft.customer?.address ?? '';
     const draftFee = draft.deliveryFee ?? '';
     const linkedDraftItems = linkDraftAddonLines(draft.items);
+    const draftDiscountAmount = Math.max(0, flt(Number(draft.discountAmount) || 0, 2));
+    const isComboDraft = Boolean(draft.isComboDraft) || hasComboOrderMarkers(linkedDraftItems);
 
     set({
       activeTabId: newTabId,
@@ -1280,6 +1440,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       orderComment: draftComments,
       deliveryAddress: draftAddress,
       deliveryFee: draftFee,
+      draftDiscountAmount,
+      isComboDraft,
       lastModifiedTime: draft.lastModifiedTime ?? null,
       originalCartHash: generateCartHash({
         activeOrders: linkedDraftItems,
@@ -1324,6 +1486,8 @@ usePOSStore.subscribe((state) => {
       orderComment: state.orderComment,
       deliveryAddress: state.deliveryAddress,
       deliveryFee: state.deliveryFee,
+      draftDiscountAmount: state.draftDiscountAmount,
+      isComboDraft: state.isComboDraft,
       originalCartHash: state.originalCartHash,
     }
   };

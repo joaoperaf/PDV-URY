@@ -1711,6 +1711,11 @@ def sync_order(
                     frappe.PermissionError,
                 )
 
+    had_combo_before = any(
+        "Combo:" in (it.comment or "") or "Combo c/" in (it.comment or "")
+        for it in (invoice.items or [])
+    ) or str(invoice.get("po_no") or "").startswith("MENU-")
+
     invoice.items = []
 
     menu = frappe.db.get_value("URY Menu", {"branch": invoice.branch}, "name")
@@ -1718,6 +1723,18 @@ def sync_order(
     priced_items = price_items_for_invoice(items, price_list, pos_profile, invoice.branch, menu)
     for item_dict in priced_items:
         invoice.append("items", item_dict)
+
+    has_combo_now = any(
+        "Combo:" in (d.get("comment") or "") or "Combo c/" in (d.get("comment") or "")
+        for d in priced_items
+    )
+    if had_combo_before or has_combo_now:
+        from ury.ury.api.menu_sync import compute_invoice_combo_discount
+
+        recomputed_discount = compute_invoice_combo_discount(priced_items)
+        invoice.apply_discount_on = "Net Total"
+        invoice.additional_discount_percentage = 0
+        invoice.discount_amount = flt(recomputed_discount, 2)
 
     _apply_delivery_fee_tax(invoice, posprofile, effective_order_type, delivery_fee)
 
@@ -2210,10 +2227,36 @@ def make_invoice(
     if isinstance(payments, str):
         payments = json.loads(payments)
 
-    discount_pct = _validate_additional_discount(additionalDiscount, pos_profile)
-    discount_amt = _validate_additional_discount_amount(additionalDiscountAmount, pos_profile)
+    existing_draft_meta = (
+        frappe.db.get_value(
+            "POS Invoice",
+            invoice,
+            ["order_type", "discount_amount", "apply_discount_on"],
+            as_dict=True,
+        )
+        if invoice
+        else None
+    ) or {}
+    existing_draft_discount = flt(existing_draft_meta.get("discount_amount") or 0, 2)
+    existing_apply_discount_on = existing_draft_meta.get("apply_discount_on") or "Grand Total"
 
-    order_type = frappe.get_value("POS Invoice", invoice, "order_type")
+    discount_pct = _validate_additional_discount(additionalDiscount, pos_profile)
+    is_preserving_server_draft_discount = (
+        discount_pct == 0
+        and existing_draft_discount > 0
+        and additionalDiscountAmount not in (None, "")
+        and abs(flt(additionalDiscountAmount, 2) - existing_draft_discount) < 0.005
+    )
+    if is_preserving_server_draft_discount:
+        discount_amt = existing_draft_discount
+    else:
+        discount_amt = _validate_additional_discount_amount(
+            additionalDiscountAmount, pos_profile
+        )
+
+    order_type = existing_draft_meta.get("order_type") or frappe.get_value(
+        "POS Invoice", invoice, "order_type"
+    )
     invoice = get_order_invoice(table, invoice, order_type, "Payments")
 
     if table:
@@ -2231,10 +2274,15 @@ def make_invoice(
     base_grand_total = flt(invoice.grand_total, 2)
 
     if discount_amt > 0:
-        _validate_additional_discount_amount(
-            discount_amt, pos_profile, max_amount=base_grand_total
-        )
-        invoice.apply_discount_on = invoice.get("apply_discount_on") or "Grand Total"
+        if is_preserving_server_draft_discount:
+            if discount_amt - base_grand_total > 0.005:
+                discount_amt = base_grand_total
+            invoice.apply_discount_on = existing_apply_discount_on
+        else:
+            _validate_additional_discount_amount(
+                discount_amt, pos_profile, max_amount=base_grand_total
+            )
+            invoice.apply_discount_on = invoice.get("apply_discount_on") or "Grand Total"
         invoice.additional_discount_percentage = 0
         invoice.discount_amount = discount_amt
         invoice.calculate_taxes_and_totals()

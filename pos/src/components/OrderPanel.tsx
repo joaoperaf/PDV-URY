@@ -14,7 +14,7 @@ import {
   Wallet,
   RotateCcw,
 } from 'lucide-react';
-import { OrderItem, usePOSStore } from '../store/pos-store';
+import { OrderItem, resolveDraftOrderDiscount, usePOSStore } from '../store/pos-store';
 import {
   cn,
   Button,
@@ -80,6 +80,9 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
     setDeliveryAddress,
     deliveryFee,
     setDeliveryFee,
+    draftDiscountAmount,
+    isComboDraft,
+    comboOffer,
     noOfPax,
     lastModifiedTime,
     activeTabId,
@@ -154,12 +157,19 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
     2
   );
 
+  const effectiveDiscount = resolveDraftOrderDiscount(
+    activeOrders,
+    draftDiscountAmount,
+    isComboDraft,
+    comboOffer
+  );
+
   const parsedDeliveryFee =
     selectedOrderType === 'Delivery'
       ? Math.max(0, flt(parseFloat((deliveryFee || '').replace(',', '.')) || 0, 2))
       : 0;
 
-  const total = flt(subtotal + parsedDeliveryFee, 2);
+  const total = flt(Math.max(0, subtotal - effectiveDiscount) + parsedDeliveryFee, 2);
 
   const handleEdit = (rawItem: OrderItem) => {
     const targetItem = rawItem.parentUniqueId
@@ -674,6 +684,15 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
                   {t('cart.items')}
                 </span>
               </div>
+
+              {effectiveDiscount > 0 && (
+                <div className="mb-1.5 flex items-center justify-between text-xs text-emerald-700">
+                  <span className="font-medium">{t('payment.discount')}</span>
+                  <span className="font-semibold tabular-nums">
+                    -{formatCurrency(effectiveDiscount)}
+                  </span>
+                </div>
+              )}
 
               {parsedDeliveryFee > 0 && (
                 <div className="mb-1.5 flex items-center justify-between text-xs text-gray-600">

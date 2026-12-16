@@ -6,6 +6,16 @@ const CUSTOMER_STORAGE_KEY = 'ury_public_menu_customer_v1';
 const ALLOW_CASH_ON_DELIVERY = false;
 const ENABLE_CASH_CHANGE_PROMPT = false;
 const MEAT_POINT_OPTIONS = ['Ao ponto', 'Bem passado'];
+const DEFAULT_COMBO_OFFER = {
+  enabled: true,
+  title: 'Quer transformar em Combo?',
+  subtitle: 'Leve acompanhamento + bebida gelada com desconto:',
+  sides: [
+    { item: 'Batata Frita', comboPrice: 14.9 },
+    { item: 'Onion Rings 150g', comboPrice: 17.9 },
+  ],
+  drinks: ['Coca-Cola', 'Guaraná', 'Sprite'],
+};
 
 function normalizeMeatPoint(value) {
   return MEAT_POINT_OPTIONS.includes(value) ? value : 'Ao ponto';
@@ -20,6 +30,8 @@ const state = {
   checkoutStep: 'cart',
   selectedItem: null,
   customization: null,
+  detailsStep: 'customize',
+  comboDraft: null,
   editingCartKey: null,
   orderSent: null,
   lastUpdatedCartKey: null,
@@ -117,6 +129,12 @@ function persistCartToStorage() {
           id: ex.id,
           quantity: ex.quantity,
         })),
+        combo: row.details?.combo
+          ? {
+              sideId: row.details.combo.sideId,
+              drinkId: row.details.combo.drinkId,
+            }
+          : null,
       },
     }));
     localStorage.setItem(
@@ -159,6 +177,9 @@ function rehydrateAndValidateCart() {
           });
         }
       }
+      const validCombo = itemAcceptsMeatPoint(liveItem)
+        ? buildComboDetails(saved.details?.combo?.sideId, saved.details?.combo?.drinkId)
+        : null;
       const key = saved.key || `${liveItem.id}-${Date.now()}`;
       nextCart[key] = {
         id: key,
@@ -170,6 +191,7 @@ function rehydrateAndValidateCart() {
             : '',
           notes: String(saved.details?.notes || ''),
           extras: validExtras,
+          combo: validCombo,
         },
       };
     }
@@ -525,6 +547,27 @@ function normalizeMenuPayload(raw) {
     .replace(/\/+$/, '')
     .replace(/^@+/, '');
 
+  const rawCombo = payload?.comboOffer ?? payload?.combo_offer ?? DEFAULT_COMBO_OFFER;
+  const comboOffer =
+    rawCombo && typeof rawCombo === 'object'
+      ? {
+          enabled: rawCombo.enabled !== false,
+          title: String(rawCombo.title || DEFAULT_COMBO_OFFER.title).trim(),
+          subtitle: String(rawCombo.subtitle || DEFAULT_COMBO_OFFER.subtitle).trim(),
+          sides: Array.isArray(rawCombo.sides)
+            ? rawCombo.sides
+                .map((entry) => ({
+                  item: String(entry?.item || entry?.id || '').trim(),
+                  comboPrice: Number(entry?.comboPrice ?? entry?.combo_price ?? 0),
+                }))
+                .filter((entry) => entry.item && entry.comboPrice > 0)
+            : DEFAULT_COMBO_OFFER.sides,
+          drinks: Array.isArray(rawCombo.drinks)
+            ? rawCombo.drinks.map((d) => String(d || '').trim()).filter(Boolean)
+            : DEFAULT_COMBO_OFFER.drinks,
+        }
+      : DEFAULT_COMBO_OFFER;
+
   return {
     restaurantName: payload?.restaurantName || payload?.restaurant_name || 'Péricles Burger',
     whatsappPhone: payload?.whatsappPhone ?? payload?.whatsapp_phone ?? '',
@@ -535,6 +578,7 @@ function normalizeMenuPayload(raw) {
     storeAddress: String(payload?.storeAddress ?? payload?.store_address ?? '').trim(),
     storeStatus: payload?.storeStatus ?? payload?.store_status ?? { isOpen: true, mode: 'open' },
     currency: payload?.currency || 'BRL',
+    comboOffer,
     categories: Array.isArray(payload?.categories) ? payload.categories : [],
     addOns: Array.isArray(payload?.addOns) ? payload.addOns : [],
     items,
@@ -889,6 +933,87 @@ function cartRows() {
   return Object.values(state.cart);
 }
 
+function resolveActiveComboOffer(menu = state.menu) {
+  const offer = menu?.comboOffer;
+  if (!offer || offer.enabled === false) return null;
+  const liveItems = Array.isArray(menu?.items) ? menu.items : [];
+
+  const sides = (offer.sides || [])
+    .map((spec) => {
+      const found = liveItems.find(
+        (m) => (m.id === spec.item || m.item === spec.item || m.name === spec.item) && m.available
+      );
+      if (!found || !(Number(spec.comboPrice) > 0)) return null;
+      return {
+        id: found.id,
+        name: found.name,
+        image: found.image,
+        category: found.category,
+        regularPrice: Number(found.price || 0),
+        comboPrice: Number(spec.comboPrice),
+      };
+    })
+    .filter(Boolean);
+
+  const drinks = (offer.drinks || [])
+    .map((drinkCode) => {
+      const found = liveItems.find(
+        (m) => (m.id === drinkCode || m.item === drinkCode || m.name === drinkCode) && m.available
+      );
+      if (!found) return null;
+      return {
+        id: found.id,
+        name: found.name,
+        image: found.image,
+        category: found.category,
+        regularPrice: Number(found.price || 0),
+      };
+    })
+    .filter(Boolean);
+
+  if (!sides.length || !drinks.length) return null;
+
+  let maxSavings = 0;
+  for (const side of sides) {
+    for (const drink of drinks) {
+      const diff = side.regularPrice + drink.regularPrice - side.comboPrice;
+      if (diff > maxSavings) maxSavings = diff;
+    }
+  }
+
+  return {
+    title: offer.title || DEFAULT_COMBO_OFFER.title,
+    subtitle: offer.subtitle || DEFAULT_COMBO_OFFER.subtitle,
+    sides,
+    drinks,
+    maxSavings: Math.round(maxSavings * 100) / 100,
+  };
+}
+
+function buildComboDetails(sideId, drinkId, menu = state.menu) {
+  if (!sideId || !drinkId) return null;
+  const offer = resolveActiveComboOffer(menu);
+  if (!offer) return null;
+  const side = offer.sides.find((s) => s.id === sideId);
+  const drink = offer.drinks.find((d) => d.id === drinkId);
+  if (!side || !drink) return null;
+  return {
+    sideId: side.id,
+    sideName: side.name,
+    drinkId: drink.id,
+    drinkName: drink.name,
+    price: side.comboPrice,
+    regularPrice: Math.round((side.regularPrice + drink.regularPrice) * 100) / 100,
+  };
+}
+
+function rowComboUnitPrice(row) {
+  const combo = row?.details?.combo;
+  if (!combo) return 0;
+  const live = buildComboDetails(combo.sideId, combo.drinkId);
+  return live ? live.price : Number(combo.price || 0);
+}
+
 function rowExtrasUnitTotal(row) {
   const catalog = menuAddOns();
   return (row.details?.extras || []).reduce((sum, extra) => {
@@ -899,7 +1024,7 @@ function rowExtrasUnitTotal(row) {
 }
 
 function rowUnitPrice(row) {
-  return row.item.price + rowExtrasUnitTotal(row);
+  return row.item.price + rowExtrasUnitTotal(row) + rowComboUnitPrice(row);
 }
 
 function rowTotal(row) {
@@ -954,6 +1079,7 @@ function quickAddToCart(item, buttonEl = null) {
     ([, row]) =>
       row.item.id === item.id &&
       !row.details?.meatPoint &&
+      !row.details?.combo &&
       !(row.details?.extras && row.details.extras.length) &&
       !String(row.details?.notes || '').trim()
   );
@@ -969,7 +1095,7 @@ function quickAddToCart(item, buttonEl = null) {
       id: updatedKey,
       item: { ...item },
       quantity: 1,
-      details: { meatPoint: '', notes: '', extras: [] },
+      details: { meatPoint: '', notes: '', extras: [], combo: null },
     };
   }
 
@@ -1020,8 +1146,13 @@ function openItemDetails(item, existing = null, cartKey = null) {
   if (!item) return;
   const baseItem = state.menu?.items?.find((menuItem) => menuItem.id === item.id) || item;
   const availableAddOns = itemAddOns(baseItem);
+  const existingCombo = existing?.details?.combo
+    ? buildComboDetails(existing.details.combo.sideId, existing.details.combo.drinkId)
+    : null;
   state.lastTrigger = document.activeElement || null;
   state.selectedItem = baseItem;
+  state.detailsStep = 'customize';
+  state.comboDraft = null;
   state.editingCartKey = cartKey;
   state.customization = {
     meatPoint: normalizeMeatPoint(existing?.details?.meatPoint),
@@ -1033,6 +1164,7 @@ function openItemDetails(item, existing = null, cartKey = null) {
           (existing?.details?.extras?.includes(option.name) ? 1 : 0),
       ])
     ),
+    combo: existingCombo ? { sideId: existingCombo.sideId, drinkId: existingCombo.drinkId } : null,
     quantity: existing?.quantity || 1,
   };
   renderDetails();
@@ -1044,6 +1176,8 @@ function closeItemDetails({ restoreFocus = true } = {}) {
   const trigger = state.lastTrigger;
   state.selectedItem = null;
   state.customization = null;
+  state.detailsStep = 'customize';
+  state.comboDraft = null;
   state.editingCartKey = null;
   state.lastTrigger = null;
   const details = $('item-details');
@@ -1056,7 +1190,7 @@ function closeItemDetails({ restoreFocus = true } = {}) {
   if (restoreFocus) trigger?.focus?.({ preventScroll: true });
 }
 
-function customizationTotal() {
+function customizationBurgerOnlyTotal() {
   if (!state.selectedItem || !state.customization) return 0;
   const availableAddOns = itemAddOns(state.selectedItem);
   const extras = availableAddOns.reduce(
@@ -1064,6 +1198,15 @@ function customizationTotal() {
     0
   );
   return (state.selectedItem.price + extras) * state.customization.quantity;
+}
+
+function customizationTotal() {
+  if (!state.selectedItem || !state.customization) return 0;
+  const activeEditCombo = state.customization.combo
+    ? buildComboDetails(state.customization.combo.sideId, state.customization.combo.drinkId)
+    : null;
+  const comboUnit = activeEditCombo ? activeEditCombo.price : 0;
+  return customizationBurgerOnlyTotal() + comboUnit * state.customization.quantity;
 }
 
 function customizationSummary() {
@@ -1076,9 +1219,223 @@ function customizationSummary() {
   if (itemAcceptsMeatPoint(state.selectedItem)) {
     choices.push(`Carne: ${customization.meatPoint}`);
   }
+  const activeEditCombo = customization.combo
+    ? buildComboDetails(customization.combo.sideId, customization.combo.drinkId)
+    : null;
+  if (activeEditCombo) {
+    choices.push(`Combo: ${activeEditCombo.sideName} + ${activeEditCombo.drinkName}`);
+  }
   if (extras.length) choices.push(extras.join(', '));
   if (customization.notes.trim()) choices.push('Com observações');
   return choices.length ? choices.join(' · ') : 'Item padrão sem alterações';
+}
+
+function commitCurrentItemToCart(comboChoice = null) {
+  const item = state.selectedItem;
+  const customization = state.customization;
+  if (!item || !customization) return;
+
+  getOrCreateClientOrderId();
+  const asksMeatPoint = itemAcceptsMeatPoint(item);
+  const availableAddOns = itemAddOns(item);
+  const extras = availableAddOns
+    .filter((option) => customization.addOns[option.id] > 0)
+    .map((option) => ({
+      id: option.id,
+      name: option.name,
+      price: option.price,
+      quantity: customization.addOns[option.id],
+    }));
+
+  const validCombo =
+    comboChoice && asksMeatPoint
+      ? buildComboDetails(comboChoice.sideId, comboChoice.drinkId)
+      : null;
+
+  const key = state.editingCartKey || `${item.id}-${Date.now()}`;
+  state.cart[key] = {
+    id: key,
+    item: { ...item },
+    quantity: customization.quantity,
+    details: {
+      meatPoint: asksMeatPoint ? customization.meatPoint : '',
+      notes: customization.notes,
+      extras,
+      combo: validCombo,
+    },
+  };
+  const wasEditing = Boolean(state.editingCartKey);
+  if (state.editingCartKey && state.editingCartKey !== key) delete state.cart[state.editingCartKey];
+  state.orderSent = null;
+  state.lastUpdatedCartKey = key;
+  persistCartToStorage();
+  closeItemDetails({ restoreFocus: !wasEditing });
+  render();
+  if (wasEditing) {
+    setCheckoutStep('cart');
+    setCartOpen(true);
+    announceFeedback(`${item.name} atualizado na sacola.`);
+  } else {
+    pulseFloatingCart();
+    const addedLabel = validCombo
+      ? `${item.name} com Combo (${validCombo.sideName} + ${validCombo.drinkName})`
+      : item.name;
+    announceFeedback(`${addedLabel} adicionado ao pedido. Total na sacola: ${money(total())}.`);
+  }
+}
+
+function renderComboOfferStep() {
+  const item = state.selectedItem;
+  const customization = state.customization;
+  const offer = resolveActiveComboOffer();
+  const details = $('item-details');
+  if (!item || !customization || !offer || !details) return;
+
+  if (
+    !state.comboDraft ||
+    !offer.sides.some((s) => s.id === state.comboDraft.sideId) ||
+    !offer.drinks.some((d) => d.id === state.comboDraft.drinkId)
+  ) {
+    state.comboDraft = {
+      sideId: offer.sides[0].id,
+      drinkId: offer.drinks[0].id,
+    };
+  }
+
+  const selectedSide =
+    offer.sides.find((s) => s.id === state.comboDraft.sideId) || offer.sides[0];
+  const selectedDrink =
+    offer.drinks.find((d) => d.id === state.comboDraft.drinkId) || offer.drinks[0];
+  const qty = customization.quantity || 1;
+  const burgerOnlyTotal = customizationBurgerOnlyTotal();
+  const comboUpgradeTotal = selectedSide.comboPrice * qty;
+  const comboGrandTotal = burgerOnlyTotal + comboUpgradeTotal;
+  const asksMeatPoint = itemAcceptsMeatPoint(item);
+  const qtyPrefix = qty > 1 ? `${qty}x ` : '';
+  const burgerPillLabel = `${qtyPrefix}${item.name}${asksMeatPoint ? ` (${customization.meatPoint})` : ''} · ${money(burgerOnlyTotal)}`;
+
+  details.innerHTML = `
+    <div class="details-inner combo-offer-inner">
+      <button class="details-close" type="button" data-close-details aria-label="Fechar oferta de combo">${uiIcons.close}</button>
+      <div class="combo-offer-top">
+        <div class="combo-offer-top-nav">
+          <button type="button" class="combo-back-btn" data-combo-back aria-label="Voltar para opções do hambúrguer">← Voltar</button>
+          <span class="combo-burger-pill">
+            ${renderMediaThumb(item.image, '', 'combo-burger-pill-img', item.category)}
+            <span>✓ ${escapeHtml(burgerPillLabel)}</span>
+          </span>
+        </div>
+        <div class="combo-title-row">
+          <h2 id="item-details-title">${escapeHtml(offer.title)}</h2>
+          ${offer.maxSavings > 0 ? `<span class="combo-save-pill">Economize até ${money(offer.maxSavings)}</span>` : ''}
+        </div>
+        <p class="combo-subtitle">${escapeHtml(offer.subtitle)}</p>
+      </div>
+
+      <div class="combo-offer-body">
+        <fieldset class="combo-fieldset">
+          <legend>1. Escolha o acompanhamento (já inclui bebida)</legend>
+          <div class="combo-sides-grid">
+            ${offer.sides
+              .map((side) => {
+                const isSelected = side.id === selectedSide.id;
+                const regularPairPrice = side.regularPrice + selectedDrink.regularPrice;
+                const showOldPrice = regularPairPrice > side.comboPrice + 0.009;
+                return `
+                  <button
+                    type="button"
+                    class="combo-side-card ${isSelected ? 'selected' : ''}"
+                    data-combo-side="${escapeHtml(side.id)}"
+                    aria-pressed="${isSelected ? 'true' : 'false'}"
+                  >
+                    ${isSelected ? '<span class="combo-check-dot" aria-hidden="true">✓</span>' : ''}
+                    ${renderMediaThumb(side.image, side.name, 'combo-side-img', side.category)}
+                    <strong class="combo-side-name">${escapeHtml(side.name)}</strong>
+                    <small class="combo-side-inc">+ 1 bebida lata</small>
+                    <span class="combo-price-line">
+                      ${showOldPrice ? `<s class="combo-old-price">${money(regularPairPrice)}</s>` : ''}
+                      <strong class="combo-new-price">+${money(side.comboPrice)}</strong>
+                    </span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </fieldset>
+
+        <fieldset class="combo-fieldset">
+          <legend>2. Escolha a bebida do combo</legend>
+          <div class="combo-drinks-grid">
+            ${offer.drinks
+              .map((drink) => {
+                const isSelected = drink.id === selectedDrink.id;
+                return `
+                  <button
+                    type="button"
+                    class="combo-drink-card ${isSelected ? 'selected' : ''}"
+                    data-combo-drink="${escapeHtml(drink.id)}"
+                    aria-pressed="${isSelected ? 'true' : 'false'}"
+                  >
+                    ${renderMediaThumb(drink.image, drink.name, 'combo-drink-img', drink.category)}
+                    <span class="combo-drink-name">${escapeHtml(drink.name)}</span>
+                    <small class="combo-drink-inc">Inclusa</small>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </fieldset>
+      </div>
+
+      <div class="combo-offer-footer">
+        <button type="button" class="combo-accept-btn" data-accept-combo>
+          <span>Quero o Combo (+${money(comboUpgradeTotal)})</span>
+          <strong>${money(comboGrandTotal)}</strong>
+        </button>
+        <button type="button" class="combo-decline-btn" data-decline-combo>
+          Não, adicionar só o hambúrguer (${money(burgerOnlyTotal)})
+        </button>
+      </div>
+    </div>
+  `;
+
+  details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
+  details.querySelector('[data-combo-back]')?.addEventListener('click', () => {
+    state.detailsStep = 'customize';
+    renderDetails();
+    focusDialogWhenVisible(details, '[data-confirm-item]', 'visible');
+  });
+  details.querySelectorAll('[data-combo-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextSideId = btn.dataset.comboSide;
+      state.comboDraft.sideId = nextSideId;
+      renderComboOfferStep();
+      const refreshed = [...details.querySelectorAll('[data-combo-side]')].find(
+        (el) => el.dataset.comboSide === nextSideId
+      );
+      refreshed?.focus({ preventScroll: true });
+    });
+  });
+  details.querySelectorAll('[data-combo-drink]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextDrinkId = btn.dataset.comboDrink;
+      state.comboDraft.drinkId = nextDrinkId;
+      renderComboOfferStep();
+      const refreshed = [...details.querySelectorAll('[data-combo-drink]')].find(
+        (el) => el.dataset.comboDrink === nextDrinkId
+      );
+      refreshed?.focus({ preventScroll: true });
+    });
+  });
+  details.querySelector('[data-accept-combo]')?.addEventListener('click', () => {
+    commitCurrentItemToCart({
+      sideId: state.comboDraft.sideId,
+      drinkId: state.comboDraft.drinkId,
+    });
+  });
+  details.querySelector('[data-decline-combo]')?.addEventListener('click', () => {
+    commitCurrentItemToCart(null);
+  });
 }
 
 function renderDetails() {
@@ -1088,12 +1445,18 @@ function renderDetails() {
   const details = $('item-details');
   const asksMeatPoint = itemAcceptsMeatPoint(item);
   const availableAddOns = itemAddOns(item);
+  const editComboOffer = state.editingCartKey && asksMeatPoint ? resolveActiveComboOffer() : null;
   details.classList.add('visible');
   details.setAttribute('aria-hidden', 'false');
   details.inert = false;
   details.setAttribute('role', 'dialog');
   details.setAttribute('aria-modal', 'true');
   details.setAttribute('aria-labelledby', 'item-details-title');
+
+  if (state.detailsStep === 'combo' && !state.editingCartKey && asksMeatPoint && resolveActiveComboOffer()) {
+    renderComboOfferStep();
+    return;
+  }
   details.innerHTML = `
     <div class="details-inner">
       <button class="details-close" type="button" data-close-details aria-label="Fechar detalhes de ${escapeHtml(item.name)}">${uiIcons.close}</button>
@@ -1163,6 +1526,44 @@ function renderDetails() {
             .join('')}
         </div>
         <textarea id="item-notes" rows="2" placeholder="Ex.: sem cebola, cortar ao meio...">${escapeHtml(customization.notes)}</textarea>
+        ${
+          editComboOffer
+            ? `
+          <fieldset class="edit-combo-box">
+            <legend>Combo (Acompanhamento + Bebida)</legend>
+            ${
+              customization.combo
+                ? `
+              <div class="edit-combo-controls">
+                <div class="combo-sides-grid compact">
+                  ${editComboOffer.sides
+                    .map((side) => {
+                      const isSel = customization.combo.sideId === side.id;
+                      return `<button type="button" class="combo-side-card compact ${isSel ? 'selected' : ''}" data-edit-combo-side="${escapeHtml(side.id)}" aria-pressed="${isSel ? 'true' : 'false'}"><strong>${escapeHtml(side.name)}</strong><span class="combo-new-price">+${money(side.comboPrice)}</span></button>`;
+                    })
+                    .join('')}
+                </div>
+                <div class="combo-drinks-grid compact">
+                  ${editComboOffer.drinks
+                    .map((drink) => {
+                      const isSel = customization.combo.drinkId === drink.id;
+                      return `<button type="button" class="combo-drink-card compact ${isSel ? 'selected' : ''}" data-edit-combo-drink="${escapeHtml(drink.id)}" aria-pressed="${isSel ? 'true' : 'false'}"><span class="combo-drink-name">${escapeHtml(drink.name)}</span></button>`;
+                    })
+                    .join('')}
+                </div>
+                <button type="button" class="edit-combo-toggle remove" data-edit-combo-remove>Remover combo (levar só o hambúrguer)</button>
+              </div>
+            `
+                : `
+              <button type="button" class="edit-combo-toggle add" data-edit-combo-add>
+                + Transformar em Combo (a partir de +${money(Math.min(...editComboOffer.sides.map((s) => s.comboPrice)))})
+              </button>
+            `
+            }
+          </fieldset>
+        `
+            : ''
+        }
         <div class="selection-summary" aria-live="polite">
           <span>Resumo do item</span>
           <strong data-customization-summary>${escapeHtml(customizationSummary())}</strong>
@@ -1239,42 +1640,41 @@ function renderDetails() {
       updateCustomizationTotal();
     })
   );
-  details.querySelector('[data-confirm-item]').addEventListener('click', () => {
-    getOrCreateClientOrderId();
-    const extras = availableAddOns
-      .filter((option) => state.customization.addOns[option.id] > 0)
-      .map((option) => ({
-        id: option.id,
-        name: option.name,
-        price: option.price,
-        quantity: state.customization.addOns[option.id],
-      }));
-    const key = state.editingCartKey || `${item.id}-${Date.now()}`;
-    state.cart[key] = {
-      id: key,
-      item: { ...item },
-      quantity: state.customization.quantity,
-      details: {
-        meatPoint: asksMeatPoint ? state.customization.meatPoint : '',
-        notes: state.customization.notes,
-        extras,
-      },
+  details.querySelector('[data-edit-combo-add]')?.addEventListener('click', () => {
+    const offer = resolveActiveComboOffer();
+    if (!offer) return;
+    state.customization.combo = {
+      sideId: offer.sides[0].id,
+      drinkId: offer.drinks[0].id,
     };
-    const wasEditing = Boolean(state.editingCartKey);
-    if (state.editingCartKey && state.editingCartKey !== key) delete state.cart[state.editingCartKey];
-    state.orderSent = null;
-    state.lastUpdatedCartKey = key;
-    persistCartToStorage();
-    closeItemDetails({ restoreFocus: !wasEditing });
-    render();
-    if (wasEditing) {
-      setCheckoutStep('cart');
-      setCartOpen(true);
-      announceFeedback(`${item.name} atualizado na sacola.`);
-    } else {
-      pulseFloatingCart();
-      announceFeedback(`${item.name} adicionado ao pedido. Total na sacola: ${money(total())}.`);
+    renderDetails();
+  });
+  details.querySelector('[data-edit-combo-remove]')?.addEventListener('click', () => {
+    state.customization.combo = null;
+    renderDetails();
+  });
+  details.querySelectorAll('[data-edit-combo-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.customization.combo) return;
+      state.customization.combo.sideId = btn.dataset.editComboSide;
+      renderDetails();
+    });
+  });
+  details.querySelectorAll('[data-edit-combo-drink]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.customization.combo) return;
+      state.customization.combo.drinkId = btn.dataset.editComboDrink;
+      renderDetails();
+    });
+  });
+  details.querySelector('[data-confirm-item]').addEventListener('click', () => {
+    if (!state.editingCartKey && asksMeatPoint && resolveActiveComboOffer()) {
+      state.detailsStep = 'combo';
+      renderComboOfferStep();
+      focusDialogWhenVisible(details, '[data-accept-combo]', 'visible');
+      return;
     }
+    commitCurrentItemToCart(state.customization.combo);
   });
 }
 
@@ -1553,9 +1953,14 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
     <div class="cart-row ${isJustAdded ? 'just-added' : ''}">
       ${renderMediaThumb(row.item.image, '', 'cart-item-image', row.item.category)}
       <div class="cart-item-details">
-        <strong>${escapeHtml(row.item.name)}</strong>
+        <strong>${escapeHtml(row.item.name)}${row.details?.combo ? ' <span class="cart-combo-pill">Combo</span>' : ''}</strong>
         <small class="cart-category">${escapeHtml(categoryLabel(row.item.category))}</small>
         ${row.details?.meatPoint ? `<small class="cart-spec">Carne: ${escapeHtml(row.details.meatPoint)}</small>` : ''}
+        ${
+          row.details?.combo
+            ? `<small class="cart-spec cart-combo-spec">Combo: ${escapeHtml(row.details.combo.sideName)} + ${escapeHtml(row.details.combo.drinkName)} (+${money(rowComboUnitPrice(row))})</small>`
+            : ''
+        }
         ${row.details?.extras?.length ? `<ul class="cart-extras" aria-label="Adicionais">${row.details.extras.map((extra) => `<li>${extra.quantity}x ${escapeHtml(extra.name)}</li>`).join('')}</ul>` : ''}
         ${row.details?.notes ? `<small class="cart-spec cart-note">Obs.: ${escapeHtml(row.details.notes)}</small>` : ''}
         <div class="quantity"><button type="button" data-minus="${escapeHtml(rowKey)}" aria-label="Diminuir ${escapeHtml(row.item.name)}">${uiIcons.minus}</button><span>${row.quantity}</span><button type="button" data-plus="${escapeHtml(rowKey)}" aria-label="Aumentar ${escapeHtml(row.item.name)}">${uiIcons.plus}</button><button class="edit-item" type="button" data-edit="${escapeHtml(rowKey)}" aria-label="Editar ${escapeHtml(row.item.name)}">${uiIcons.edit}<span>Editar</span></button></div>
@@ -2028,8 +2433,15 @@ function validateCheckoutForm() {
 }
 
 function formatWhatsAppItem(row) {
-  const itemLines = [`• ${row.quantity}x ${row.item.name} — ${money(rowTotal(row))}`];
+  const combo = row.details?.combo
+    ? buildComboDetails(row.details.combo.sideId, row.details.combo.drinkId) || row.details.combo
+    : null;
+  const titleSuffix = combo ? ' (Combo)' : '';
+  const itemLines = [`• ${row.quantity}x ${row.item.name}${titleSuffix} — ${money(rowTotal(row))}`];
   if (row.details?.meatPoint) itemLines.push(`  Ponto: ${row.details.meatPoint}`);
+  if (combo) {
+    itemLines.push(`  Combo: ${combo.sideName} + ${combo.drinkName} (+${money(rowComboUnitPrice(row))})`);
+  }
   if (row.details?.extras?.length) {
     itemLines.push(
       `  Adicionais: ${row.details.extras.map((extra) => `${extra.quantity}x ${extra.name}`).join(', ')}`
@@ -2134,6 +2546,14 @@ async function registerPublicPreOrder({
         id: extra.id,
         qty: extra.quantity,
       })),
+      ...(row.details?.combo
+        ? {
+            combo: {
+              side: row.details.combo.sideId,
+              drink: row.details.combo.drinkId,
+            },
+          }
+        : {}),
     }));
 
     const headers = {

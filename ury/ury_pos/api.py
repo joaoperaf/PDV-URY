@@ -173,12 +173,15 @@ def resolve_restaurant_menu(branch, room=None, order_type=None, cashier=False):
                 "addons": resolved_addons,
             }
         )
+    from ury.ury.api.menu_sync import get_active_combo_offer
+
     modified = frappe.db.get_value("URY Menu", menu, "modified")
 
     return {
         "items": menu_items_with_image,
         "modified_time": modified,
-        "name": menu
+        "name": menu,
+        "combo_offer": get_active_combo_offer(),
     }
 
 @frappe.whitelist()
@@ -2073,12 +2076,17 @@ def _create_public_order_elevated(
     client_order_id="",
 ):
     from frappe.utils import flt
-    from ury.ury.api.menu_sync import evaluate_store_open_status
+    from ury.ury.api.menu_sync import (
+        ensure_comment_fields_small_text,
+        evaluate_store_open_status,
+    )
     from ury.ury.doctype.ury_order.ury_order import (
         _apply_delivery_fee_tax,
         _compose_order_comments,
         _get_or_create_walkin_customer,
     )
+
+    ensure_comment_fields_small_text()
 
     branch = frappe.db.get_value("URY Restaurant", {}, "branch") or frappe.db.get_value(
         "Branch", {}, "name"
@@ -2120,12 +2128,27 @@ def _create_public_order_elevated(
         frappe.throw(_("No POS Profile is configured for this branch."), frappe.ValidationError)
     pos_profile = frappe.get_doc("POS Profile", pos_profile_name)
 
+    from ury.ury.api.menu_sync import (
+        _is_likely_meat_point_course,
+        get_active_combo_offer,
+        get_courses_metadata,
+    )
+
     menu_rows = frappe.get_all(
         "URY Menu Item",
         filters={"parent": restaurant_doc.active_menu, "disabled": 0},
         fields=["item", "item_name", "rate", "course"],
     )
     menu_by_item = {row.item: row for row in menu_rows}
+    courses_meta = get_courses_metadata()
+    combo_offer = get_active_combo_offer()
+    combo_side_prices = {
+        entry["item"]: flt(entry["comboPrice"], 2)
+        for entry in (combo_offer.get("sides") or [])
+        if isinstance(entry, dict) and entry.get("item")
+    }
+    combo_drink_codes = set(combo_offer.get("drinks") or [])
+    total_combo_discount = 0.0
     invoice_items = []
     for raw_item in items:
         item_code = (
@@ -2187,10 +2210,103 @@ def _create_public_order_elevated(
                     }
                 )
 
+        raw_combo = raw_item.get("combo") if isinstance(raw_item, dict) else None
+        linked_combo_lines = []
+        combo_note_token = ""
+        if raw_combo:
+            if not isinstance(raw_combo, dict) or not combo_offer.get("enabled"):
+                frappe.throw(_("Combo offer is not available."), frappe.ValidationError)
+
+            course_key = menu_item.course or ""
+            course_accepts_combo = (
+                bool(courses_meta[course_key]["accepts_meat_point"])
+                if course_key in courses_meta
+                else _is_likely_meat_point_course(course_key)
+            )
+            if not course_accepts_combo:
+                frappe.throw(
+                    _("Item {0} is not eligible for a combo.").format(parent_label),
+                    frappe.ValidationError,
+                )
+
+            side_code = str(raw_combo.get("side") or raw_combo.get("sideId") or "").strip()
+            drink_code = str(raw_combo.get("drink") or raw_combo.get("drinkId") or "").strip()
+            if side_code not in combo_side_prices or drink_code not in combo_drink_codes:
+                frappe.throw(_("Invalid combo side or drink selection."), frappe.ValidationError)
+
+            side_menu_row = menu_by_item.get(side_code)
+            drink_menu_row = menu_by_item.get(drink_code)
+            if not side_menu_row or not drink_menu_row:
+                frappe.throw(
+                    _("Selected combo item is currently unavailable."),
+                    frappe.ValidationError,
+                )
+
+            side_meta = (
+                frappe.db.get_value(
+                    "Item", side_code, ["item_name", "stock_uom", "description"], as_dict=True
+                )
+                or {}
+            )
+            drink_meta = (
+                frappe.db.get_value(
+                    "Item", drink_code, ["item_name", "stock_uom", "description"], as_dict=True
+                )
+                or {}
+            )
+            side_label = side_meta.get("item_name") or side_menu_row.item_name or side_code
+            drink_label = drink_meta.get("item_name") or drink_menu_row.item_name or drink_code
+            combo_note_token = f"Combo: {side_label} + {drink_label}"
+
+            linked_combo_lines.append(
+                {
+                    "item_code": side_code,
+                    "item_name": side_label,
+                    "description": side_meta.get("description") or side_label,
+                    "qty": qty,
+                    "uom": side_meta.get("stock_uom") or "Nos",
+                    "stock_uom": side_meta.get("stock_uom") or "Nos",
+                    "rate": float(side_menu_row.rate or 0),
+                    "warehouse": pos_profile.warehouse,
+                    **({"custom_course": side_menu_row.course} if side_menu_row.course else {}),
+                    "comment": f"Combo c/ {parent_label}"[:500],
+                }
+            )
+            linked_combo_lines.append(
+                {
+                    "item_code": drink_code,
+                    "item_name": drink_label,
+                    "description": drink_meta.get("description") or drink_label,
+                    "qty": qty,
+                    "uom": drink_meta.get("stock_uom") or "Nos",
+                    "stock_uom": drink_meta.get("stock_uom") or "Nos",
+                    "rate": float(drink_menu_row.rate or 0),
+                    "warehouse": pos_profile.warehouse,
+                    **({"custom_course": drink_menu_row.course} if drink_menu_row.course else {}),
+                    "comment": f"Combo c/ {parent_label}"[:500],
+                }
+            )
+
+            configured_combo_price = combo_side_prices[side_code]
+            unit_combo_discount = max(
+                0.0,
+                flt(
+                    flt(side_menu_row.rate or 0)
+                    + flt(drink_menu_row.rate or 0)
+                    - configured_combo_price,
+                    2,
+                ),
+            )
+            total_combo_discount = flt(
+                total_combo_discount + flt(unit_combo_discount * qty, 2), 2
+            )
+
         note_tokens = []
         meat_point = (raw_item.get("meat_point") or "").strip() if isinstance(raw_item, dict) else ""
         if meat_point:
             note_tokens.append(meat_point)
+        if combo_note_token:
+            note_tokens.append(combo_note_token)
         raw_note = (raw_item.get("notes") or "").strip() if isinstance(raw_item, dict) else ""
         if raw_note:
             note_tokens.append(raw_note)
@@ -2211,6 +2327,7 @@ def _create_public_order_elevated(
             }
         )
         invoice_items.extend(linked_addon_lines)
+        invoice_items.extend(linked_combo_lines)
 
     customer = None
     if customer_phone:
@@ -2266,7 +2383,10 @@ def _create_public_order_elevated(
     items_subtotal = sum(
         flt(row.get("rate") or 0) * flt(row.get("qty") or 0) for row in invoice_items
     )
-    expected_grand_total = flt(items_subtotal + store_delivery_fee, 2)
+    total_combo_discount = min(flt(total_combo_discount, 2), flt(items_subtotal, 2))
+    expected_grand_total = flt(
+        max(0.0, items_subtotal - total_combo_discount) + store_delivery_fee, 2
+    )
     normalized_change_for = (
         _normalize_change_for_text(change_for, expected_grand_total)
         if (payment_method or "").strip().lower() in ("dinheiro", "cash", "")
@@ -2274,8 +2394,15 @@ def _create_public_order_elevated(
         else None
     )
 
+    combo_discount_label = (
+        f"Desconto Combo: -R$ {total_combo_discount:.2f}".replace(".", ",")
+        if total_combo_discount > 0
+        else None
+    )
+
     extra_notes = [
         f"[WhatsApp · {customer_name}]",
+        combo_discount_label,
         f"Pagamento informado: {(payment_method or '').strip()}"
         if (payment_method or "").strip()
         else None,
@@ -2312,6 +2439,9 @@ def _create_public_order_elevated(
         for item in invoice_items:
             invoice.append("items", item)
         invoice.set_missing_values()
+        invoice.apply_discount_on = "Net Total"
+        invoice.additional_discount_percentage = 0
+        invoice.discount_amount = flt(total_combo_discount, 2)
         _apply_delivery_fee_tax(
             invoice, pos_profile, effective_order_type, store_delivery_fee
         )
@@ -2356,6 +2486,9 @@ def _create_public_order_elevated(
             invoice.append("items", item)
 
         invoice.set_missing_values()
+        invoice.apply_discount_on = "Net Total"
+        invoice.additional_discount_percentage = 0
+        invoice.discount_amount = flt(total_combo_discount, 2)
         _apply_delivery_fee_tax(
             invoice, pos_profile, effective_order_type, store_delivery_fee
         )

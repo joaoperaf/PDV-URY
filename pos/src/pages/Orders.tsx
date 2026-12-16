@@ -316,6 +316,10 @@ export default function Orders() {
       const isWalkIn =
         order.customer === 'Cliente Balcão' || order.customer_name === 'Cliente Balcão';
 
+      const draftDiscount =
+        Number(order.discount_amount) > 0 ? Number(order.discount_amount) : 0;
+      const isMenuOrigin = String(order.po_no || '').startsWith('MENU-');
+
       posStore.openDraftOrderInNewTab({
         orderId: order.name,
         orderType: order.order_type,
@@ -333,6 +337,8 @@ export default function Orders() {
         comments: remainingNotes.join('\n'),
         deliveryAddress: extractedAddress,
         deliveryFee: extractedFee,
+        discountAmount: draftDiscount,
+        isComboDraft: isMenuOrigin,
         lastModifiedTime: order.modified || null,
       });
 
@@ -910,6 +916,18 @@ export default function Orders() {
                   ))}
                 </div>
               </div>
+
+              {/* Discount */}
+              {Number(selectedOrder.discount_amount) > 0 && (
+                <div className="flex justify-between items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2">
+                  <span className="text-sm font-medium text-emerald-800">
+                    {t('payment.discount')}
+                  </span>
+                  <span className="text-sm font-semibold text-emerald-700 tabular-nums">
+                    -{formatCurrency(Number(selectedOrder.discount_amount))}
+                  </span>
+                </div>
+              )}
 
               {/* Taxes */}
               {selectedOrderTaxes.length > 0 && (

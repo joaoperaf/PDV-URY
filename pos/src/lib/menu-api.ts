@@ -16,9 +16,23 @@ export interface MenuItem {
   special_dish?: 1 | 0;
 }
 
+export interface ComboOfferSide {
+  item: string;
+  comboPrice: number;
+}
+
+export interface ComboOfferConfig {
+  enabled: boolean;
+  title?: string;
+  subtitle?: string;
+  sides: ComboOfferSide[];
+  drinks: string[];
+}
+
 export interface GetMenuResponse {
   message: {
     items: MenuItem[];
+    combo_offer?: ComboOfferConfig | null;
   };
 }
 
@@ -26,17 +40,24 @@ export interface GetAggregatorMenuResponse {
   message: MenuItem[];
 }
 
-export const getRestaurantMenu = async (posProfile: string, room: string | null, order_type: string | null) => {
+export const getRestaurantMenuWithMeta = async (
+  posProfile: string,
+  room: string | null,
+  order_type: string | null
+) => {
   try {
     const response = await call.get<GetMenuResponse>(
       'ury.ury_pos.api.getRestaurantMenu',
       {
         pos_profile: posProfile,
         room: room,
-        order_type: order_type
+        order_type: order_type,
       }
     );
-    return response.message.items;
+    return {
+      items: response.message.items,
+      comboOffer: response.message.combo_offer ?? null,
+    };
   } catch (error: any) {
     if (error._server_messages) {
       const messages = JSON.parse(error._server_messages);
@@ -45,6 +66,11 @@ export const getRestaurantMenu = async (posProfile: string, room: string | null,
     }
     throw error;
   }
+};
+
+export const getRestaurantMenu = async (posProfile: string, room: string | null, order_type: string | null) => {
+  const { items } = await getRestaurantMenuWithMeta(posProfile, room, order_type);
+  return items;
 };
 
 export const getAggregatorMenu = async (aggregator: string) => {

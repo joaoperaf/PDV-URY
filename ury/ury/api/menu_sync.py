@@ -29,6 +29,21 @@ DEFAULT_ADDONS = [
     {"name": "Mais queijo", "rate": 6.0},
 ]
 
+DEFAULT_COMBO_OFFER = {
+    "enabled": True,
+    "title": "Quer transformar em Combo?",
+    "subtitle": "Leve acompanhamento + bebida gelada com desconto:",
+    "sides": [
+        {"item": "Batata Frita", "comboPrice": 14.9},
+        {"item": "Onion Rings 150g", "comboPrice": 17.9},
+    ],
+    "drinks": [
+        "Coca-Cola",
+        "Guaraná",
+        "Sprite",
+    ],
+}
+
 MENU_WRITE_ROLES = {"Administrator", "System Manager", "URY Admin", "URY Manager"}
 BOOTSTRAP_KEY = "ury_unified_menu_bootstrapped_v1"
 
@@ -487,6 +502,177 @@ def get_courses_metadata() -> dict[str, dict]:
     return result
 
 
+def ensure_comment_fields_small_text() -> None:
+    """Idempotently upgrade 140-char Data comment fields on POS Invoice / KOT to Small Text."""
+    cache_key = "ury:comment_fields_small_text_v1"
+    try:
+        if frappe.cache().get_value(cache_key):
+            return
+    except Exception:
+        pass
+
+    upgraded_any = False
+    for cf_name, dt in (
+        ("POS Invoice-custom_comments", "POS Invoice"),
+        ("POS Invoice Item-comment", "POS Invoice Item"),
+    ):
+        if frappe.db.exists("Custom Field", cf_name):
+            cur_type = frappe.db.get_value("Custom Field", cf_name, "fieldtype")
+            if cur_type == "Data":
+                cf_doc = frappe.get_doc("Custom Field", cf_name)
+                cf_doc.fieldtype = "Small Text"
+                cf_doc.save(ignore_permissions=True)
+                frappe.clear_cache(doctype=dt)
+                upgraded_any = True
+
+    for module_name, dn, dt in (
+        ("ury", "ury_kot", "URY KOT"),
+        ("ury", "ury_kot_items", "URY KOT Items"),
+    ):
+        meta = frappe.get_meta(dt)
+        comments_df = meta.get_field("comments")
+        if comments_df and comments_df.fieldtype == "Data":
+            frappe.reload_doc(module_name, "doctype", dn, force=True)
+            frappe.clear_cache(doctype=dt)
+            upgraded_any = True
+
+    if upgraded_any:
+        frappe.db.commit()
+
+    try:
+        frappe.cache().set_value(cache_key, 1)
+    except Exception:
+        pass
+
+
+def _money(value) -> float:
+    if value in (None, ""):
+        return 0.0
+    try:
+        return round(float(value), 2)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _normalize_combo_offer(raw: dict | None) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    raw_sides = raw.get("sides")
+    raw_drinks = raw.get("drinks")
+    if not isinstance(raw_sides, list) or not isinstance(raw_drinks, list):
+        return None
+
+    sides = []
+    for entry in raw_sides:
+        if not isinstance(entry, dict):
+            continue
+        item_code = str(entry.get("item") or entry.get("id") or "").strip()
+        price = _money(
+            entry.get("comboPrice") if "comboPrice" in entry else entry.get("combo_price")
+        )
+        if item_code and price > 0:
+            sides.append({"item": item_code, "comboPrice": price})
+
+    drinks = [str(d).strip() for d in raw_drinks if str(d).strip()]
+    if not sides or not drinks:
+        return None
+
+    return {
+        "enabled": bool(raw.get("enabled", True)),
+        "title": str(raw.get("title") or DEFAULT_COMBO_OFFER["title"]).strip(),
+        "subtitle": str(raw.get("subtitle") or DEFAULT_COMBO_OFFER["subtitle"]).strip(),
+        "sides": sides,
+        "drinks": drinks,
+    }
+
+
+def get_active_combo_offer() -> dict:
+    """Return configured comboOffer (preserving custom edits in static-menu/menu.json if present)."""
+    try:
+        app_pkg_dir = frappe.get_app_path("ury")
+        repo_root = os.path.dirname(app_pkg_dir)
+        candidates = [
+            os.path.join(repo_root, "static-menu", "menu.json"),
+            os.path.join(app_pkg_dir, "public", "static-menu", "menu.json"),
+        ]
+        for path in candidates:
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+                parsed = _normalize_combo_offer(
+                    data.get("comboOffer") or data.get("combo_offer")
+                )
+                if parsed is not None:
+                    return parsed
+    except Exception:
+        pass
+
+    return json.loads(json.dumps(DEFAULT_COMBO_OFFER))
+
+
+def compute_invoice_combo_discount(invoice_items: list, combo_offer: dict | None = None) -> float:
+    """Compute total combo discount for invoice items containing 'Combo:' burger markers."""
+    offer = _normalize_combo_offer(combo_offer) if combo_offer else get_active_combo_offer()
+    if not offer or not offer.get("enabled"):
+        return 0.0
+
+    side_price_by_code = {
+        entry["item"]: _money(entry["comboPrice"]) for entry in (offer.get("sides") or [])
+    }
+    drink_codes = set(offer.get("drinks") or [])
+    if not side_price_by_code or not drink_codes:
+        return 0.0
+
+    combo_burger_units = 0
+    side_units = []
+    drink_units = []
+
+    for row in invoice_items or []:
+        code = (
+            row.get("item_code") or row.get("item")
+            if isinstance(row, dict)
+            else getattr(row, "item_code", None)
+        )
+        raw_qty = row.get("qty") if isinstance(row, dict) else getattr(row, "qty", 0)
+        raw_rate = row.get("rate") if isinstance(row, dict) else getattr(row, "rate", 0)
+        raw_comment = (
+            (row.get("comment") if isinstance(row, dict) else getattr(row, "comment", ""))
+            or ""
+        )
+        unit_count = max(0, int(round(_money(raw_qty))))
+        if not code or unit_count <= 0:
+            continue
+
+        rate_val = _money(raw_rate)
+        is_marked_child = "Combo c/" in raw_comment
+
+        if "Combo:" in raw_comment and code not in side_price_by_code and code not in drink_codes:
+            combo_burger_units += unit_count
+        elif code in side_price_by_code:
+            combo_price = side_price_by_code[code]
+            for _ in range(unit_count):
+                side_units.append((0 if is_marked_child else 1, rate_val, combo_price))
+        elif code in drink_codes:
+            for _ in range(unit_count):
+                drink_units.append((0 if is_marked_child else 1, rate_val))
+
+    if combo_burger_units <= 0 or not side_units or not drink_units:
+        return 0.0
+
+    side_units.sort(key=lambda item: item[0])
+    drink_units.sort(key=lambda item: item[0])
+
+    pair_count = min(combo_burger_units, len(side_units), len(drink_units))
+    total_discount = 0.0
+    for idx in range(pair_count):
+        _, side_rate, side_combo_price = side_units[idx]
+        _, drink_rate = drink_units[idx]
+        unit_disc = max(0.0, _money(side_rate + drink_rate - side_combo_price))
+        total_discount = _money(total_discount + unit_disc)
+
+    return _money(total_discount)
+
+
 def build_public_menu_payload(branch: str | None = None) -> dict:
     ctx = _resolve_store_context(branch)
     active_menu = ctx.get("active_menu")
@@ -613,6 +799,7 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
     effective_fee = (
         ctx["default_delivery_fee"] if ctx["delivery_fee_mode"] == "fixed" else 0.0
     )
+    combo_offer = get_active_combo_offer()
 
     return {
         "restaurantName": ctx["restaurant_name"],
@@ -636,6 +823,8 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
         "store_status": ctx["store_status"],
         "currency": "BRL",
         "updatedAt": now_datetime().isoformat(),
+        "comboOffer": combo_offer,
+        "combo_offer": combo_offer,
         "categories": categories_payload,
         "addOns": active_addons,
         "items": public_items,
