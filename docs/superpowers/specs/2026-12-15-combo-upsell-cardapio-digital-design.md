@@ -9,7 +9,7 @@
 
 Quando o cliente escolhe um hambúrguer no cardápio digital do **Péricles Burger**, a tendência natural é adicionar apenas o lanche à sacola. O objetivo desta funcionalidade é **aumentar o ticket médio e o lucro líquido por pedido** oferecendo, no momento exato de maior intenção de compra (logo após personalizar o hambúrguer e tocar em *Adicionar ao pedido*), a transformação do lanche em um **Combo (Hambúrguer + Acompanhamento + Bebida)** por um valor fechado mais vantajoso do que comprar os três itens separadamente — sem poluir a vitrine principal do cardápio com dezenas de variações de combos.
 
-As porções atuais (`Batata Frita` a R$ 12,90 e `Onion Rings 150g` a R$ 15,90) possuem alta margem de contribuição (~R$ 10,13 e ~R$ 10,48 de sobra na planilha de precificação), permitindo conceder até R$ 4,00 de desconto percebido no trio com bebida (R$ 5,00–6,00) e ainda elevar substancialmente o ganho por pedido.
+As porções atuais (`Batata Frita` a R$ 12,90 e `Onion Rings 100g` a R$ 15,90) possuem alta margem de contribuição (~R$ 10,13 e ~R$ 10,48 de sobra na planilha de precificação), permitindo conceder até R$ 4,00 de desconto percebido no trio com bebida (R$ 5,00–6,00) e ainda elevar substancialmente o ganho por pedido.
 
 ---
 
@@ -19,7 +19,7 @@ As porções atuais (`Batata Frita` a R$ 12,90 e `Onion Rings 150g` a R$ 15,90) 
 - Apresentar um **card único de oferta de Combo** dentro do próprio modal (`#item-details`) imediatamente após o cliente confirmar a personalização de um hambúrguer novo.
 - Trabalhar com **preço fechado de upgrade por acompanhamento** (incluindo 1 bebida lata à escolha), inicialmente configurado em:
   - **Batata Frita + 1 bebida:** `+R$ 14,90` (avulso: R$ 17,90 a R$ 18,90 — economia de R$ 3,00 a R$ 4,00)
-  - **Onion Rings 150g + 1 bebida:** `+R$ 17,90` (avulso: R$ 20,90 a R$ 21,90 — economia de R$ 3,00 a R$ 4,00)
+  - **Onion Rings 100g + 1 bebida:** `+R$ 17,90` (avulso: R$ 20,90 a R$ 21,90 — economia de R$ 3,00 a R$ 4,00)
 - Manter esses valores centralizados e fáceis de alterar (`comboOffer` em `menu.json` e `DEFAULT_COMBO_OFFER` em `menu_sync.py`), recalculando automaticamente o preço antigo riscado e o selo *"Economize até R$ X"*.
 - Manter o combo **vinculado ao hambúrguer** na sacola e na mensagem de WhatsApp, evitando acompanhamentos/bebidas "órfãos" ao alterar quantidade ou remover o item.
 - Garantir **paridade total de valor e itens no PDV integrado (`/menu` → `create_public_order`)**: lançar os itens reais na `POS Invoice` (para KDS e relatórios por produto) aplicando o desconto exato do combo validado no servidor.
@@ -71,7 +71,7 @@ As porções atuais (`Batata Frita` a R$ 12,90 e `Onion Rings 150g` a R$ 15,90) 
    - Seção **1. Escolha o acompanhamento (já inclui bebida):** cards grandes lado a lado com foto real (`Batata Frita` por `+R$ 14,90` e `Onion Rings` por `+R$ 17,90`, exibindo o preço avulso máximo/correspondente riscado).
    - Seção **2. Escolha a bebida do combo:** 3 cards compactos com foto real (`Coca-Cola`, `Guaraná`, `Sprite`) e indicação *"Inclusa"*.
    - Rodapé com botão principal verde *"Quero o Combo (+R$ X) · R$ TOTAL"* e botão secundário *"Não, adicionar só o hambúrguer (R$ Y)"*.
-3. **Regra comercial:** preço fechado por acompanhamento valendo para qualquer lata elegível (`Batata Frita = 14.90`, `Onion Rings 150g = 17.90` inicialmente).
+3. **Regra comercial:** preço fechado por acompanhamento valendo para qualquer lata elegível (`Batata Frita = 14.90`, `Onion Rings 100g = 17.90` inicialmente).
 
 ### Decisões técnicas definidas pelo construtor *(Builder Calls)*
 1. **Gatilho de elegibilidade do hambúrguer:** disparam o convite de combo os itens com `itemAcceptsMeatPoint(item) === true` (categoria *Hambúrgueres* / `Main Course`), apenas ao **adicionar um novo item** (`!state.editingCartKey`), e somente quando houver pelo menos 1 acompanhamento de combo disponível **e** 1 bebida de combo disponível no cardápio carregado.
@@ -103,7 +103,7 @@ Em `menu_sync.py` (constante `DEFAULT_COMBO_OFFER` incluída no retorno de `buil
       "comboPrice": 14.9
     },
     {
-      "item": "Onion Rings 150g",
+      "item": "Onion Rings 100g",
       "comboPrice": 17.9
     }
   ],

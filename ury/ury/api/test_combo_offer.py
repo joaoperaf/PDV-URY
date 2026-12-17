@@ -26,7 +26,7 @@ class TestComboOfferLogic(unittest.TestCase):
                     "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1",
                 },
                 {
-                    "item": "Onion Rings 150g",
+                    "item": "Onion Rings 100g",
                     "comboPrice": 17.9,
                     "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1",
                 },
@@ -74,10 +74,10 @@ class TestComboOfferLogic(unittest.TestCase):
                 "item_code": "Barbecue Bacon",
                 "qty": 1,
                 "rate": 28.9,
-                "comment": "Bem passado | Combo: Onion Rings 150g + Guaraná",
+                "comment": "Bem passado | Combo: Onion Rings 100g + Guaraná",
             },
             {
-                "item_code": "Onion Rings 150g",
+                "item_code": "Onion Rings 100g",
                 "qty": 1,
                 "rate": 15.9,
                 "comment": "Combo c/ Barbecue Bacon",
@@ -244,7 +244,7 @@ class TestComboOfferLogic(unittest.TestCase):
                 "item_code": "Original",
                 "qty": 1,
                 "rate": 22.9,
-                "comment": "Ao ponto | Combo Triplo (3x) #1 | Combo: Onion Rings 150g + Guaraná",
+                "comment": "Ao ponto | Combo Triplo (3x) #1 | Combo: Onion Rings 100g + Guaraná",
             },
             {
                 "item_code": "Onion",
@@ -265,7 +265,7 @@ class TestComboOfferLogic(unittest.TestCase):
                 "comment": "Combo c/ Combo Triplo #1",
             },
             {
-                "item_code": "Onion Rings 150g",
+                "item_code": "Onion Rings 100g",
                 "qty": 1,
                 "rate": 15.9,
                 "comment": "Combo c/ Combo Triplo #1",

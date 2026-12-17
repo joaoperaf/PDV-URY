@@ -40,7 +40,7 @@ DEFAULT_COMBO_OFFER = {
             "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1",
         },
         {
-            "item": "Onion Rings 150g",
+            "item": "Onion Rings 100g",
             "comboPrice": 17.9,
             "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1",
         },

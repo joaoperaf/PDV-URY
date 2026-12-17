@@ -33,7 +33,7 @@
     "label": "Aberto para pedidos"
   },
   "currency": "BRL",
-  "updatedAt": "2026-12-15T16:09:54.858563",
+  "updatedAt": "2026-12-16T21:51:01.915470",
   "comboOffer": {
     "enabled": true,
     "title": "Quer transformar em Combo?",
@@ -45,7 +45,7 @@
         "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1"
       },
       {
-        "item": "Onion Rings 150g",
+        "item": "Onion Rings 100g",
         "comboPrice": 17.9,
         "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1"
       }
@@ -67,7 +67,7 @@
         "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1"
       },
       {
-        "item": "Onion Rings 150g",
+        "item": "Onion Rings 100g",
         "comboPrice": 17.9,
         "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1"
       }
@@ -338,18 +338,18 @@
       ]
     },
     {
-      "id": "Onion Rings 150g",
-      "item": "Onion Rings 150g",
-      "name": "Onion Rings 150g",
-      "item_name": "Onion Rings 150g",
-      "description": "Porção de anéis de cebola empanados e crocantes (150g).",
+      "id": "Onion Rings 100g",
+      "item": "Onion Rings 100g",
+      "name": "Onion Rings 100g",
+      "item_name": "Onion Rings 100g",
+      "description": "Porção de anéis de cebola empanados e crocantes (100g).",
       "category": "Porções & Entradas",
       "course": "Starters",
       "course_label": "Porções & Entradas",
       "price": 15.9,
       "rate": 15.9,
-      "image": "/assets/ury/static-menu/assets/products/onion-rings-150g.jpg",
-      "item_image": "/assets/ury/static-menu/assets/products/onion-rings-150g.jpg",
+      "image": "/assets/ury/static-menu/assets/products/onion-rings-100g.jpg",
+      "item_image": "/assets/ury/static-menu/assets/products/onion-rings-100g.jpg",
       "featured": false,
       "special_dish": 0,
       "available": true,

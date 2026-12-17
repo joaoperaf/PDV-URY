@@ -17,7 +17,7 @@ const DEFAULT_COMBO_OFFER = {
       comboImage: '/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1',
     },
     {
-      item: 'Onion Rings 150g',
+      item: 'Onion Rings 100g',
       comboPrice: 17.9,
       comboImage: '/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1',
     },
@@ -224,6 +224,10 @@ function persistCartToStorage() {
   }
 }
 
+function normalizeLegacyItemId(id) {
+  return id === 'Onion Rings 150g' ? 'Onion Rings 100g' : id;
+}
+
 function rehydrateAndValidateCart() {
   try {
     const raw = localStorage.getItem(CART_STORAGE_KEY);
@@ -279,7 +283,7 @@ function rehydrateAndValidateCart() {
 
         const validKits = (saved.details?.kits || [])
           .slice(0, tier.burgerCount)
-          .map((k) => buildComboDetails(k?.sideId, k?.drinkId))
+          .map((k) => buildComboDetails(normalizeLegacyItemId(k?.sideId), k?.drinkId))
           .filter(Boolean);
 
         const qty = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
@@ -302,8 +306,9 @@ function rehydrateAndValidateCart() {
         continue;
       }
 
+      const savedItemId = normalizeLegacyItemId(saved.itemId);
       const liveItem = (state.menu.items || []).find(
-        (m) => (m.id === saved.itemId || m.item === saved.itemId) && m.available
+        (m) => (m.id === savedItemId || m.item === savedItemId) && m.available
       );
       if (!liveItem) continue;
       const qty = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
@@ -322,7 +327,10 @@ function rehydrateAndValidateCart() {
         }
       }
       const validCombo = itemAcceptsMeatPoint(liveItem)
-        ? buildComboDetails(saved.details?.combo?.sideId, saved.details?.combo?.drinkId)
+        ? buildComboDetails(
+            normalizeLegacyItemId(saved.details?.combo?.sideId),
+            saved.details?.combo?.drinkId
+          )
         : null;
       const key = saved.key || `${liveItem.id}-${Date.now()}`;
       nextCart[key] = {
