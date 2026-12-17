@@ -83,6 +83,7 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
     draftDiscountAmount,
     isComboDraft,
     comboOffer,
+    multiBurgerCombos,
     noOfPax,
     lastModifiedTime,
     activeTabId,
@@ -161,7 +162,8 @@ const OrderPanel = ({ isOpen = false, onClose }: OrderPanelProps) => {
     activeOrders,
     draftDiscountAmount,
     isComboDraft,
-    comboOffer
+    comboOffer,
+    multiBurgerCombos
   );
 
   const parsedDeliveryFee =

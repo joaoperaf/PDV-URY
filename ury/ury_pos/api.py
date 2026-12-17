@@ -173,7 +173,10 @@ def resolve_restaurant_menu(branch, room=None, order_type=None, cashier=False):
                 "addons": resolved_addons,
             }
         )
-    from ury.ury.api.menu_sync import get_active_combo_offer
+    from ury.ury.api.menu_sync import (
+        get_active_combo_offer,
+        get_active_multi_burger_combos,
+    )
 
     modified = frappe.db.get_value("URY Menu", menu, "modified")
 
@@ -182,6 +185,7 @@ def resolve_restaurant_menu(branch, room=None, order_type=None, cashier=False):
         "modified_time": modified,
         "name": menu,
         "combo_offer": get_active_combo_offer(),
+        "multi_burger_combos": get_active_multi_burger_combos(),
     }
 
 @frappe.whitelist()
@@ -2130,7 +2134,9 @@ def _create_public_order_elevated(
 
     from ury.ury.api.menu_sync import (
         _is_likely_meat_point_course,
+        compute_invoice_combo_discount,
         get_active_combo_offer,
+        get_active_multi_burger_combos,
         get_courses_metadata,
     )
 
@@ -2142,15 +2148,265 @@ def _create_public_order_elevated(
     menu_by_item = {row.item: row for row in menu_rows}
     courses_meta = get_courses_metadata()
     combo_offer = get_active_combo_offer()
+    multi_burger_combos = get_active_multi_burger_combos()
+    multi_tiers_by_id = {
+        str(t.get("id")): t
+        for t in (multi_burger_combos.get("tiers") or [])
+        if isinstance(t, dict) and t.get("id")
+    }
     combo_side_prices = {
         entry["item"]: flt(entry["comboPrice"], 2)
         for entry in (combo_offer.get("sides") or [])
         if isinstance(entry, dict) and entry.get("item")
     }
     combo_drink_codes = set(combo_offer.get("drinks") or [])
-    total_combo_discount = 0.0
+    bundle_group_seq = 0
     invoice_items = []
     for raw_item in items:
+        if isinstance(raw_item, dict) and raw_item.get("bundle_tier"):
+            if not multi_burger_combos.get("enabled"):
+                frappe.throw(_("Combo package is not available."), frappe.ValidationError)
+
+            tier_id = str(raw_item.get("bundle_tier") or "").strip()
+            tier = multi_tiers_by_id.get(tier_id)
+            if not tier:
+                frappe.throw(_("Invalid combo package selection."), frappe.ValidationError)
+
+            try:
+                raw_bundle_qty = float(raw_item.get("qty", 0))
+                bundle_qty = int(round(raw_bundle_qty))
+            except (TypeError, ValueError):
+                raw_bundle_qty = 0
+                bundle_qty = 0
+            if (
+                bundle_qty <= 0
+                or bundle_qty > 99
+                or abs(raw_bundle_qty - bundle_qty) > 0.001
+            ):
+                frappe.throw(_("Invalid item quantity."), frappe.ValidationError)
+
+            burger_count = int(tier.get("burgerCount") or 0)
+            raw_burgers = raw_item.get("burgers")
+            if not isinstance(raw_burgers, list) or len(raw_burgers) != burger_count:
+                frappe.throw(
+                    _("Combo package requires {0} burgers.").format(burger_count),
+                    frappe.ValidationError,
+                )
+
+            raw_kits = raw_item.get("kits") or []
+            if not isinstance(raw_kits, list) or len(raw_kits) > burger_count:
+                frappe.throw(_("Invalid combo kit count."), frappe.ValidationError)
+
+            bundle_group_seq += 1
+            short_label = str(tier.get("shortLabel") or f"Combo {burger_count}x").strip()
+            group_marker = f"{short_label} ({burger_count}x) #{bundle_group_seq}"
+
+            kit_note_tokens = []
+            bundle_kit_lines = []
+            if raw_kits:
+                if not combo_offer.get("enabled"):
+                    frappe.throw(_("Combo offer is not available."), frappe.ValidationError)
+                for raw_kit in raw_kits:
+                    if not isinstance(raw_kit, dict):
+                        frappe.throw(
+                            _("Invalid combo side or drink selection."),
+                            frappe.ValidationError,
+                        )
+                    side_code = str(raw_kit.get("side") or raw_kit.get("sideId") or "").strip()
+                    drink_code = str(raw_kit.get("drink") or raw_kit.get("drinkId") or "").strip()
+                    if side_code not in combo_side_prices or drink_code not in combo_drink_codes:
+                        frappe.throw(
+                            _("Invalid combo side or drink selection."),
+                            frappe.ValidationError,
+                        )
+                    side_menu_row = menu_by_item.get(side_code)
+                    drink_menu_row = menu_by_item.get(drink_code)
+                    if not side_menu_row or not drink_menu_row:
+                        frappe.throw(
+                            _("Selected combo item is currently unavailable."),
+                            frappe.ValidationError,
+                        )
+                    side_meta = (
+                        frappe.db.get_value(
+                            "Item",
+                            side_code,
+                            ["item_name", "stock_uom", "description"],
+                            as_dict=True,
+                        )
+                        or {}
+                    )
+                    drink_meta = (
+                        frappe.db.get_value(
+                            "Item",
+                            drink_code,
+                            ["item_name", "stock_uom", "description"],
+                            as_dict=True,
+                        )
+                        or {}
+                    )
+                    side_label = side_meta.get("item_name") or side_menu_row.item_name or side_code
+                    drink_label = (
+                        drink_meta.get("item_name") or drink_menu_row.item_name or drink_code
+                    )
+                    kit_note_tokens.append(f"Combo: {side_label} + {drink_label}")
+                    bundle_kit_lines.append(
+                        {
+                            "item_code": side_code,
+                            "item_name": side_label,
+                            "description": side_meta.get("description") or side_label,
+                            "qty": bundle_qty,
+                            "uom": side_meta.get("stock_uom") or "Nos",
+                            "stock_uom": side_meta.get("stock_uom") or "Nos",
+                            "rate": float(side_menu_row.rate or 0),
+                            "warehouse": pos_profile.warehouse,
+                            **(
+                                {"custom_course": side_menu_row.course}
+                                if side_menu_row.course
+                                else {}
+                            ),
+                            "comment": f"Combo c/ {short_label} #{bundle_group_seq}"[:500],
+                        }
+                    )
+                    bundle_kit_lines.append(
+                        {
+                            "item_code": drink_code,
+                            "item_name": drink_label,
+                            "description": drink_meta.get("description") or drink_label,
+                            "qty": bundle_qty,
+                            "uom": drink_meta.get("stock_uom") or "Nos",
+                            "stock_uom": drink_meta.get("stock_uom") or "Nos",
+                            "rate": float(drink_menu_row.rate or 0),
+                            "warehouse": pos_profile.warehouse,
+                            **(
+                                {"custom_course": drink_menu_row.course}
+                                if drink_menu_row.course
+                                else {}
+                            ),
+                            "comment": f"Combo c/ {short_label} #{bundle_group_seq}"[:500],
+                        }
+                    )
+
+            for b_idx, raw_b in enumerate(raw_burgers):
+                b_code = (
+                    (raw_b.get("item") or raw_b.get("id"))
+                    if isinstance(raw_b, dict)
+                    else None
+                )
+                b_menu_row = menu_by_item.get(b_code) if b_code else None
+                if not b_menu_row:
+                    frappe.throw(
+                        _("Item {0} is not available on the active menu.").format(b_code or ""),
+                        frappe.ValidationError,
+                    )
+                b_course_key = b_menu_row.course or ""
+                b_eligible = (
+                    bool(courses_meta[b_course_key]["accepts_meat_point"])
+                    if b_course_key in courses_meta
+                    else _is_likely_meat_point_course(b_course_key)
+                )
+                b_meta = (
+                    frappe.db.get_value(
+                        "Item",
+                        b_code,
+                        ["item_name", "stock_uom", "description"],
+                        as_dict=True,
+                    )
+                    or {}
+                )
+                b_label = b_meta.get("item_name") or b_menu_row.item_name or b_code
+                if not b_eligible:
+                    frappe.throw(
+                        _("Item {0} is not eligible for a combo.").format(b_label),
+                        frappe.ValidationError,
+                    )
+
+                b_addons = raw_b.get("addons") if isinstance(raw_b, dict) else None
+                b_addon_parts = []
+                b_addon_lines = []
+                if isinstance(b_addons, list):
+                    for addon_entry in b_addons:
+                        if not isinstance(addon_entry, dict):
+                            continue
+                        addon_code = addon_entry.get("id") or addon_entry.get("item")
+                        addon_qty_per_unit = flt(
+                            addon_entry.get("qty") or addon_entry.get("quantity") or 0
+                        )
+                        if not addon_code or addon_qty_per_unit <= 0:
+                            continue
+                        addon_menu_row = menu_by_item.get(addon_code)
+                        if not addon_menu_row:
+                            frappe.throw(
+                                _("Item {0} is not available on the active menu.").format(
+                                    addon_code
+                                ),
+                                frappe.ValidationError,
+                            )
+                        addon_meta = (
+                            frappe.db.get_value(
+                                "Item", addon_code, ["item_name", "stock_uom"], as_dict=True
+                            )
+                            or {}
+                        )
+                        addon_label = (
+                            addon_meta.get("item_name")
+                            or addon_menu_row.item_name
+                            or addon_code
+                        )
+                        qty_disp = (
+                            int(addon_qty_per_unit)
+                            if addon_qty_per_unit == int(addon_qty_per_unit)
+                            else addon_qty_per_unit
+                        )
+                        b_addon_parts.append(f"+{qty_disp}x {addon_label}")
+                        b_addon_lines.append(
+                            {
+                                "item_code": addon_code,
+                                "item_name": addon_label,
+                                "description": addon_label,
+                                "qty": flt(addon_qty_per_unit * bundle_qty, 3),
+                                "uom": addon_meta.get("stock_uom") or "Nos",
+                                "stock_uom": addon_meta.get("stock_uom") or "Nos",
+                                "rate": float(addon_menu_row.rate or 0),
+                                "warehouse": pos_profile.warehouse,
+                                "comment": f"Adicional p/ {b_label}"[:500],
+                            }
+                        )
+
+                b_note_tokens = []
+                b_meat_point = (raw_b.get("meat_point") or "").strip()
+                if b_meat_point:
+                    b_note_tokens.append(b_meat_point)
+                b_note_tokens.append(group_marker)
+                if b_idx < len(kit_note_tokens):
+                    b_note_tokens.append(kit_note_tokens[b_idx])
+                b_raw_note = (raw_b.get("notes") or "").strip()
+                if b_raw_note:
+                    b_note_tokens.append(b_raw_note)
+                b_note_tokens.extend(b_addon_parts)
+
+                invoice_items.append(
+                    {
+                        "item_code": b_code,
+                        "item_name": b_label,
+                        "description": b_meta.get("description") or b_label,
+                        "qty": bundle_qty,
+                        "uom": b_meta.get("stock_uom") or "Nos",
+                        "stock_uom": b_meta.get("stock_uom") or "Nos",
+                        "rate": float(b_menu_row.rate or 0),
+                        "warehouse": pos_profile.warehouse,
+                        **(
+                            {"custom_course": b_menu_row.course}
+                            if b_menu_row.course
+                            else {}
+                        ),
+                        "comment": " | ".join(b_note_tokens)[:500],
+                    }
+                )
+                invoice_items.extend(b_addon_lines)
+
+            invoice_items.extend(bundle_kit_lines)
+            continue
+
         item_code = (
             (raw_item.get("item") or raw_item.get("id"))
             if isinstance(raw_item, dict)
@@ -2287,20 +2543,6 @@ def _create_public_order_elevated(
                 }
             )
 
-            configured_combo_price = combo_side_prices[side_code]
-            unit_combo_discount = max(
-                0.0,
-                flt(
-                    flt(side_menu_row.rate or 0)
-                    + flt(drink_menu_row.rate or 0)
-                    - configured_combo_price,
-                    2,
-                ),
-            )
-            total_combo_discount = flt(
-                total_combo_discount + flt(unit_combo_discount * qty, 2), 2
-            )
-
         note_tokens = []
         meat_point = (raw_item.get("meat_point") or "").strip() if isinstance(raw_item, dict) else ""
         if meat_point:
@@ -2383,7 +2625,12 @@ def _create_public_order_elevated(
     items_subtotal = sum(
         flt(row.get("rate") or 0) * flt(row.get("qty") or 0) for row in invoice_items
     )
-    total_combo_discount = min(flt(total_combo_discount, 2), flt(items_subtotal, 2))
+    computed_combo_discount = compute_invoice_combo_discount(
+        invoice_items,
+        combo_offer=combo_offer,
+        multi_burger_combos=multi_burger_combos,
+    )
+    total_combo_discount = min(flt(computed_combo_discount, 2), flt(items_subtotal, 2))
     expected_grand_total = flt(
         max(0.0, items_subtotal - total_combo_discount) + store_delivery_fee, 2
     )

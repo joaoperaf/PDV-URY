@@ -1711,9 +1711,13 @@ def sync_order(
                     frappe.PermissionError,
                 )
 
+    from ury.ury.api.menu_sync import (
+        compute_invoice_combo_discount,
+        has_any_combo_marker,
+    )
+
     had_combo_before = any(
-        "Combo:" in (it.comment or "") or "Combo c/" in (it.comment or "")
-        for it in (invoice.items or [])
+        has_any_combo_marker(it.comment) for it in (invoice.items or [])
     ) or str(invoice.get("po_no") or "").startswith("MENU-")
 
     invoice.items = []
@@ -1724,13 +1728,8 @@ def sync_order(
     for item_dict in priced_items:
         invoice.append("items", item_dict)
 
-    has_combo_now = any(
-        "Combo:" in (d.get("comment") or "") or "Combo c/" in (d.get("comment") or "")
-        for d in priced_items
-    )
+    has_combo_now = any(has_any_combo_marker(d.get("comment")) for d in priced_items)
     if had_combo_before or has_combo_now:
-        from ury.ury.api.menu_sync import compute_invoice_combo_discount
-
         recomputed_discount = compute_invoice_combo_discount(priced_items)
         invoice.apply_discount_on = "Net Total"
         invoice.additional_discount_percentage = 0

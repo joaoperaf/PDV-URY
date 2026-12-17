@@ -11,10 +11,44 @@ const DEFAULT_COMBO_OFFER = {
   title: 'Quer transformar em Combo?',
   subtitle: 'Leve acompanhamento + bebida gelada com desconto:',
   sides: [
-    { item: 'Batata Frita', comboPrice: 14.9 },
-    { item: 'Onion Rings 150g', comboPrice: 17.9 },
+    {
+      item: 'Batata Frita',
+      comboPrice: 14.9,
+      comboImage: '/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1',
+    },
+    {
+      item: 'Onion Rings 150g',
+      comboPrice: 17.9,
+      comboImage: '/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1',
+    },
   ],
   drinks: ['Coca-Cola', 'Guaraná', 'Sprite'],
+};
+const DEFAULT_MULTI_BURGER_COMBOS = {
+  enabled: true,
+  categoryLabel: 'Pra Galera',
+  tiers: [
+    {
+      id: 'combo-2',
+      title: 'Combo Duplo · 2 Hambúrgueres',
+      shortLabel: 'Combo Duplo',
+      description:
+        'Escolha quaisquer 2 hambúrgueres da casa (iguais ou diferentes), com ponto e adicionais individuais.',
+      image: '/assets/ury/static-menu/assets/products/combo-2.jpg?v=1',
+      burgerCount: 2,
+      discountAmount: 4.0,
+    },
+    {
+      id: 'combo-3',
+      title: 'Combo Triplo · 3 Hambúrgueres',
+      shortLabel: 'Combo Triplo',
+      description:
+        'Perfeito para 3 pessoas! Escolha quaisquer 3 hambúrgueres do cardápio com R$ 8,00 de desconto na hora.',
+      image: '/assets/ury/static-menu/assets/products/combo-3.jpg?v=1',
+      burgerCount: 3,
+      discountAmount: 8.0,
+    },
+  ],
 };
 
 function normalizeMeatPoint(value) {
@@ -32,6 +66,8 @@ const state = {
   customization: null,
   detailsStep: 'customize',
   comboDraft: null,
+  soloComboDraft: null,
+  bundleDraft: null,
   editingCartKey: null,
   orderSent: null,
   lastUpdatedCartKey: null,
@@ -46,8 +82,13 @@ const money = (value) =>
 const staticBaseUrl = new URL('.', document.currentScript?.src || window.location.href);
 const menuUrl = new URL('menu.json', staticBaseUrl);
 const FEATURED_CATEGORY = 'featured';
+const COMBOS_CATEGORY = 'Combos';
+const PRA_GALERA_CATEGORY = 'PraGalera';
 
 const categoryAliases = {
+  Combos: COMBOS_CATEGORY,
+  'Pra Galera': PRA_GALERA_CATEGORY,
+  PraGalera: PRA_GALERA_CATEGORY,
   Hamburgers: 'Hamburgers',
   'Hambúrgueres': 'Hamburgers',
   'Main Course': 'Hamburgers',
@@ -60,19 +101,28 @@ const categoryAliases = {
 const categoryLabels = {
   Todos: 'Todos',
   [FEATURED_CATEGORY]: 'Mais pedidos',
+  [COMBOS_CATEGORY]: 'Combos',
+  [PRA_GALERA_CATEGORY]: 'Pra Galera',
   Hamburgers: 'Hambúrgueres',
   Entradas: 'Porções & Entradas',
   Bebidas: 'Bebidas',
 };
 const categoryDescriptions = {
   [FEATURED_CATEGORY]: 'Favoritos da casa escolhidos pelos clientes.',
-  Hamburgers: 'Blends artesanais grelhados no ponto que você preferir.',
+  [COMBOS_CATEGORY]:
+    'Escolha seu hambúrguer favorito já acompanhado de batata frita ou onion rings e refrigerante gelado!',
+  [PRA_GALERA_CATEGORY]:
+    'Monte 2 ou 3 hambúrgueres da casa com desconto exclusivo para compartilhar.',
+  Hamburgers:
+    'Blends artesanais grelhados no seu ponto — escolha seu lanche e complete com porção + bebida com desconto!',
   Entradas: 'Porções crocantes para abrir o apetite ou compartilhar.',
   Bebidas: 'Opções geladas para acompanhar o seu pedido.',
 };
 const categoryIcons = {
   Todos: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="11" y="3" width="6" height="6" rx="1.5"/><rect x="3" y="11" width="6" height="6" rx="1.5"/><rect x="11" y="11" width="6" height="6" rx="1.5"/></svg>',
   [FEATURED_CATEGORY]: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.8l2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5L2.8 8l5-.7L10 2.8z"/></svg>',
+  [COMBOS_CATEGORY]: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 10a4.8 3.6 0 0 1 9.6 0H2.5z"/><path d="M2.2 12.3h10.2"/><path d="M3.2 14.4h8.2a1.3 1.3 0 0 1-1.3 1.3H4.5a1.3 1.3 0 0 1-1.3-1.3z"/><path d="M13.5 6.5h4l-.7 9.2h-2.6l-.7-9.2z"/><path d="M15.6 6.5l.9-2.5h1.5"/></svg>',
+  [PRA_GALERA_CATEGORY]: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 8.2a4.6 3.6 0 0 1 9.2 0H2.6z"/><path d="M2.2 10.6h10"/><path d="M3.2 12.8h8a1.4 1.4 0 0 1-1.4 1.4H4.6a1.4 1.4 0 0 1-1.4-1.4z"/><path d="M13.5 6.8a3.8 3 0 0 1 4.2 3H13.5"/><path d="M13.5 11.8h4.2"/><path d="M13.5 14h2.8a1.2 1.2 0 0 0 1.2-1.2"/></svg>',
   Hamburgers: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5a6.5 5 0 0 1 13 0H3.5z"/><path d="M2.8 11.2h14.4"/><path d="M4 13.8h12a1.8 1.8 0 0 1-1.8 1.8H5.8A1.8 1.8 0 0 1 4 13.8z"/></svg>',
   Entradas: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 9.5l1.3 7h6.4l1.3-7H5.5z"/><path d="M7.4 9.5V4.8"/><path d="M10 9.5V3.5"/><path d="M12.6 9.5V5.2"/></svg>',
   Bebidas: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 6.5h9l-1 10H6.5l-1-10z"/><path d="M4.5 6.5h11"/><path d="M10.5 6.5l1.3-3h2.2"/></svg>',
@@ -118,25 +168,50 @@ function persistCartToStorage() {
       localStorage.removeItem(CART_STORAGE_KEY);
       return;
     }
-    const compact = entries.map(([key, row]) => ({
-      key,
-      itemId: row.item?.id || row.item?.item,
-      quantity: row.quantity,
-      details: {
-        meatPoint: row.details?.meatPoint || '',
-        notes: row.details?.notes || '',
-        extras: (row.details?.extras || []).map((ex) => ({
-          id: ex.id,
-          quantity: ex.quantity,
-        })),
-        combo: row.details?.combo
-          ? {
-              sideId: row.details.combo.sideId,
-              drinkId: row.details.combo.drinkId,
-            }
-          : null,
-      },
-    }));
+    const compact = entries.map(([key, row]) => {
+      if (row.kind === 'bundle') {
+        return {
+          key,
+          kind: 'bundle',
+          tierId: row.tierId,
+          quantity: row.quantity,
+          details: {
+            burgers: (row.details?.burgers || []).map((b) => ({
+              itemId: b.itemId,
+              meatPoint: b.meatPoint || '',
+              notes: b.notes || '',
+              extras: (b.extras || []).map((ex) => ({
+                id: ex.id,
+                quantity: ex.quantity,
+              })),
+            })),
+            kits: (row.details?.kits || []).map((k) => ({
+              sideId: k.sideId,
+              drinkId: k.drinkId,
+            })),
+          },
+        };
+      }
+      return {
+        key,
+        itemId: row.item?.id || row.item?.item,
+        quantity: row.quantity,
+        details: {
+          meatPoint: row.details?.meatPoint || '',
+          notes: row.details?.notes || '',
+          extras: (row.details?.extras || []).map((ex) => ({
+            id: ex.id,
+            quantity: ex.quantity,
+          })),
+          combo: row.details?.combo
+            ? {
+                sideId: row.details.combo.sideId,
+                drinkId: row.details.combo.drinkId,
+              }
+            : null,
+        },
+      };
+    });
     localStorage.setItem(
       CART_STORAGE_KEY,
       JSON.stringify({
@@ -157,7 +232,76 @@ function rehydrateAndValidateCart() {
     const savedRows = Array.isArray(parsed?.items) ? parsed.items : [];
     const nextCart = {};
 
+    const multiCfg = resolveActiveMultiBurgerCombos(state.menu);
     for (const saved of savedRows) {
+      if (saved.kind === 'bundle') {
+        if (!multiCfg) continue;
+        const tier = multiCfg.tiers.find((t) => t.id === saved.tierId);
+        const savedBurgers = Array.isArray(saved.details?.burgers) ? saved.details.burgers : [];
+        if (!tier || savedBurgers.length !== tier.burgerCount) continue;
+
+        const validBurgers = [];
+        let allBurgersValid = true;
+        for (const rawB of savedBurgers) {
+          const liveBurger = multiCfg.burgers.find(
+            (m) => (m.id === rawB.itemId || m.item === rawB.itemId) && m.available
+          );
+          if (!liveBurger) {
+            allBurgersValid = false;
+            break;
+          }
+          const allowedAddOns = itemAddOns(liveBurger);
+          const validExtras = [];
+          for (const rawEx of rawB.extras || []) {
+            const liveAddOn = allowedAddOns.find((a) => a.id === rawEx.id);
+            const exQty = Math.max(0, Math.min(20, Number(rawEx.quantity) || 0));
+            if (liveAddOn && exQty > 0) {
+              validExtras.push({
+                id: liveAddOn.id,
+                name: liveAddOn.name,
+                price: liveAddOn.price,
+                quantity: exQty,
+              });
+            }
+          }
+          validBurgers.push({
+            itemId: liveBurger.id,
+            name: liveBurger.name,
+            price: liveBurger.price,
+            image: liveBurger.image,
+            category: liveBurger.category,
+            meatPoint: normalizeMeatPoint(rawB.meatPoint),
+            notes: String(rawB.notes || ''),
+            extras: validExtras,
+          });
+        }
+        if (!allBurgersValid) continue;
+
+        const validKits = (saved.details?.kits || [])
+          .slice(0, tier.burgerCount)
+          .map((k) => buildComboDetails(k?.sideId, k?.drinkId))
+          .filter(Boolean);
+
+        const qty = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
+        const key = saved.key || `bundle-${tier.id}-${Date.now()}`;
+        nextCart[key] = {
+          id: key,
+          kind: 'bundle',
+          tierId: tier.id,
+          title: tier.title,
+          shortLabel: tier.shortLabel,
+          image: tier.image || '',
+          burgerCount: tier.burgerCount,
+          discountAmount: tier.discountAmount,
+          quantity: qty,
+          details: {
+            burgers: validBurgers,
+            kits: validKits,
+          },
+        };
+        continue;
+      }
+
       const liveItem = (state.menu.items || []).find(
         (m) => (m.id === saved.itemId || m.item === saved.itemId) && m.available
       );
@@ -556,10 +700,21 @@ function normalizeMenuPayload(raw) {
           subtitle: String(rawCombo.subtitle || DEFAULT_COMBO_OFFER.subtitle).trim(),
           sides: Array.isArray(rawCombo.sides)
             ? rawCombo.sides
-                .map((entry) => ({
-                  item: String(entry?.item || entry?.id || '').trim(),
-                  comboPrice: Number(entry?.comboPrice ?? entry?.combo_price ?? 0),
-                }))
+                .map((entry) => {
+                  const itemCode = String(entry?.item || entry?.id || '').trim();
+                  const defaultComboImg = /onion/i.test(itemCode)
+                    ? '/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1'
+                    : /batata/i.test(itemCode)
+                      ? '/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1'
+                      : '';
+                  return {
+                    item: itemCode,
+                    comboPrice: Number(entry?.comboPrice ?? entry?.combo_price ?? 0),
+                    comboImage: String(
+                      entry?.comboImage || entry?.combo_image || entry?.image || defaultComboImg
+                    ).trim(),
+                  };
+                })
                 .filter((entry) => entry.item && entry.comboPrice > 0)
             : DEFAULT_COMBO_OFFER.sides,
           drinks: Array.isArray(rawCombo.drinks)
@@ -567,6 +722,56 @@ function normalizeMenuPayload(raw) {
             : DEFAULT_COMBO_OFFER.drinks,
         }
       : DEFAULT_COMBO_OFFER;
+
+  const rawMulti =
+    payload?.multiBurgerCombos ?? payload?.multi_burger_combos ?? DEFAULT_MULTI_BURGER_COMBOS;
+  const multiBurgerCombos =
+    rawMulti && typeof rawMulti === 'object'
+      ? {
+          enabled: rawMulti.enabled !== false,
+          categoryLabel:
+            String(rawMulti.categoryLabel ?? rawMulti.category_label ?? 'Pra Galera').trim() ||
+            'Pra Galera',
+          tiers: Array.isArray(rawMulti.tiers)
+            ? rawMulti.tiers
+                .map((entry, idx) => {
+                  const burgerCount = Number(entry?.burgerCount ?? entry?.burger_count ?? 0);
+                  const discountAmount = Math.max(
+                    0,
+                    Number(entry?.discountAmount ?? entry?.discount_amount ?? 0)
+                  );
+                  if (burgerCount < 2) return null;
+                  const defaultShort =
+                    burgerCount === 2
+                      ? 'Combo Duplo'
+                      : burgerCount === 3
+                        ? 'Combo Triplo'
+                        : `Combo ${burgerCount}x`;
+                  const shortLabel = String(
+                    entry?.shortLabel || entry?.short_label || defaultShort
+                  ).trim();
+                  const defaultImage =
+                    burgerCount === 2
+                      ? '/assets/ury/static-menu/assets/products/combo-2.jpg?v=1'
+                      : burgerCount === 3
+                        ? '/assets/ury/static-menu/assets/products/combo-3.jpg?v=1'
+                        : '';
+                  return {
+                    id: String(entry?.id || `combo-${burgerCount}-${idx + 1}`).trim(),
+                    title: String(
+                      entry?.title || `${shortLabel} · ${burgerCount} Hambúrgueres`
+                    ).trim(),
+                    shortLabel,
+                    description: String(entry?.description || '').trim(),
+                    image: String(entry?.image || defaultImage).trim(),
+                    burgerCount,
+                    discountAmount,
+                  };
+                })
+                .filter(Boolean)
+            : DEFAULT_MULTI_BURGER_COMBOS.tiers,
+        }
+      : DEFAULT_MULTI_BURGER_COMBOS;
 
   return {
     restaurantName: payload?.restaurantName || payload?.restaurant_name || 'Péricles Burger',
@@ -579,6 +784,7 @@ function normalizeMenuPayload(raw) {
     storeStatus: payload?.storeStatus ?? payload?.store_status ?? { isOpen: true, mode: 'open' },
     currency: payload?.currency || 'BRL',
     comboOffer,
+    multiBurgerCombos,
     categories: Array.isArray(payload?.categories) ? payload.categories : [],
     addOns: Array.isArray(payload?.addOns) ? payload.addOns : [],
     items,
@@ -809,9 +1015,27 @@ function categoryMetadata(category) {
 }
 
 function categoryLabel(category) {
+  if (category === COMBOS_CATEGORY) {
+    return 'Combos';
+  }
+  if (category === PRA_GALERA_CATEGORY) {
+    return state.menu?.multiBurgerCombos?.categoryLabel || 'Pra Galera';
+  }
   const normalized = canonicalCategory(category);
   const metadata = categoryMetadata(normalized);
   return metadata?.label || categoryLabels[normalized] || categoryLabels[category] || category;
+}
+
+function categoryDescriptionFor(category) {
+  if (categoryDescriptions[category]) return categoryDescriptions[category];
+  const normalized = canonicalCategory(category);
+  if (categoryDescriptions[normalized]) return categoryDescriptions[normalized];
+  const metadata = categoryMetadata(normalized);
+  const aliasKey =
+    metadata?.acceptsMeatPoint === true
+      ? 'Hamburgers'
+      : categoryAliases[metadata?.id] || categoryAliases[metadata?.label] || normalized;
+  return categoryDescriptions[aliasKey] || '';
 }
 
 function categoryIconFor(category) {
@@ -860,6 +1084,151 @@ function orderedProductCategories() {
   ];
 }
 
+function resolveActiveMultiBurgerCombos(menu = state.menu) {
+  const cfg = menu?.multiBurgerCombos;
+  if (!cfg || cfg.enabled === false) return null;
+  const burgers = (menu?.items || []).filter((item) => item.available && itemAcceptsMeatPoint(item));
+  if (!burgers.length) return null;
+
+  const minBurgerPrice = Math.min(...burgers.map((b) => Number(b.price || 0)));
+  const withImages = burgers.filter((b) => Boolean(b.image));
+  const thumbSource = withImages.length ? withImages : burgers;
+
+  const tiers = (cfg.tiers || [])
+    .filter((t) => Number(t.burgerCount) >= 2 && Number(t.discountAmount) > 0)
+    .map((t) => {
+      const countVal = Number(t.burgerCount);
+      const discVal = Math.round(Number(t.discountAmount) * 100) / 100;
+      const regularMinPrice = Math.round(minBurgerPrice * countVal * 100) / 100;
+      const startingPrice = Math.max(0, Math.round((regularMinPrice - discVal) * 100) / 100);
+      const previewBurgers = Array.from(
+        { length: Math.min(countVal, 3) },
+        (_, idx) => thumbSource[idx % thumbSource.length]
+      );
+      return {
+        ...t,
+        burgerCount: countVal,
+        discountAmount: discVal,
+        regularMinPrice,
+        startingPrice,
+        previewBurgers,
+      };
+    });
+
+  if (!tiers.length) return null;
+  return {
+    categoryLabel: cfg.categoryLabel || 'Pra Galera',
+    tiers,
+    burgers,
+  };
+}
+
+function hasMultiBurgerCombos() {
+  return Boolean(resolveActiveMultiBurgerCombos());
+}
+
+function matchesBundleSearch(tier) {
+  const query = state.search.toLowerCase().trim();
+  if (!query) return true;
+  const haystack = `${tier.title} ${tier.shortLabel || ''} ${tier.description || ''} pra galera combo combos duplo triplo ${tier.burgerCount} hambúrgueres lanches`.toLowerCase();
+  return haystack.includes(query);
+}
+
+function visibleBundleTiers() {
+  const active = resolveActiveMultiBurgerCombos();
+  if (!active) return [];
+  return active.tiers.filter(matchesBundleSearch);
+}
+
+function resolveActiveSoloCombos(menu = state.menu) {
+  const offer = resolveActiveComboOffer(menu);
+  if (!offer) return null;
+  const burgers = (menu?.items || []).filter((item) => item.available && itemAcceptsMeatPoint(item));
+  if (!burgers.length) return null;
+
+  const minBurgerPrice = Math.min(...burgers.map((b) => Number(b.price || 0)));
+  const maxDrinkPrice = Math.max(...offer.drinks.map((d) => Number(d.regularPrice || 0)));
+  const previewDrink = offer.drinks[0];
+  const burgersWithImg = burgers.filter((b) => Boolean(b.image));
+
+  const cards = offer.sides.map((side, idx) => {
+    const cleanSideTitle = side.name.replace(/\s+\d+\s*g$/i, '').trim();
+    const isOnion = /onion/i.test(side.name);
+    const matchingBurger = isOnion
+      ? burgersWithImg.find((b) => /onion/i.test(b.name))
+      : burgersWithImg.find((b) => /original/i.test(b.name));
+    const previewBurger =
+      matchingBurger || burgersWithImg[idx % Math.max(1, burgersWithImg.length)] || burgers[0];
+
+    const startingPrice = Math.round((minBurgerPrice + side.comboPrice) * 100) / 100;
+    const regularMinPrice =
+      Math.round((minBurgerPrice + side.regularPrice + maxDrinkPrice) * 100) / 100;
+    const maxSavings = Math.max(0, Math.round((regularMinPrice - startingPrice) * 100) / 100);
+
+      return {
+        id: `solo-${side.id}`,
+        sideId: side.id,
+        sideName: side.name,
+        shortSideName: cleanSideTitle,
+        title: `Combo Hambúrguer + ${cleanSideTitle} + Refri`,
+        tagLabel: `1 lanche à escolha + ${cleanSideTitle.toLowerCase()} + lata`,
+        description: `Escolha qualquer hambúrguer do cardápio já acompanhado de ${side.name} e 1 refrigerante lata gelado à escolha.`,
+        image: side.comboImage || '',
+        comboPrice: side.comboPrice,
+        startingPrice,
+        regularMinPrice,
+        maxSavings,
+        previewBurger,
+        previewSide: side,
+        previewDrink,
+      };
+  });
+
+  if (!cards.length) return null;
+  return { cards, burgers, offer };
+}
+
+function hasSoloCombos() {
+  return Boolean(resolveActiveSoloCombos());
+}
+
+function matchesSoloComboSearch(card) {
+  const query = state.search.toLowerCase().trim();
+  if (!query) return true;
+  const haystack = `${card.title} ${card.sideName} ${card.description} combo combos batata onion refri refrigerante bebida`.toLowerCase();
+  return haystack.includes(query);
+}
+
+function visibleSoloCombos() {
+  const active = resolveActiveSoloCombos();
+  if (!active) return [];
+  return active.cards.filter(matchesSoloComboSearch);
+}
+
+function isBurgerProductCategory(category) {
+  const normalized = canonicalCategory(category);
+  const metadata = categoryMetadata(normalized);
+  if (metadata?.acceptsMeatPoint === true) return true;
+  return /(burger|hamburg|main course)/i.test(`${category} ${normalized} ${metadata?.label || ''}`);
+}
+
+function orderedCategoriesWithPraGalera() {
+  const prodCats = orderedProductCategories();
+  if (!hasMultiBurgerCombos()) return prodCats;
+  let insertAfterIdx = -1;
+  prodCats.forEach((cat, idx) => {
+    if (isBurgerProductCategory(cat)) insertAfterIdx = idx;
+  });
+  if (insertAfterIdx === -1) {
+    return [PRA_GALERA_CATEGORY, ...prodCats];
+  }
+  return [
+    ...prodCats.slice(0, insertAfterIdx + 1),
+    PRA_GALERA_CATEGORY,
+    ...prodCats.slice(insertAfterIdx + 1),
+  ];
+}
+
 function hasFeaturedItems() {
   return availableItems().some((item) => Boolean(item.featured));
 }
@@ -868,23 +1237,66 @@ function categories() {
   return [
     'Todos',
     ...(hasFeaturedItems() ? [FEATURED_CATEGORY] : []),
-    ...orderedProductCategories(),
+    ...(hasSoloCombos() ? [COMBOS_CATEGORY] : []),
+    ...orderedCategoriesWithPraGalera(),
   ];
 }
 
 function itemsInCategory(category) {
+  if (category === COMBOS_CATEGORY) return visibleSoloCombos();
+  if (category === PRA_GALERA_CATEGORY) return visibleBundleTiers();
   const matching = availableItems().filter(matchesSearch);
   if (category === 'Todos') return matching;
   if (category === FEATURED_CATEGORY) return matching.filter((item) => Boolean(item.featured));
   return matching.filter((item) => canonicalCategory(item.category) === category);
 }
 
+function categoryOptionCount(category) {
+  if (category === 'Todos') {
+    return (
+      itemsInCategory('Todos').length +
+      visibleSoloCombos().length +
+      visibleBundleTiers().length
+    );
+  }
+  return itemsInCategory(category).length;
+}
+
 function visibleItems() {
+  if (state.category === 'Todos') {
+    return [...visibleSoloCombos(), ...itemsInCategory('Todos'), ...visibleBundleTiers()];
+  }
   return itemsInCategory(state.category);
 }
 
 function menuSections() {
   const hasQuery = Boolean(state.search.trim());
+  if (state.category === COMBOS_CATEGORY) {
+    const soloCards = visibleSoloCombos();
+    if (!soloCards.length) return [];
+    return [
+      {
+        id: COMBOS_CATEGORY,
+        isSoloCombos: true,
+        title: categoryLabel(COMBOS_CATEGORY),
+        description: hasQuery ? '' : categoryDescriptionFor(COMBOS_CATEGORY),
+        items: soloCards,
+      },
+    ];
+  }
+  if (state.category === PRA_GALERA_CATEGORY) {
+    const bundles = visibleBundleTiers();
+    if (!bundles.length) return [];
+    return [
+      {
+        id: PRA_GALERA_CATEGORY,
+        isBundles: true,
+        title: categoryLabel(PRA_GALERA_CATEGORY),
+        description: hasQuery ? '' : categoryDescriptionFor(PRA_GALERA_CATEGORY),
+        items: bundles,
+      },
+    ];
+  }
   if (state.category === 'Todos') {
     const sections = [];
     if (!hasQuery && hasFeaturedItems()) {
@@ -893,18 +1305,41 @@ function menuSections() {
         sections.push({
           id: FEATURED_CATEGORY,
           title: categoryLabel(FEATURED_CATEGORY),
-          description: categoryDescriptions[FEATURED_CATEGORY] || '',
+          description: categoryDescriptionFor(FEATURED_CATEGORY),
           items: featured,
         });
       }
     }
-    orderedProductCategories().forEach((category) => {
+    const soloCards = visibleSoloCombos();
+    if (soloCards.length) {
+      sections.push({
+        id: COMBOS_CATEGORY,
+        isSoloCombos: true,
+        title: categoryLabel(COMBOS_CATEGORY),
+        description: hasQuery ? '' : categoryDescriptionFor(COMBOS_CATEGORY),
+        items: soloCards,
+      });
+    }
+    orderedCategoriesWithPraGalera().forEach((category) => {
+      if (category === PRA_GALERA_CATEGORY) {
+        const bundles = visibleBundleTiers();
+        if (bundles.length) {
+          sections.push({
+            id: PRA_GALERA_CATEGORY,
+            isBundles: true,
+            title: categoryLabel(PRA_GALERA_CATEGORY),
+            description: hasQuery ? '' : categoryDescriptionFor(PRA_GALERA_CATEGORY),
+            items: bundles,
+          });
+        }
+        return;
+      }
       const items = itemsInCategory(category);
       if (items.length) {
         sections.push({
           id: category,
           title: categoryLabel(category),
-          description: hasQuery ? '' : categoryDescriptions[category] || '',
+          description: hasQuery ? '' : categoryDescriptionFor(category),
           items,
         });
       }
@@ -917,15 +1352,27 @@ function menuSections() {
     {
       id: state.category,
       title: categoryLabel(state.category),
-      description: hasQuery ? '' : categoryDescriptions[state.category] || '',
+      description: hasQuery ? '' : categoryDescriptionFor(state.category),
       items,
     },
   ];
 }
 
+function soloComboCartQuantity(sideId) {
+  return cartRows()
+    .filter((row) => row.kind !== 'bundle' && row.details?.combo?.sideId === sideId)
+    .reduce((sum, row) => sum + row.quantity, 0);
+}
+
 function itemCartQuantity(itemId) {
   return cartRows()
-    .filter((row) => row.item.id === itemId)
+    .filter((row) => row.kind !== 'bundle' && row.item?.id === itemId)
+    .reduce((sum, row) => sum + row.quantity, 0);
+}
+
+function bundleCartQuantity(tierId) {
+  return cartRows()
+    .filter((row) => row.kind === 'bundle' && row.tierId === tierId)
     .reduce((sum, row) => sum + row.quantity, 0);
 }
 
@@ -948,6 +1395,7 @@ function resolveActiveComboOffer(menu = state.menu) {
         id: found.id,
         name: found.name,
         image: found.image,
+        comboImage: spec.comboImage || '',
         category: found.category,
         regularPrice: Number(found.price || 0),
         comboPrice: Number(spec.comboPrice),
@@ -1023,7 +1471,47 @@ function rowExtrasUnitTotal(row) {
   }, 0);
 }
 
+function bundleRowPricing(row) {
+  const multiCfg = resolveActiveMultiBurgerCombos();
+  const liveTier = multiCfg?.tiers?.find((t) => t.id === row.tierId);
+  const tierDiscount = liveTier ? liveTier.discountAmount : Number(row.discountAmount || 0);
+  const catalog = menuAddOns();
+
+  let burgersBaseSum = 0;
+  let extrasSum = 0;
+  for (const b of row.details?.burgers || []) {
+    const liveBurger = (state.menu?.items || []).find((m) => m.id === b.itemId);
+    const bPrice = liveBurger ? Number(liveBurger.price || 0) : Number(b.price || 0);
+    burgersBaseSum += bPrice;
+    for (const ex of b.extras || []) {
+      const opt = catalog.find((a) => a.id === ex.id);
+      extrasSum += Number(ex.price ?? opt?.price ?? 0) * Number(ex.quantity || 0);
+    }
+  }
+
+  let kitsUpgradeSum = 0;
+  let kitsRegularSum = 0;
+  for (const k of row.details?.kits || []) {
+    const liveKit = buildComboDetails(k.sideId, k.drinkId);
+    kitsUpgradeSum += liveKit ? liveKit.price : Number(k.price || 0);
+    kitsRegularSum += liveKit ? liveKit.regularPrice : Number(k.regularPrice || k.price || 0);
+  }
+
+  const effectiveTierDiscount = Math.min(burgersBaseSum, Math.max(0, tierDiscount));
+  const kitSavings = Math.max(0, Math.round((kitsRegularSum - kitsUpgradeSum) * 100) / 100);
+  const unitPrice =
+    Math.round((burgersBaseSum + extrasSum - effectiveTierDiscount + kitsUpgradeSum) * 100) / 100;
+  return {
+    unitPrice: Math.max(0, unitPrice),
+    tierDiscount: Math.round(effectiveTierDiscount * 100) / 100,
+    totalUnitSavings: Math.round((effectiveTierDiscount + kitSavings) * 100) / 100,
+  };
+}
+
 function rowUnitPrice(row) {
+  if (row.kind === 'bundle') {
+    return bundleRowPricing(row).unitPrice;
+  }
   return row.item.price + rowExtrasUnitTotal(row) + rowComboUnitPrice(row);
 }
 
@@ -1077,7 +1565,8 @@ function quickAddToCart(item, buttonEl = null) {
 
   const existingEntry = Object.entries(state.cart).find(
     ([, row]) =>
-      row.item.id === item.id &&
+      row.kind !== 'bundle' &&
+      row.item?.id === item.id &&
       !row.details?.meatPoint &&
       !row.details?.combo &&
       !(row.details?.extras && row.details.extras.length) &&
@@ -1153,6 +1642,8 @@ function openItemDetails(item, existing = null, cartKey = null) {
   state.selectedItem = baseItem;
   state.detailsStep = 'customize';
   state.comboDraft = null;
+  state.soloComboDraft = null;
+  state.bundleDraft = null;
   state.editingCartKey = cartKey;
   state.customization = {
     meatPoint: normalizeMeatPoint(existing?.details?.meatPoint),
@@ -1178,6 +1669,8 @@ function closeItemDetails({ restoreFocus = true } = {}) {
   state.customization = null;
   state.detailsStep = 'customize';
   state.comboDraft = null;
+  state.soloComboDraft = null;
+  state.bundleDraft = null;
   state.editingCartKey = null;
   state.lastTrigger = null;
   const details = $('item-details');
@@ -1689,6 +2182,1249 @@ function updateCustomizationSummary() {
   if (summaryElement) summaryElement.textContent = customizationSummary();
 }
 
+function openBundleDetails(tierId, existingRow = null, cartKey = null) {
+  const multiCfg = resolveActiveMultiBurgerCombos();
+  if (!multiCfg) return;
+  const tier = multiCfg.tiers.find((t) => t.id === tierId);
+  if (!tier) return;
+
+  const offer = resolveActiveComboOffer();
+  const defaultSideId = offer?.sides?.[0]?.id || '';
+  const defaultDrinkId = offer?.drinks?.[0]?.id || '';
+
+  const slots = Array.from({ length: tier.burgerCount }, (_, idx) => {
+    const savedBurger = existingRow?.details?.burgers?.[idx];
+    const liveBurger = savedBurger
+      ? multiCfg.burgers.find((b) => b.id === savedBurger.itemId)
+      : null;
+    if (!liveBurger) {
+      return {
+        itemId: '',
+        meatPoint: 'Ao ponto',
+        notes: '',
+        addOns: {},
+      };
+    }
+    const allowed = itemAddOns(liveBurger);
+    return {
+      itemId: liveBurger.id,
+      meatPoint: normalizeMeatPoint(savedBurger.meatPoint),
+      notes: String(savedBurger.notes || ''),
+      addOns: Object.fromEntries(
+        allowed.map((opt) => [
+          opt.id,
+          savedBurger.extras?.find((ex) => ex.id === opt.id)?.quantity || 0,
+        ])
+      ),
+    };
+  });
+
+  const existingKits = (existingRow?.details?.kits || [])
+    .slice(0, tier.burgerCount)
+    .map((k) => buildComboDetails(k.sideId, k.drinkId))
+    .filter(Boolean)
+    .map((k) => ({ sideId: k.sideId, drinkId: k.drinkId }));
+
+  const defaultKitsPool = Array.from({ length: tier.burgerCount }, (_, idx) => {
+    if (existingKits[idx]) return { ...existingKits[idx] };
+    return { sideId: defaultSideId, drinkId: defaultDrinkId };
+  });
+
+  state.lastTrigger = document.activeElement || null;
+  state.selectedItem = null;
+  state.customization = null;
+  state.comboDraft = null;
+  state.soloComboDraft = null;
+  state.detailsStep = 'customize';
+  state.editingCartKey = cartKey;
+  state.bundleDraft = {
+    tierId: tier.id,
+    step: 'burgers',
+    activeSlot: existingRow ? -1 : 0,
+    openExtrasSlots: {},
+    quantity: existingRow?.quantity || 1,
+    slots,
+    kitsCount: existingRow ? existingKits.length : offer ? 1 : 0,
+    kits: defaultKitsPool,
+  };
+
+  renderBundleDetails();
+  syncBodyOverlayLock();
+  focusDialogWhenVisible($('item-details'), '[data-close-details]', 'visible');
+}
+
+function bundleDraftPricing(draft, tier, multiCfg) {
+  const qty = Math.max(1, Number(draft.quantity) || 1);
+  let burgersBaseUnit = 0;
+  let extrasUnit = 0;
+
+  for (const slot of draft.slots) {
+    if (!slot.itemId) continue;
+    const burger = multiCfg.burgers.find((b) => b.id === slot.itemId);
+    if (!burger) continue;
+    burgersBaseUnit += Number(burger.price || 0);
+    const allowed = itemAddOns(burger);
+    for (const opt of allowed) {
+      const exQty = Number(slot.addOns?.[opt.id] || 0);
+      if (exQty > 0) extrasUnit += Number(opt.price || 0) * exQty;
+    }
+  }
+
+  const allSlotsFilled = draft.slots.every(
+    (s) => s.itemId && multiCfg.burgers.some((b) => b.id === s.itemId)
+  );
+  const tierDiscountUnit = allSlotsFilled
+    ? Math.min(burgersBaseUnit, Number(tier.discountAmount || 0))
+    : 0;
+  const burgersRegularUnit = Math.round((burgersBaseUnit + extrasUnit) * 100) / 100;
+  const burgersDiscountedUnit = Math.max(
+    0,
+    Math.round((burgersRegularUnit - tierDiscountUnit) * 100) / 100
+  );
+
+  let kitsUpgradeUnit = 0;
+  let kitsRegularUnit = 0;
+  const activeKitsCount = Math.max(0, Math.min(tier.burgerCount, Number(draft.kitsCount) || 0));
+  for (let i = 0; i < activeKitsCount; i += 1) {
+    const rawKit = draft.kits[i];
+    const resolved = rawKit ? buildComboDetails(rawKit.sideId, rawKit.drinkId) : null;
+    if (resolved) {
+      kitsUpgradeUnit += resolved.price;
+      kitsRegularUnit += resolved.regularPrice;
+    }
+  }
+
+  return {
+    allSlotsFilled,
+    burgersRegularTotal: Math.round(burgersRegularUnit * qty * 100) / 100,
+    burgersDiscountedTotal: Math.round(burgersDiscountedUnit * qty * 100) / 100,
+    kitsUpgradeTotal: Math.round(kitsUpgradeUnit * qty * 100) / 100,
+    kitsRegularTotal: Math.round(kitsRegularUnit * qty * 100) / 100,
+    totalWithKits: Math.round((burgersDiscountedUnit + kitsUpgradeUnit) * qty * 100) / 100,
+    regularWithKits: Math.round((burgersRegularUnit + kitsRegularUnit) * qty * 100) / 100,
+  };
+}
+
+function commitCurrentBundleToCart(finalKitsCount) {
+  const draft = state.bundleDraft;
+  const multiCfg = resolveActiveMultiBurgerCombos();
+  if (!draft || !multiCfg) return;
+  const tier = multiCfg.tiers.find((t) => t.id === draft.tierId);
+  if (!tier) return;
+
+  const builtBurgers = [];
+  for (const slot of draft.slots) {
+    const burger = multiCfg.burgers.find((b) => b.id === slot.itemId);
+    if (!burger) return;
+    const allowed = itemAddOns(burger);
+    const extras = allowed
+      .filter((opt) => (slot.addOns?.[opt.id] || 0) > 0)
+      .map((opt) => ({
+        id: opt.id,
+        name: opt.name,
+        price: opt.price,
+        quantity: slot.addOns[opt.id],
+      }));
+    builtBurgers.push({
+      itemId: burger.id,
+      name: burger.name,
+      price: burger.price,
+      image: burger.image,
+      category: burger.category,
+      meatPoint: normalizeMeatPoint(slot.meatPoint),
+      notes: String(slot.notes || '').trim(),
+      extras,
+    });
+  }
+
+  const safeKitsCount = Math.max(0, Math.min(tier.burgerCount, Number(finalKitsCount) || 0));
+  const builtKits = [];
+  for (let i = 0; i < safeKitsCount; i += 1) {
+    const rawKit = draft.kits[i];
+    const validKit = rawKit ? buildComboDetails(rawKit.sideId, rawKit.drinkId) : null;
+    if (validKit) builtKits.push(validKit);
+  }
+
+  getOrCreateClientOrderId();
+  const key = state.editingCartKey || `bundle-${tier.id}-${Date.now()}`;
+  state.cart[key] = {
+    id: key,
+    kind: 'bundle',
+    tierId: tier.id,
+    title: tier.title,
+    shortLabel: tier.shortLabel,
+    image: tier.image || '',
+    burgerCount: tier.burgerCount,
+    discountAmount: tier.discountAmount,
+    quantity: Math.max(1, Math.min(99, Number(draft.quantity) || 1)),
+    details: {
+      burgers: builtBurgers,
+      kits: builtKits,
+    },
+  };
+
+  const wasEditing = Boolean(state.editingCartKey);
+  state.orderSent = null;
+  state.lastUpdatedCartKey = key;
+  persistCartToStorage();
+  closeItemDetails({ restoreFocus: !wasEditing });
+  render();
+  if (wasEditing) {
+    setCheckoutStep('cart');
+    setCartOpen(true);
+    announceFeedback(`${tier.title} atualizado na sacola.`);
+  } else {
+    pulseFloatingCart();
+    announceFeedback(`${tier.title} adicionado ao pedido. Total na sacola: ${money(total())}.`);
+  }
+}
+
+function renderBundleKitsPickersHtml(offer, kits, countToRender, prefixAttr) {
+  return Array.from({ length: countToRender }, (_, kitIdx) => {
+    const cur = kits[kitIdx] || { sideId: offer.sides[0].id, drinkId: offer.drinks[0].id };
+    const selSide = offer.sides.find((s) => s.id === cur.sideId) || offer.sides[0];
+    const selDrink = offer.drinks.find((d) => d.id === cur.drinkId) || offer.drinks[0];
+    return `
+      <div class="bundle-kit-card">
+        <div class="bundle-kit-head">
+          <strong>${countToRender > 1 ? `Kit ${kitIdx + 1} · Acompanhamento + Bebida` : 'Escolha o acompanhamento e a bebida'}</strong>
+          <span class="combo-new-price">+${money(selSide.comboPrice)}</span>
+        </div>
+        <div class="combo-sides-grid ${countToRender > 1 ? 'compact' : ''}">
+          ${offer.sides
+            .map((side) => {
+              const isSel = side.id === selSide.id;
+              const regPair = side.regularPrice + selDrink.regularPrice;
+              const showOld = regPair > side.comboPrice + 0.009;
+              if (countToRender > 1) {
+                return `<button type="button" class="combo-side-card compact ${isSel ? 'selected' : ''}" data-${prefixAttr}-side="${escapeHtml(side.id)}" data-kit-index="${kitIdx}" aria-pressed="${isSel ? 'true' : 'false'}"><span><strong>${escapeHtml(side.name)}</strong>${showOld ? ` <s class="combo-old-price">${money(regPair)}</s>` : ''}</span><span class="combo-new-price">+${money(side.comboPrice)}</span></button>`;
+              }
+              return `
+                <button type="button" class="combo-side-card ${isSel ? 'selected' : ''}" data-${prefixAttr}-side="${escapeHtml(side.id)}" data-kit-index="${kitIdx}" aria-pressed="${isSel ? 'true' : 'false'}">
+                  ${isSel ? '<span class="combo-check-dot" aria-hidden="true">✓</span>' : ''}
+                  ${renderMediaThumb(side.image, side.name, 'combo-side-img', side.category)}
+                  <strong class="combo-side-name">${escapeHtml(side.name)}</strong>
+                  <small class="combo-side-inc">+ 1 bebida lata</small>
+                  <span class="combo-price-line">
+                    ${showOld ? `<s class="combo-old-price">${money(regPair)}</s>` : ''}
+                    <strong class="combo-new-price">+${money(side.comboPrice)}</strong>
+                  </span>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+        <div class="combo-drinks-grid ${countToRender > 1 ? 'compact' : ''}">
+          ${offer.drinks
+            .map((drink) => {
+              const isSel = drink.id === selDrink.id;
+              if (countToRender > 1) {
+                return `<button type="button" class="combo-drink-card compact ${isSel ? 'selected' : ''}" data-${prefixAttr}-drink="${escapeHtml(drink.id)}" data-kit-index="${kitIdx}" aria-pressed="${isSel ? 'true' : 'false'}"><span class="combo-drink-name">${escapeHtml(drink.name)}</span></button>`;
+              }
+              return `
+                <button type="button" class="combo-drink-card ${isSel ? 'selected' : ''}" data-${prefixAttr}-drink="${escapeHtml(drink.id)}" data-kit-index="${kitIdx}" aria-pressed="${isSel ? 'true' : 'false'}">
+                  ${renderMediaThumb(drink.image, drink.name, 'combo-drink-img', drink.category)}
+                  <span class="combo-drink-name">${escapeHtml(drink.name)}</span>
+                  <small class="combo-drink-inc">Inclusa</small>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderBundleDetails() {
+  const draft = state.bundleDraft;
+  const multiCfg = resolveActiveMultiBurgerCombos();
+  const details = $('item-details');
+  if (!draft || !multiCfg || !details) return;
+  const tier = multiCfg.tiers.find((t) => t.id === draft.tierId);
+  if (!tier) return;
+
+  const offer = resolveActiveComboOffer();
+  details.classList.add('visible');
+  details.setAttribute('aria-hidden', 'false');
+  details.inert = false;
+  details.setAttribute('role', 'dialog');
+  details.setAttribute('aria-modal', 'true');
+  details.setAttribute('aria-labelledby', 'item-details-title');
+
+  // Ensure every kit slot has valid side/drink defaults when offer is active
+  if (offer) {
+    while (draft.kits.length < tier.burgerCount) {
+      draft.kits.push({ sideId: offer.sides[0].id, drinkId: offer.drinks[0].id });
+    }
+    draft.kits = draft.kits.map((k) => ({
+      sideId: offer.sides.some((s) => s.id === k?.sideId) ? k.sideId : offer.sides[0].id,
+      drinkId: offer.drinks.some((d) => d.id === k?.drinkId) ? k.drinkId : offer.drinks[0].id,
+    }));
+  }
+
+  const pricing = bundleDraftPricing(draft, tier, multiCfg);
+
+  if (draft.step === 'kits' && !state.editingCartKey && offer && pricing.allSlotsFilled) {
+    if (draft.kitsCount < 1) draft.kitsCount = 1;
+    if (draft.kitsCount > tier.burgerCount) draft.kitsCount = tier.burgerCount;
+    const kitsPricing = bundleDraftPricing(draft, tier, multiCfg);
+    const chosenSummary = draft.slots
+      .map((s) => multiCfg.burgers.find((b) => b.id === s.itemId)?.name)
+      .filter(Boolean)
+      .join(' + ');
+    const maxExtraSavings = Math.round(offer.maxSavings * tier.burgerCount * 100) / 100;
+
+    details.innerHTML = `
+      <div class="details-inner combo-offer-inner">
+        <button class="details-close" type="button" data-close-details aria-label="Fechar montagem do combo">${uiIcons.close}</button>
+        <div class="combo-offer-top">
+          <div class="combo-offer-top-nav">
+            <button type="button" class="combo-back-btn" data-bundle-back-burgers>← Voltar aos lanches</button>
+            <span class="combo-burger-pill">
+              <span>✓ ${escapeHtml(chosenSummary)} · ${money(kitsPricing.burgersDiscountedTotal)}</span>
+            </span>
+          </div>
+          <div class="combo-title-row">
+            <h2 id="item-details-title">Quer completar com Porção + Bebida?</h2>
+            ${maxExtraSavings > 0 ? `<span class="combo-save-pill">Economize até +${money(maxExtraSavings)}</span>` : ''}
+          </div>
+          <p class="combo-subtitle">Escolha quantos kits de acompanhamento + lata quer incluir neste combo:</p>
+          <div class="bundle-kits-tabs" role="group" aria-label="Quantidade de kits de porção e bebida">
+            ${Array.from({ length: tier.burgerCount }, (_, i) => i + 1)
+              .map((cnt) => {
+                const isSel = draft.kitsCount === cnt;
+                return `<button type="button" class="bundle-kit-count-btn ${isSel ? 'selected' : ''}" data-bundle-kits-count="${cnt}" aria-pressed="${isSel ? 'true' : 'false'}">+${cnt} ${cnt === 1 ? 'Kit' : 'Kits'}</button>`;
+              })
+              .join('')}
+          </div>
+        </div>
+
+        <div class="combo-offer-body">
+          ${renderBundleKitsPickersHtml(offer, draft.kits, draft.kitsCount, 'bundle-kit')}
+        </div>
+
+        <div class="combo-offer-footer">
+          <button type="button" class="combo-accept-btn" data-bundle-accept-kits>
+            <span>Quero com ${draft.kitsCount} ${draft.kitsCount === 1 ? 'Kit' : 'Kits'} (+${money(kitsPricing.kitsUpgradeTotal)})</span>
+            <strong>${money(kitsPricing.totalWithKits)}</strong>
+          </button>
+          <button type="button" class="combo-decline-btn" data-bundle-decline-kits>
+            Não, levar só os ${tier.burgerCount} hambúrgueres (${money(kitsPricing.burgersDiscountedTotal)})
+          </button>
+        </div>
+      </div>
+    `;
+
+    details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
+    details.querySelector('[data-bundle-back-burgers]')?.addEventListener('click', () => {
+      draft.step = 'burgers';
+      renderBundleDetails();
+    });
+    details.querySelectorAll('[data-bundle-kits-count]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        draft.kitsCount = Number(btn.dataset.bundleKitsCount) || 1;
+        renderBundleDetails();
+      });
+    });
+    details.querySelectorAll('[data-bundle-kit-side]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.kitIndex) || 0;
+        if (draft.kits[idx]) draft.kits[idx].sideId = btn.dataset.bundleKitSide;
+        renderBundleDetails();
+      });
+    });
+    details.querySelectorAll('[data-bundle-kit-drink]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.kitIndex) || 0;
+        if (draft.kits[idx]) draft.kits[idx].drinkId = btn.dataset.bundleKitDrink;
+        renderBundleDetails();
+      });
+    });
+    details.querySelector('[data-bundle-accept-kits]')?.addEventListener('click', () => {
+      commitCurrentBundleToCart(draft.kitsCount);
+    });
+    details.querySelector('[data-bundle-decline-kits]')?.addEventListener('click', () => {
+      commitCurrentBundleToCart(0);
+    });
+    return;
+  }
+
+  // Step 'burgers' (Modelo A — Expandable Slots + inline kit editor when editing cart)
+  const firstEmptyIdx = draft.slots.findIndex(
+    (s) => !s.itemId || !multiCfg.burgers.some((b) => b.id === s.itemId)
+  );
+  const isEditMode = Boolean(state.editingCartKey);
+  const footerTotal = isEditMode ? pricing.totalWithKits : pricing.burgersDiscountedTotal;
+  const footerOldTotal = isEditMode ? pricing.regularWithKits : pricing.burgersRegularTotal;
+
+  details.innerHTML = `
+    <div class="details-inner bundle-details-inner">
+      <button class="details-close" type="button" data-close-details aria-label="Fechar ${escapeHtml(tier.title)}">${uiIcons.close}</button>
+      <div class="bundle-modal-top">
+        <div class="bundle-modal-badges">
+          <span class="card-category">${escapeHtml(multiCfg.categoryLabel)}</span>
+          <span class="combo-save-pill">Economize ${money(tier.discountAmount)}</span>
+        </div>
+        <h2 id="item-details-title">${escapeHtml(tier.title)}</h2>
+        ${tier.description ? `<p class="bundle-modal-desc">${escapeHtml(tier.description)}</p>` : ''}
+      </div>
+
+      <div class="details-options bundle-slots-wrap">
+        ${draft.slots
+          .map((slot, idx) => {
+            const selectedBurger = slot.itemId
+              ? multiCfg.burgers.find((b) => b.id === slot.itemId)
+              : null;
+            const isExpanded = draft.activeSlot === idx;
+            const allowedAddOns = selectedBurger ? itemAddOns(selectedBurger) : [];
+            const activeExtras = allowedAddOns.filter((opt) => (slot.addOns?.[opt.id] || 0) > 0);
+            const slotUnitPrice = selectedBurger
+              ? selectedBurger.price +
+                activeExtras.reduce((sum, opt) => sum + opt.price * (slot.addOns[opt.id] || 0), 0)
+              : 0;
+            const hasCustomExtrasOrNotes =
+              activeExtras.length > 0 || Boolean(String(slot.notes || '').trim());
+            const showExtrasBox = Boolean(draft.openExtrasSlots[idx]) || hasCustomExtrasOrNotes;
+            const nextEmptyAfterThis = draft.slots.findIndex(
+              (s, sIdx) => sIdx !== idx && (!s.itemId || !multiCfg.burgers.some((b) => b.id === s.itemId))
+            );
+
+            if (!isExpanded) {
+              if (selectedBurger) {
+                const subParts = [slot.meatPoint];
+                if (activeExtras.length) {
+                  subParts.push(
+                    activeExtras.map((opt) => `+${slot.addOns[opt.id]}x ${opt.name}`).join(', ')
+                  );
+                }
+                if (String(slot.notes || '').trim()) {
+                  subParts.push(`Obs.: ${slot.notes.trim()}`);
+                }
+                return `
+                  <button type="button" class="bundle-slot-summary filled" data-bundle-open-slot="${idx}">
+                    ${renderMediaThumb(selectedBurger.image, '', 'bundle-slot-thumb', selectedBurger.category)}
+                    <div class="bundle-slot-summary-copy">
+                      <strong>✓ ${idx + 1}º Hambúrguer: ${escapeHtml(selectedBurger.name)}</strong>
+                      <small>${escapeHtml(subParts.join(' · '))} · ${money(slotUnitPrice)}</small>
+                    </div>
+                    <span class="bundle-slot-edit-tag">Trocar</span>
+                  </button>
+                `;
+              }
+              return `
+                <button type="button" class="bundle-slot-summary empty" data-bundle-open-slot="${idx}">
+                  <span class="bundle-slot-num">${idx + 1}º</span>
+                  <div class="bundle-slot-summary-copy">
+                    <strong>${idx + 1}º Hambúrguer</strong>
+                    <small>Toque para escolher o lanche</small>
+                  </div>
+                  <span class="bundle-slot-edit-tag">Escolher</span>
+                </button>
+              `;
+            }
+
+            return `
+              <div class="bundle-slot-expanded">
+                <div class="bundle-slot-exp-head">
+                  <strong>${idx + 1}º Hambúrguer · Escolha o lanche</strong>
+                  ${selectedBurger && draft.slots.length > 1 ? `<button type="button" class="bundle-slot-collapse-btn" data-bundle-collapse-slot="${idx}">Recolher</button>` : ''}
+                </div>
+                <div class="bundle-burger-grid">
+                  ${multiCfg.burgers
+                    .map((burger) => {
+                      const isSel = selectedBurger?.id === burger.id;
+                      return `
+                        <button
+                          type="button"
+                          class="bundle-burger-pick ${isSel ? 'selected' : ''}"
+                          data-bundle-pick-burger="${escapeHtml(burger.id)}"
+                          data-slot="${idx}"
+                          aria-pressed="${isSel ? 'true' : 'false'}"
+                        >
+                          ${renderMediaThumb(burger.image, '', 'bundle-burger-pick-img', burger.category)}
+                          <span class="bundle-burger-pick-copy">
+                            <strong>${escapeHtml(burger.name)}</strong>
+                            <small>${money(burger.price)}</small>
+                          </span>
+                          ${isSel ? '<span class="bundle-pick-check" aria-hidden="true">✓</span>' : ''}
+                        </button>
+                      `;
+                    })
+                    .join('')}
+                </div>
+
+                ${
+                  selectedBurger
+                    ? `
+                  <div class="bundle-slot-custom">
+                    <div class="bundle-point-row">
+                      <span class="bundle-point-label">Ponto do ${idx + 1}º lanche:</span>
+                      <div class="bundle-point-pills" role="group" aria-label="Ponto da carne do ${idx + 1}º hambúrguer">
+                        ${MEAT_POINT_OPTIONS.map(
+                          (pt) =>
+                            `<button type="button" class="bundle-point-pill ${slot.meatPoint === pt ? 'selected' : ''}" data-bundle-point="${escapeHtml(pt)}" data-slot="${idx}" aria-pressed="${slot.meatPoint === pt ? 'true' : 'false'}">${escapeHtml(pt)}</button>`
+                        ).join('')}
+                      </div>
+                    </div>
+
+                    ${
+                      !showExtrasBox
+                        ? `<button type="button" class="bundle-extras-toggle" data-bundle-toggle-extras="${idx}">+ Adicionais ou observação neste lanche</button>`
+                        : `
+                        <div class="bundle-slot-extras-box">
+                          ${
+                            allowedAddOns.length
+                              ? `
+                            <div class="add-on-list compact">
+                              ${allowedAddOns
+                                .map(
+                                  (opt) => `
+                                <div class="add-on ${(slot.addOns?.[opt.id] || 0) > 0 ? 'has-count' : ''}">
+                                  <span><strong>${escapeHtml(opt.name)}</strong><small>+ ${money(opt.price)}</small></span>
+                                  <div class="add-on-quantity">
+                                    <button type="button" data-bundle-addon="${escapeHtml(opt.id)}" data-slot="${idx}" data-change="-1" aria-label="Diminuir ${escapeHtml(opt.name)}">${uiIcons.minus}</button>
+                                    <strong>${slot.addOns?.[opt.id] || 0}</strong>
+                                    <button type="button" data-bundle-addon="${escapeHtml(opt.id)}" data-slot="${idx}" data-change="1" aria-label="Aumentar ${escapeHtml(opt.name)}">${uiIcons.plus}</button>
+                                  </div>
+                                </div>
+                              `
+                                )
+                                .join('')}
+                            </div>
+                          `
+                              : ''
+                          }
+                          <div class="quick-note-list" role="group" aria-label="Observações rápidas">
+                            ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
+                              .map(
+                                (note) =>
+                                  `<button class="quick-note-chip" type="button" data-bundle-quick-note="${escapeHtml(note)}" data-slot="${idx}">${escapeHtml(note)}</button>`
+                              )
+                              .join('')}
+                          </div>
+                          <input type="text" class="bundle-slot-notes-input" data-bundle-notes-slot="${idx}" value="${escapeHtml(slot.notes || '')}" placeholder="Obs. do ${idx + 1}º lanche (ex.: sem cebola)">
+                        </div>
+                      `
+                    }
+
+                    ${
+                      nextEmptyAfterThis !== -1
+                        ? `<button type="button" class="bundle-next-slot-btn" data-bundle-open-slot="${nextEmptyAfterThis}">Confirmar ${idx + 1}º e escolher o ${nextEmptyAfterThis + 1}º hambúrguer ↓</button>`
+                        : ''
+                    }
+                  </div>
+                `
+                    : ''
+                }
+              </div>
+            `;
+          })
+          .join('')}
+
+        ${
+          isEditMode && offer
+            ? `
+          <fieldset class="edit-combo-box">
+            <legend>Kits de Porção + Bebida (opcional)</legend>
+            <div class="bundle-kits-tabs">
+              ${Array.from({ length: tier.burgerCount + 1 }, (_, cnt) => {
+                const isSel = draft.kitsCount === cnt;
+                const lbl = cnt === 0 ? 'Sem kit' : `${cnt} ${cnt === 1 ? 'Kit' : 'Kits'}`;
+                return `<button type="button" class="bundle-kit-count-btn ${isSel ? 'selected' : ''}" data-bundle-edit-kits-count="${cnt}" aria-pressed="${isSel ? 'true' : 'false'}">${lbl}</button>`;
+              }).join('')}
+            </div>
+            ${draft.kitsCount > 0 ? renderBundleKitsPickersHtml(offer, draft.kits, draft.kitsCount, 'bundle-edit-kit') : ''}
+          </fieldset>
+        `
+            : ''
+        }
+      </div>
+
+      <div class="details-footer">
+        <div class="detail-quantity">
+          <button type="button" data-bundle-qty="-1" aria-label="Diminuir quantidade do combo">${uiIcons.minus}</button>
+          <strong>${draft.quantity}</strong>
+          <button type="button" data-bundle-qty="1" aria-label="Aumentar quantidade do combo">${uiIcons.plus}</button>
+        </div>
+        <button class="confirm-item" type="button" data-bundle-continue ${!pricing.allSlotsFilled ? 'disabled' : ''}>
+          ${
+            !pricing.allSlotsFilled
+              ? `<span>Escolha o ${firstEmptyIdx + 1}º hambúrguer</span>`
+              : `
+                <span>${isEditMode ? 'Salvar alterações' : offer ? 'Continuar' : 'Adicionar ao pedido'}</span>
+                <strong class="bundle-cta-prices">
+                  ${footerOldTotal > footerTotal + 0.009 ? `<s class="bundle-cta-old">${money(footerOldTotal)}</s>` : ''}
+                  <span>${money(footerTotal)}</span>
+                </strong>
+              `
+          }
+        </button>
+      </div>
+    </div>
+  `;
+
+  details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
+  details.querySelectorAll('[data-bundle-open-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.activeSlot = Number(btn.dataset.bundleOpenSlot);
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-collapse-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.activeSlot = -1;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-pick-burger]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sIdx = Number(btn.dataset.slot);
+      const burgerId = btn.dataset.bundlePickBurger;
+      const slot = draft.slots[sIdx];
+      if (!slot) return;
+      if (slot.itemId !== burgerId) {
+        slot.itemId = burgerId;
+        slot.addOns = {};
+      }
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-point]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sIdx = Number(btn.dataset.slot);
+      if (draft.slots[sIdx]) {
+        draft.slots[sIdx].meatPoint = normalizeMeatPoint(btn.dataset.bundlePoint);
+        renderBundleDetails();
+      }
+    });
+  });
+  details.querySelectorAll('[data-bundle-toggle-extras]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sIdx = Number(btn.dataset.bundleToggleExtras);
+      draft.openExtrasSlots[sIdx] = true;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-addon]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sIdx = Number(btn.dataset.slot);
+      const addonId = btn.dataset.bundleAddon;
+      const delta = Number(btn.dataset.change) || 0;
+      const slot = draft.slots[sIdx];
+      if (!slot) return;
+      slot.addOns[addonId] = Math.max(0, Math.min(20, (slot.addOns[addonId] || 0) + delta));
+      draft.openExtrasSlots[sIdx] = true;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-quick-note]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const sIdx = Number(btn.dataset.slot);
+      const note = btn.dataset.bundleQuickNote;
+      const slot = draft.slots[sIdx];
+      if (!slot) return;
+      const cur = String(slot.notes || '').trim();
+      const parts = cur
+        .split(/[;,]\s*/)
+        .map((p) => p.trim().toLocaleLowerCase('pt-BR'))
+        .filter(Boolean);
+      if (!parts.includes(note.toLocaleLowerCase('pt-BR'))) {
+        slot.notes = cur ? `${cur}; ${note}` : note;
+        draft.openExtrasSlots[sIdx] = true;
+        renderBundleDetails();
+      }
+    });
+  });
+  details.querySelectorAll('[data-bundle-notes-slot]').forEach((input) => {
+    input.addEventListener('input', () => {
+      const sIdx = Number(input.dataset.bundleNotesSlot);
+      if (draft.slots[sIdx]) {
+        draft.slots[sIdx].notes = input.value;
+      }
+    });
+  });
+  details.querySelectorAll('[data-bundle-edit-kits-count]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.kitsCount = Number(btn.dataset.bundleEditKitsCount) || 0;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-edit-kit-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.kitIndex) || 0;
+      if (draft.kits[idx]) draft.kits[idx].sideId = btn.dataset.bundleEditKitSide;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-edit-kit-drink]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.kitIndex) || 0;
+      if (draft.kits[idx]) draft.kits[idx].drinkId = btn.dataset.bundleEditKitDrink;
+      renderBundleDetails();
+    });
+  });
+  details.querySelectorAll('[data-bundle-qty]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.quantity = Math.max(1, Math.min(99, draft.quantity + Number(btn.dataset.bundleQty)));
+      renderBundleDetails();
+    });
+  });
+  details.querySelector('[data-bundle-continue]')?.addEventListener('click', () => {
+    if (!pricing.allSlotsFilled) return;
+    if (!isEditMode && offer) {
+      draft.step = 'kits';
+      if (draft.kitsCount < 1) draft.kitsCount = 1;
+      renderBundleDetails();
+      focusDialogWhenVisible(details, '[data-bundle-accept-kits]', 'visible');
+      return;
+    }
+    commitCurrentBundleToCart(isEditMode ? draft.kitsCount : 0);
+  });
+}
+
+function renderSoloComboCard(card) {
+  const inCart = soloComboCartQuantity(card.sideId);
+  const hasDedicatedImage = Boolean(String(card.image || '').trim());
+  return `
+    <article class="card bundle-vitrine-card solo-combo-vitrine-card">
+      <button class="card-open-btn" type="button" data-open-solo-combo="${escapeHtml(card.sideId)}" aria-label="Montar ${escapeHtml(card.title)}">
+        ${
+          hasDedicatedImage
+            ? `
+          <div class="card-image-wrap bundle-card-hero-wrap">
+            ${renderMediaThumb(card.image, card.title, 'card-image solo-combo-hero', 'Combos')}
+            ${card.maxSavings > 0 ? `<span class="bundle-save-badge floating">Economize até ${money(card.maxSavings)}</span>` : ''}
+            ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
+          </div>
+        `
+            : `
+          <div class="card-image-wrap solo-combo-stage">
+            ${card.maxSavings > 0 ? `<span class="bundle-save-badge floating">Economize até ${money(card.maxSavings)}</span>` : ''}
+            ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
+            <div class="solo-combo-trio">
+              <div class="solo-trio-item main">
+                ${renderMediaThumb(card.previewBurger?.image, '', 'solo-trio-img', 'Hambúrgueres')}
+              </div>
+              <span class="solo-trio-plus" aria-hidden="true">+</span>
+              <div class="solo-trio-item">
+                ${renderMediaThumb(card.previewSide?.image, '', 'solo-trio-img', card.previewSide?.category)}
+              </div>
+              <span class="solo-trio-plus" aria-hidden="true">+</span>
+              <div class="solo-trio-item">
+                ${renderMediaThumb(card.previewDrink?.image, '', 'solo-trio-img', card.previewDrink?.category)}
+              </div>
+            </div>
+          </div>
+        `
+        }
+        <div class="card-copy">
+          <span class="bundle-count-tag inline">${escapeHtml(card.tagLabel)}</span>
+          <h3>${escapeHtml(card.title)}</h3>
+          <p>${escapeHtml(card.description)}</p>
+        </div>
+      </button>
+      <div class="card-bottom">
+        <div class="bundle-price-stack">
+          <small class="bundle-from-label">A partir de</small>
+          <span class="bundle-price-row">
+            <span class="price">${money(card.startingPrice)}</span>
+            ${card.regularMinPrice > card.startingPrice + 0.009 ? `<s class="bundle-old-price">${money(card.regularMinPrice)}</s>` : ''}
+          </span>
+        </div>
+        <button class="add-button" data-open-solo-combo="${escapeHtml(card.sideId)}" type="button" aria-label="Montar ${escapeHtml(card.title)}">${uiIcons.plus}<span>Montar</span></button>
+      </div>
+    </article>
+  `;
+}
+
+function openSoloComboDetails(initialSideId) {
+  const active = resolveActiveSoloCombos();
+  if (!active) return;
+  const side =
+    active.offer.sides.find((s) => s.id === initialSideId) || active.offer.sides[0];
+  const drink = active.offer.drinks[0];
+
+  state.lastTrigger = document.activeElement || null;
+  state.selectedItem = null;
+  state.customization = null;
+  state.comboDraft = null;
+  state.bundleDraft = null;
+  state.editingCartKey = null;
+  state.detailsStep = 'customize';
+  state.soloComboDraft = {
+    step: 1,
+    burgerId: '',
+    meatPoint: 'Ao ponto',
+    notes: '',
+    addOns: {},
+    sideId: side.id,
+    drinkId: drink.id,
+    quantity: 1,
+  };
+
+  renderSoloComboDetails();
+  syncBodyOverlayLock();
+  focusDialogWhenVisible($('item-details'), '[data-close-details]', 'visible');
+}
+
+function renderSoloComboDetails() {
+  const draft = state.soloComboDraft;
+  const active = resolveActiveSoloCombos();
+  const details = $('item-details');
+  if (!draft || !active || !details) return;
+
+  const { offer, burgers } = active;
+  const selectedBurger = draft.burgerId ? burgers.find((b) => b.id === draft.burgerId) : null;
+  const selectedSide = offer.sides.find((s) => s.id === draft.sideId) || offer.sides[0];
+  const selectedDrink = offer.drinks.find((d) => d.id === draft.drinkId) || offer.drinks[0];
+  draft.sideId = selectedSide.id;
+  draft.drinkId = selectedDrink.id;
+  if (!selectedBurger && draft.step > 1) draft.step = 1;
+  const currentStep = Math.max(1, Math.min(3, Number(draft.step) || 1));
+
+  const allowedAddOns = selectedBurger ? itemAddOns(selectedBurger) : [];
+  const activeExtras = allowedAddOns.filter((opt) => (draft.addOns?.[opt.id] || 0) > 0);
+  const extrasUnit = activeExtras.reduce(
+    (sum, opt) => sum + opt.price * (draft.addOns[opt.id] || 0),
+    0
+  );
+  const qty = Math.max(1, Number(draft.quantity) || 1);
+  const unitComboTotal = selectedBurger
+    ? Math.round((selectedBurger.price + extrasUnit + selectedSide.comboPrice) * 100) / 100
+    : 0;
+  const unitRegularTotal = selectedBurger
+    ? Math.round(
+        (selectedBurger.price +
+          extrasUnit +
+          selectedSide.regularPrice +
+          selectedDrink.regularPrice) *
+          100
+      ) / 100
+    : 0;
+  const grandTotal = Math.round(unitComboTotal * qty * 100) / 100;
+  const regularTotal = Math.round(unitRegularTotal * qty * 100) / 100;
+
+  const stepMeta = [
+    { num: 1, short: '1. Hambúrguer', title: 'Escolha o seu hambúrguer' },
+    { num: 2, short: '2. Ponto & Extras', title: 'Ponto da carne e adicionais' },
+    { num: 3, short: '3. Porção & Refri', title: 'Acompanhamento e bebida lata' },
+  ];
+
+  let stepBodyHtml = '';
+  if (currentStep === 1) {
+    stepBodyHtml = `
+      <div class="solo-wizard-step-body">
+        <p class="solo-wizard-hint">Toque no hambúrguer que você quer no seu combo com <strong>${escapeHtml(selectedSide.name)} + Refri lata</strong>:</p>
+        <div class="solo-wizard-burger-list">
+          ${burgers
+            .map((burger) => {
+              const isSel = selectedBurger?.id === burger.id;
+              const comboWithThisBurger =
+                Math.round((burger.price + selectedSide.comboPrice) * 100) / 100;
+              const regWithThisBurger =
+                Math.round(
+                  (burger.price + selectedSide.regularPrice + selectedDrink.regularPrice) * 100
+                ) / 100;
+              return `
+                <button
+                  type="button"
+                  class="solo-wizard-burger-card ${isSel ? 'selected' : ''}"
+                  data-solo-pick-burger="${escapeHtml(burger.id)}"
+                  aria-pressed="${isSel ? 'true' : 'false'}"
+                >
+                  ${renderMediaThumb(burger.image, '', 'solo-wizard-burger-img', burger.category)}
+                  <div class="solo-wizard-burger-copy">
+                    <div class="solo-wizard-burger-head">
+                      <strong>${escapeHtml(burger.name)}</strong>
+                      ${isSel ? '<span class="bundle-pick-check" aria-hidden="true">✓</span>' : ''}
+                    </div>
+                    ${burger.description ? `<p>${escapeHtml(burger.description)}</p>` : ''}
+                    <span class="solo-wizard-burger-prices">
+                      <strong class="combo-new-price">No combo: ${money(comboWithThisBurger)}</strong>
+                      ${regWithThisBurger > comboWithThisBurger + 0.009 ? `<s class="combo-old-price">${money(regWithThisBurger)}</s>` : ''}
+                    </span>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+  } else if (currentStep === 2 && selectedBurger) {
+    stepBodyHtml = `
+      <div class="solo-wizard-step-body">
+        <div class="solo-wizard-chosen-bar">
+          ${renderMediaThumb(selectedBurger.image, '', 'bundle-slot-thumb', selectedBurger.category)}
+          <div class="bundle-slot-summary-copy">
+            <strong>✓ Hambúrguer: ${escapeHtml(selectedBurger.name)}</strong>
+            <small>Personalize ponto, adicionais e observações abaixo</small>
+          </div>
+          <button type="button" class="bundle-slot-edit-tag" data-solo-goto-step="1">Trocar</button>
+        </div>
+
+        <fieldset class="combo-fieldset">
+          <legend>Ponto da carne</legend>
+          <div class="solo-wizard-points">
+            ${MEAT_POINT_OPTIONS.map(
+              (pt) =>
+                `<button type="button" class="solo-wizard-point-btn ${draft.meatPoint === pt ? 'selected' : ''}" data-solo-point="${escapeHtml(pt)}" aria-pressed="${draft.meatPoint === pt ? 'true' : 'false'}">${escapeHtml(pt)}</button>`
+            ).join('')}
+          </div>
+        </fieldset>
+
+        ${
+          allowedAddOns.length
+            ? `
+          <fieldset class="combo-fieldset">
+            <legend>Adicionais (opcional)</legend>
+            <div class="add-on-list">
+              ${allowedAddOns
+                .map(
+                  (opt) => `
+                <div class="add-on ${(draft.addOns?.[opt.id] || 0) > 0 ? 'has-count' : ''}">
+                  <span><strong>${escapeHtml(opt.name)}</strong><small>+ ${money(opt.price)} cada</small></span>
+                  <div class="add-on-quantity">
+                    <button type="button" data-solo-addon="${escapeHtml(opt.id)}" data-change="-1" aria-label="Diminuir ${escapeHtml(opt.name)}">${uiIcons.minus}</button>
+                    <strong>${draft.addOns?.[opt.id] || 0}</strong>
+                    <button type="button" data-solo-addon="${escapeHtml(opt.id)}" data-change="1" aria-label="Aumentar ${escapeHtml(opt.name)}">${uiIcons.plus}</button>
+                  </div>
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          </fieldset>
+        `
+            : ''
+        }
+
+        <fieldset class="combo-fieldset">
+          <legend>Observações do lanche (opcional)</legend>
+          <div class="quick-note-list" role="group" aria-label="Observações rápidas">
+            ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
+              .map(
+                (note) =>
+                  `<button class="quick-note-chip" type="button" data-solo-quick-note="${escapeHtml(note)}">${escapeHtml(note)}</button>`
+              )
+              .join('')}
+          </div>
+          <input type="text" class="bundle-slot-notes-input" data-solo-notes value="${escapeHtml(draft.notes || '')}" placeholder="Ex.: sem cebola, cortar ao meio...">
+        </fieldset>
+      </div>
+    `;
+  } else if (currentStep === 3 && selectedBurger) {
+    const extrasSummary = activeExtras.length
+      ? ` · ${activeExtras.map((opt) => `+${draft.addOns[opt.id]}x ${opt.name}`).join(', ')}`
+      : '';
+    stepBodyHtml = `
+      <div class="solo-wizard-step-body">
+        <div class="solo-wizard-chosen-bar">
+          ${renderMediaThumb(selectedBurger.image, '', 'bundle-slot-thumb', selectedBurger.category)}
+          <div class="bundle-slot-summary-copy">
+            <strong>✓ ${escapeHtml(selectedBurger.name)} (${escapeHtml(draft.meatPoint)})</strong>
+            <small>${escapeHtml(
+              (extrasSummary ? extrasSummary.slice(3) : 'Sem adicionais') +
+                (String(draft.notes || '').trim() ? ` · Obs.: ${draft.notes.trim()}` : '')
+            )}</small>
+          </div>
+          <button type="button" class="bundle-slot-edit-tag" data-solo-goto-step="2">Ajustar</button>
+        </div>
+
+        <fieldset class="combo-fieldset">
+          <legend>Confirme o acompanhamento do combo</legend>
+          <div class="combo-sides-grid">
+            ${offer.sides
+              .map((side) => {
+                const isSel = side.id === selectedSide.id;
+                const regPair = side.regularPrice + selectedDrink.regularPrice;
+                const showOld = regPair > side.comboPrice + 0.009;
+                return `
+                  <button
+                    type="button"
+                    class="combo-side-card ${isSel ? 'selected' : ''}"
+                    data-solo-side="${escapeHtml(side.id)}"
+                    aria-pressed="${isSel ? 'true' : 'false'}"
+                  >
+                    ${isSel ? '<span class="combo-check-dot" aria-hidden="true">✓</span>' : ''}
+                    ${renderMediaThumb(side.image, side.name, 'combo-side-img', side.category)}
+                    <strong class="combo-side-name">${escapeHtml(side.name)}</strong>
+                    <small class="combo-side-inc">+ 1 bebida lata</small>
+                    <span class="combo-price-line">
+                      ${showOld ? `<s class="combo-old-price">${money(regPair)}</s>` : ''}
+                      <strong class="combo-new-price">+${money(side.comboPrice)}</strong>
+                    </span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </fieldset>
+
+        <fieldset class="combo-fieldset">
+          <legend>Escolha o refrigerante lata (incluso)</legend>
+          <div class="combo-drinks-grid">
+            ${offer.drinks
+              .map((drink) => {
+                const isSel = drink.id === selectedDrink.id;
+                return `
+                  <button
+                    type="button"
+                    class="combo-drink-card ${isSel ? 'selected' : ''}"
+                    data-solo-drink="${escapeHtml(drink.id)}"
+                    aria-pressed="${isSel ? 'true' : 'false'}"
+                  >
+                    ${renderMediaThumb(drink.image, drink.name, 'combo-drink-img', drink.category)}
+                    <span class="combo-drink-name">${escapeHtml(drink.name)}</span>
+                    <small class="combo-drink-inc">Inclusa</small>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </fieldset>
+      </div>
+    `;
+  }
+
+  let footerHtml = '';
+  if (currentStep === 1) {
+    footerHtml = `
+      <div class="details-footer solo-wizard-footer-single">
+        <button class="confirm-item solo-wizard-next-btn" type="button" data-solo-next-step="2" ${!selectedBurger ? 'disabled' : ''}>
+          ${
+            !selectedBurger
+              ? '<span>Escolha um hambúrguer para avançar</span>'
+              : `<span>Ir para Passo 2 (Ponto e Adicionais) →</span><strong>${money(grandTotal)}</strong>`
+          }
+        </button>
+      </div>
+    `;
+  } else if (currentStep === 2) {
+    footerHtml = `
+      <div class="details-footer solo-wizard-footer-single">
+        <button class="confirm-item solo-wizard-next-btn" type="button" data-solo-next-step="3">
+          <span>Ir para Passo 3 (Porção e Bebida) →</span>
+          <strong>${money(grandTotal)}</strong>
+        </button>
+      </div>
+    `;
+  } else {
+    footerHtml = `
+      <div class="details-footer">
+        <div class="detail-quantity">
+          <button type="button" data-solo-qty="-1" aria-label="Diminuir quantidade">${uiIcons.minus}</button>
+          <strong>${qty}</strong>
+          <button type="button" data-solo-qty="1" aria-label="Aumentar quantidade">${uiIcons.plus}</button>
+        </div>
+        <button class="confirm-item solo-wizard-finish-btn" type="button" data-solo-confirm>
+          <span>Adicionar Combo</span>
+          <strong class="bundle-cta-prices">
+            ${regularTotal > grandTotal + 0.009 ? `<s class="bundle-cta-old">${money(regularTotal)}</s>` : ''}
+            <span>${money(grandTotal)}</span>
+          </strong>
+        </button>
+      </div>
+    `;
+  }
+
+  details.classList.add('visible');
+  details.setAttribute('aria-hidden', 'false');
+  details.inert = false;
+  details.setAttribute('role', 'dialog');
+  details.setAttribute('aria-modal', 'true');
+  details.setAttribute('aria-labelledby', 'item-details-title');
+
+  details.innerHTML = `
+    <div class="details-inner bundle-details-inner solo-wizard-inner">
+      <button class="details-close" type="button" data-close-details aria-label="Fechar montagem do combo">${uiIcons.close}</button>
+      <div class="solo-wizard-top">
+        <div class="solo-stepper-bars" aria-hidden="true">
+          ${stepMeta
+            .map((st) => {
+              const cls =
+                st.num < currentStep ? 'done' : st.num === currentStep ? 'curr' : 'pending';
+              return `<span class="solo-stepper-seg ${cls}"></span>`;
+            })
+            .join('')}
+        </div>
+        <div class="solo-stepper-pills" role="tablist" aria-label="Etapas do combo">
+          ${stepMeta
+            .map((st) => {
+              const cls =
+                st.num < currentStep ? 'done' : st.num === currentStep ? 'curr' : 'pending';
+              const canJump = st.num === 1 || Boolean(selectedBurger);
+              return `<button type="button" class="solo-step-pill ${cls}" data-solo-goto-step="${st.num}" ${!canJump ? 'disabled' : ''}>${st.num < currentStep ? '✓ ' : ''}${escapeHtml(st.short)}</button>`;
+            })
+            .join('')}
+        </div>
+        <div class="solo-wizard-nav-row">
+          ${
+            currentStep > 1
+              ? `<button type="button" class="combo-back-btn" data-solo-goto-step="${currentStep - 1}">← Voltar ao ${currentStep - 1}º passo</button>`
+              : `<span class="card-category" style="margin:0;">Montar Combo</span>`
+          }
+          <span class="solo-step-counter">Passo ${currentStep} de 3</span>
+        </div>
+        <div class="combo-title-row">
+          <h2 id="item-details-title">${escapeHtml(stepMeta[currentStep - 1].title)}</h2>
+          ${offer.maxSavings > 0 ? `<span class="combo-save-pill">Economize até ${money(offer.maxSavings)}</span>` : ''}
+        </div>
+      </div>
+
+      ${stepBodyHtml}
+      ${footerHtml}
+    </div>
+  `;
+
+  details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
+  details.querySelectorAll('[data-solo-goto-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = Number(btn.dataset.soloGotoStep) || 1;
+      if (target > 1 && !draft.burgerId) return;
+      draft.step = target;
+      renderSoloComboDetails();
+      details.querySelector('.details-inner')?.scrollTo?.({ top: 0, behavior: 'auto' });
+    });
+  });
+  details.querySelectorAll('[data-solo-next-step]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = Number(btn.dataset.soloNextStep) || 2;
+      if (target > 1 && !draft.burgerId) return;
+      draft.step = target;
+      renderSoloComboDetails();
+      details.querySelector('.details-inner')?.scrollTo?.({ top: 0, behavior: 'auto' });
+    });
+  });
+  details.querySelectorAll('[data-solo-pick-burger]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextBurgerId = btn.dataset.soloPickBurger;
+      if (draft.burgerId !== nextBurgerId) {
+        draft.burgerId = nextBurgerId;
+        draft.addOns = {};
+      }
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelectorAll('[data-solo-point]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.meatPoint = normalizeMeatPoint(btn.dataset.soloPoint);
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelectorAll('[data-solo-addon]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const addonId = btn.dataset.soloAddon;
+      const delta = Number(btn.dataset.change) || 0;
+      draft.addOns[addonId] = Math.max(0, Math.min(20, (draft.addOns[addonId] || 0) + delta));
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelectorAll('[data-solo-quick-note]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const note = btn.dataset.soloQuickNote;
+      const cur = String(draft.notes || '').trim();
+      const parts = cur
+        .split(/[;,]\s*/)
+        .map((p) => p.trim().toLocaleLowerCase('pt-BR'))
+        .filter(Boolean);
+      if (!parts.includes(note.toLocaleLowerCase('pt-BR'))) {
+        draft.notes = cur ? `${cur}; ${note}` : note;
+        renderSoloComboDetails();
+      }
+    });
+  });
+  details.querySelector('[data-solo-notes]')?.addEventListener('input', (e) => {
+    draft.notes = e.target.value;
+  });
+  details.querySelectorAll('[data-solo-side]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.sideId = btn.dataset.soloSide;
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelectorAll('[data-solo-drink]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.drinkId = btn.dataset.soloDrink;
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelectorAll('[data-solo-qty]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      draft.quantity = Math.max(1, Math.min(99, draft.quantity + Number(btn.dataset.soloQty)));
+      renderSoloComboDetails();
+    });
+  });
+  details.querySelector('[data-solo-confirm]')?.addEventListener('click', () => {
+    if (!selectedBurger) return;
+    state.selectedItem = selectedBurger;
+    state.customization = {
+      meatPoint: normalizeMeatPoint(draft.meatPoint),
+      notes: String(draft.notes || '').trim(),
+      addOns: { ...draft.addOns },
+      combo: { sideId: selectedSide.id, drinkId: selectedDrink.id },
+      quantity: qty,
+    };
+    commitCurrentItemToCart({ sideId: selectedSide.id, drinkId: selectedDrink.id });
+  });
+}
+
+function renderBundleCard(tier) {
+  const inCart = bundleCartQuantity(tier.id);
+  const hasDedicatedImage = Boolean(String(tier.image || '').trim());
+  const thumbsHtml = !hasDedicatedImage
+    ? (tier.previewBurgers || [])
+        .map((burger, idx) => {
+          const plus = idx > 0 ? '<span class="bundle-card-plus" aria-hidden="true">+</span>' : '';
+          return `${plus}${renderMediaThumb(burger?.image, '', 'bundle-card-thumb', 'Hambúrgueres')}`;
+        })
+        .join('')
+    : '';
+
+  return `
+    <article class="card bundle-vitrine-card">
+      <button class="card-open-btn" type="button" data-open-bundle="${escapeHtml(tier.id)}" aria-label="Montar ${escapeHtml(tier.title)}">
+        ${
+          hasDedicatedImage
+            ? `
+          <div class="card-image-wrap bundle-card-hero-wrap">
+            ${renderMediaThumb(tier.image, tier.title, 'card-image bundle-card-hero', 'Combos')}
+            ${tier.discountAmount > 0 ? `<span class="bundle-save-badge floating">Economize ${money(tier.discountAmount)}</span>` : ''}
+            ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
+          </div>
+        `
+            : `
+          <div class="bundle-card-visual">
+            <div class="bundle-card-top-tags">
+              ${tier.discountAmount > 0 ? `<span class="bundle-save-badge">Economize ${money(tier.discountAmount)}</span>` : ''}
+              <span class="bundle-count-tag">${tier.burgerCount} lanches à escolha</span>
+            </div>
+            <div class="bundle-card-thumbs">${thumbsHtml}</div>
+            ${inCart > 0 ? `<span class="card-in-cart" aria-label="${inCart} no pedido">${inCart} no pedido</span>` : ''}
+          </div>
+        `
+        }
+        <div class="card-copy">
+          ${hasDedicatedImage ? `<span class="bundle-count-tag inline">${tier.burgerCount} lanches à escolha</span>` : ''}
+          <h3>${escapeHtml(tier.title)}</h3>
+          ${tier.description ? `<p>${escapeHtml(tier.description)}</p>` : ''}
+        </div>
+      </button>
+      <div class="card-bottom">
+        <div class="bundle-price-stack">
+          <small class="bundle-from-label">A partir de</small>
+          <span class="bundle-price-row">
+            <span class="price">${money(tier.startingPrice)}</span>
+            ${tier.regularMinPrice > tier.startingPrice + 0.009 ? `<s class="bundle-old-price">${money(tier.regularMinPrice)}</s>` : ''}
+          </span>
+        </div>
+        <button class="add-button" data-open-bundle="${escapeHtml(tier.id)}" type="button" aria-label="Montar ${escapeHtml(tier.title)}">${uiIcons.plus}<span>Montar</span></button>
+      </div>
+    </article>
+  `;
+}
+
 function renderCard(item) {
   const inCart = itemCartQuantity(item.id);
   const quickAdd = isQuickAddItem(item);
@@ -1817,7 +3553,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
   categoryElement.innerHTML = availableCategories
     .map((category) => {
       const isActive = category === state.category;
-      const itemCount = itemsInCategory(category).length;
+      const itemCount = categoryOptionCount(category);
       const icon = categoryIconFor(category);
       const label = categoryLabel(category);
       return `<button class="category ${isActive ? 'active' : ''}" type="button" data-category="${escapeHtml(category)}" aria-pressed="${isActive}"><span class="category-icon" aria-hidden="true">${icon}</span><span class="category-label">${escapeHtml(label)}</span><span class="category-count" aria-label="${itemCount} ${itemCount === 1 ? 'item' : 'itens'}">${itemCount}</span></button>`;
@@ -1892,7 +3628,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
       const slug = String(section.id).toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const icon = categoryIconFor(section.id);
       return `
-      <section class="menu-section" id="section-${escapeHtml(slug)}" aria-labelledby="heading-${escapeHtml(slug)}">
+      <section class="menu-section ${section.isBundles ? 'bundle-menu-section' : ''}" id="section-${escapeHtml(slug)}" aria-labelledby="heading-${escapeHtml(slug)}">
         <header class="section-header">
           <div class="section-title-row">
             <div class="section-heading">
@@ -1903,13 +3639,31 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
           </div>
           ${section.description ? `<p class="section-description">${escapeHtml(section.description)}</p>` : ''}
         </header>
-        <div class="menu-grid">
-          ${section.items.map(renderCard).join('')}
+        <div class="menu-grid ${section.isBundles || section.isSoloCombos ? 'bundle-menu-grid' : ''}">
+          ${
+            section.isSoloCombos
+              ? section.items.map(renderSoloComboCard).join('')
+              : section.isBundles
+                ? section.items.map(renderBundleCard).join('')
+                : section.items.map(renderCard).join('')
+          }
         </div>
       </section>
     `;
     })
     .join('');
+
+  $('menu').querySelectorAll('[data-open-solo-combo]').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      openSoloComboDetails(trigger.dataset.openSoloCombo);
+    });
+  });
+
+  $('menu').querySelectorAll('[data-open-bundle]').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      openBundleDetails(trigger.dataset.openBundle);
+    });
+  });
 
   $('menu').querySelectorAll('[data-add]').forEach((button) => {
     button.addEventListener('click', () => {
@@ -1947,6 +3701,40 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
   $('cart-items').innerHTML =
     cartRows()
       .map((row) => {
+        if (row.kind === 'bundle') {
+          const rowKey = row.id;
+          const isJustAdded = rowKey === state.lastUpdatedCartKey;
+          const bPricing = bundleRowPricing(row);
+          const firstImg = row.image || row.details?.burgers?.[0]?.image || '';
+          return `
+    <div class="cart-row ${isJustAdded ? 'just-added' : ''}">
+      ${renderMediaThumb(firstImg, '', 'cart-item-image', 'Hambúrgueres')}
+      <div class="cart-item-details">
+        <strong>${escapeHtml(row.title)} <span class="cart-combo-pill">-${money(bPricing.totalUnitSavings)}</span></strong>
+        <ul class="cart-bundle-lines" aria-label="Itens do combo">
+          ${(row.details?.burgers || [])
+            .map((b, idx) => {
+              const exStr = b.extras?.length
+                ? ` · ${b.extras.map((ex) => `+${ex.quantity}x ${ex.name}`).join(', ')}`
+                : '';
+              const noteStr = b.notes ? ` · Obs.: ${b.notes}` : '';
+              return `<li><strong>${idx + 1}º: ${escapeHtml(b.name)}</strong> (${escapeHtml(b.meatPoint)})${escapeHtml(exStr)}${escapeHtml(noteStr)}</li>`;
+            })
+            .join('')}
+          ${(row.details?.kits || [])
+            .map((k, kIdx) => {
+              const liveK = buildComboDetails(k.sideId, k.drinkId) || k;
+              return `<li class="cart-bundle-kit-line">Kit ${kIdx + 1}: ${escapeHtml(liveK.sideName)} + ${escapeHtml(liveK.drinkName)} (+${money(liveK.price)})</li>`;
+            })
+            .join('')}
+        </ul>
+        <div class="quantity"><button type="button" data-minus="${escapeHtml(rowKey)}" aria-label="Diminuir ${escapeHtml(row.title)}">${uiIcons.minus}</button><span>${row.quantity}</span><button type="button" data-plus="${escapeHtml(rowKey)}" aria-label="Aumentar ${escapeHtml(row.title)}">${uiIcons.plus}</button><button class="edit-item" type="button" data-edit="${escapeHtml(rowKey)}" aria-label="Editar ${escapeHtml(row.title)}">${uiIcons.edit}<span>Editar</span></button></div>
+      </div>
+      <div class="cart-line-price"><small>${money(rowUnitPrice(row))} cada</small><strong class="cart-line-total">${money(rowTotal(row))}</strong></div>
+    </div>
+  `;
+        }
+
         const rowKey = row.id || row.item.id;
         const isJustAdded = rowKey === state.lastUpdatedCartKey;
         return `
@@ -2011,7 +3799,12 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
     .forEach((button) =>
       button.addEventListener('click', () => {
         const row = state.cart[button.dataset.edit];
-        if (row) openItemDetails(row.item, row, button.dataset.edit);
+        if (!row) return;
+        if (row.kind === 'bundle') {
+          openBundleDetails(row.tierId, row, button.dataset.edit);
+        } else {
+          openItemDetails(row.item, row, button.dataset.edit);
+        }
       })
     );
 }
@@ -2433,6 +4226,29 @@ function validateCheckoutForm() {
 }
 
 function formatWhatsAppItem(row) {
+  if (row.kind === 'bundle') {
+    const bPricing = bundleRowPricing(row);
+    const discNote = bPricing.tierDiscount > 0 ? ` (-${money(bPricing.tierDiscount)})` : '';
+    const lines = [`• ${row.quantity}x ${row.title}${discNote} — ${money(rowTotal(row))}`];
+    (row.details?.burgers || []).forEach((b, idx) => {
+      const parts = [`${b.name} (${b.meatPoint})`];
+      if (b.extras?.length) {
+        parts.push(`Adicionais: ${b.extras.map((ex) => `${ex.quantity}x ${ex.name}`).join(', ')}`);
+      }
+      if (b.notes?.trim()) {
+        parts.push(`Obs.: ${b.notes.trim()}`);
+      }
+      lines.push(`  ${idx + 1}º: ${parts.join(' | ')}`);
+    });
+    (row.details?.kits || []).forEach((k, kIdx) => {
+      const liveK = buildComboDetails(k.sideId, k.drinkId) || k;
+      lines.push(
+        `  Kit ${kIdx + 1}: ${liveK.sideName} + ${liveK.drinkName} (+${money(liveK.price)})`
+      );
+    });
+    return lines.join('\n');
+  }
+
   const combo = row.details?.combo
     ? buildComboDetails(row.details.combo.sideId, row.details.combo.drinkId) || row.details.combo
     : null;
@@ -2537,24 +4353,45 @@ async function registerPublicPreOrder({
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const itemsPayload = cartRows().map((row) => ({
-      item: row.item.item || row.item.id,
-      qty: row.quantity,
-      meat_point: row.details?.meatPoint || '',
-      notes: row.details?.notes || '',
-      addons: (row.details?.extras || []).map((extra) => ({
-        id: extra.id,
-        qty: extra.quantity,
-      })),
-      ...(row.details?.combo
-        ? {
-            combo: {
-              side: row.details.combo.sideId,
-              drink: row.details.combo.drinkId,
-            },
-          }
-        : {}),
-    }));
+    const itemsPayload = cartRows().map((row) => {
+      if (row.kind === 'bundle') {
+        return {
+          bundle_tier: row.tierId,
+          qty: row.quantity,
+          burgers: (row.details?.burgers || []).map((b) => ({
+            item: b.itemId,
+            meat_point: b.meatPoint || '',
+            notes: b.notes || '',
+            addons: (b.extras || []).map((ex) => ({
+              id: ex.id,
+              qty: ex.quantity,
+            })),
+          })),
+          kits: (row.details?.kits || []).map((k) => ({
+            side: k.sideId,
+            drink: k.drinkId,
+          })),
+        };
+      }
+      return {
+        item: row.item.item || row.item.id,
+        qty: row.quantity,
+        meat_point: row.details?.meatPoint || '',
+        notes: row.details?.notes || '',
+        addons: (row.details?.extras || []).map((extra) => ({
+          id: extra.id,
+          qty: extra.quantity,
+        })),
+        ...(row.details?.combo
+          ? {
+              combo: {
+                side: row.details.combo.sideId,
+                drink: row.details.combo.drinkId,
+              },
+            }
+          : {}),
+      };
+    });
 
     const headers = {
       'Content-Type': 'application/json',

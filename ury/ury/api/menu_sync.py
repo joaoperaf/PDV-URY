@@ -34,8 +34,16 @@ DEFAULT_COMBO_OFFER = {
     "title": "Quer transformar em Combo?",
     "subtitle": "Leve acompanhamento + bebida gelada com desconto:",
     "sides": [
-        {"item": "Batata Frita", "comboPrice": 14.9},
-        {"item": "Onion Rings 150g", "comboPrice": 17.9},
+        {
+            "item": "Batata Frita",
+            "comboPrice": 14.9,
+            "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1",
+        },
+        {
+            "item": "Onion Rings 150g",
+            "comboPrice": 17.9,
+            "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1",
+        },
     ],
     "drinks": [
         "Coca-Cola",
@@ -43,6 +51,33 @@ DEFAULT_COMBO_OFFER = {
         "Sprite",
     ],
 }
+
+DEFAULT_MULTI_BURGER_COMBOS = {
+    "enabled": True,
+    "categoryLabel": "Pra Galera",
+    "tiers": [
+        {
+            "id": "combo-2",
+            "title": "Combo Duplo · 2 Hambúrgueres",
+            "shortLabel": "Combo Duplo",
+            "description": "Escolha quaisquer 2 hambúrgueres da casa (iguais ou diferentes), com ponto e adicionais individuais.",
+            "image": "/assets/ury/static-menu/assets/products/combo-2.jpg?v=1",
+            "burgerCount": 2,
+            "discountAmount": 4.0,
+        },
+        {
+            "id": "combo-3",
+            "title": "Combo Triplo · 3 Hambúrgueres",
+            "shortLabel": "Combo Triplo",
+            "description": "Perfeito para 3 pessoas! Escolha quaisquer 3 hambúrgueres do cardápio com R$ 8,00 de desconto na hora.",
+            "image": "/assets/ury/static-menu/assets/products/combo-3.jpg?v=1",
+            "burgerCount": 3,
+            "discountAmount": 8.0,
+        },
+    ],
+}
+
+MULTI_BURGER_MARKER_RE = re.compile(r"(?:^|\|)\s*[^|]*?\((\d+)x\)\s*#(\d+)\s*(?=\||$)")
 
 MENU_WRITE_ROLES = {"Administrator", "System Manager", "URY Admin", "URY Manager"}
 BOOTSTRAP_KEY = "ury_unified_menu_bootstrapped_v1"
@@ -571,7 +606,25 @@ def _normalize_combo_offer(raw: dict | None) -> dict | None:
             entry.get("comboPrice") if "comboPrice" in entry else entry.get("combo_price")
         )
         if item_code and price > 0:
-            sides.append({"item": item_code, "comboPrice": price})
+            default_combo_img = (
+                "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1"
+                if "onion" in item_code.lower()
+                else (
+                    "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1"
+                    if "batata" in item_code.lower()
+                    else ""
+                )
+            )
+            combo_img = str(
+                entry.get("comboImage")
+                or entry.get("combo_image")
+                or entry.get("image")
+                or default_combo_img
+            ).strip()
+            side_obj = {"item": item_code, "comboPrice": price}
+            if combo_img:
+                side_obj["comboImage"] = combo_img
+            sides.append(side_obj)
 
     drinks = [str(d).strip() for d in raw_drinks if str(d).strip()]
     if not sides or not drinks:
@@ -610,22 +663,149 @@ def get_active_combo_offer() -> dict:
     return json.loads(json.dumps(DEFAULT_COMBO_OFFER))
 
 
-def compute_invoice_combo_discount(invoice_items: list, combo_offer: dict | None = None) -> float:
-    """Compute total combo discount for invoice items containing 'Combo:' burger markers."""
-    offer = _normalize_combo_offer(combo_offer) if combo_offer else get_active_combo_offer()
-    if not offer or not offer.get("enabled"):
-        return 0.0
+def _normalize_multi_burger_combos(raw: dict | None) -> dict | None:
+    if not isinstance(raw, dict):
+        return None
+    raw_tiers = raw.get("tiers")
+    if not isinstance(raw_tiers, list):
+        return None
 
-    side_price_by_code = {
-        entry["item"]: _money(entry["comboPrice"]) for entry in (offer.get("sides") or [])
+    tiers = []
+    seen_ids = set()
+    for idx, entry in enumerate(raw_tiers):
+        if not isinstance(entry, dict):
+            continue
+        burger_count = int(entry.get("burgerCount") or entry.get("burger_count") or 0)
+        if burger_count < 2:
+            continue
+        tier_id = str(entry.get("id") or f"combo-{burger_count}-{idx + 1}").strip()
+        if not tier_id or tier_id in seen_ids:
+            continue
+        discount = max(
+            0.0,
+            _money(
+                entry.get("discountAmount")
+                if "discountAmount" in entry
+                else entry.get("discount_amount")
+            ),
+        )
+        default_short = (
+            "Combo Duplo"
+            if burger_count == 2
+            else ("Combo Triplo" if burger_count == 3 else f"Combo {burger_count}x")
+        )
+        short_label = str(
+            entry.get("shortLabel") or entry.get("short_label") or default_short
+        ).strip()
+        title = str(
+            entry.get("title") or f"{short_label} · {burger_count} Hambúrgueres"
+        ).strip()
+        description = str(entry.get("description") or "").strip()
+        default_image = (
+            "/assets/ury/static-menu/assets/products/combo-2.jpg?v=1"
+            if burger_count == 2
+            else (
+                "/assets/ury/static-menu/assets/products/combo-3.jpg?v=1"
+                if burger_count == 3
+                else ""
+            )
+        )
+        image = str(entry.get("image") or default_image).strip()
+        seen_ids.add(tier_id)
+        tiers.append(
+            {
+                "id": tier_id,
+                "title": title,
+                "shortLabel": short_label,
+                "description": description,
+                "image": image,
+                "burgerCount": burger_count,
+                "discountAmount": discount,
+            }
+        )
+
+    if not tiers:
+        return None
+
+    return {
+        "enabled": bool(raw.get("enabled", True)),
+        "categoryLabel": str(
+            raw.get("categoryLabel") or raw.get("category_label") or "Pra Galera"
+        ).strip()
+        or "Pra Galera",
+        "tiers": tiers,
     }
-    drink_codes = set(offer.get("drinks") or [])
-    if not side_price_by_code or not drink_codes:
-        return 0.0
+
+
+def get_active_multi_burger_combos() -> dict:
+    """Return configured multiBurgerCombos (preserving custom edits in static-menu/menu.json)."""
+    try:
+        app_pkg_dir = frappe.get_app_path("ury")
+        repo_root = os.path.dirname(app_pkg_dir)
+        candidates = [
+            os.path.join(repo_root, "static-menu", "menu.json"),
+            os.path.join(app_pkg_dir, "public", "static-menu", "menu.json"),
+        ]
+        for path in candidates:
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8") as handle:
+                    data = json.load(handle)
+                parsed = _normalize_multi_burger_combos(
+                    data.get("multiBurgerCombos") or data.get("multi_burger_combos")
+                )
+                if parsed is not None:
+                    return parsed
+    except Exception:
+        pass
+
+    return json.loads(json.dumps(DEFAULT_MULTI_BURGER_COMBOS))
+
+
+def has_any_combo_marker(comment: str | None) -> bool:
+    text = comment or ""
+    if "Combo:" in text or "Combo c/" in text:
+        return True
+    return bool(MULTI_BURGER_MARKER_RE.search(text))
+
+
+def compute_invoice_combo_discount(
+    invoice_items: list,
+    combo_offer: dict | None = None,
+    multi_burger_combos: dict | None = None,
+) -> float:
+    """Compute total discount across side+drink kits (Etapa 1) and multi-burger bundles (Etapa 2)."""
+    offer = _normalize_combo_offer(combo_offer) if combo_offer else get_active_combo_offer()
+    multi_cfg = (
+        _normalize_multi_burger_combos(multi_burger_combos)
+        if multi_burger_combos
+        else get_active_multi_burger_combos()
+    )
+
+    side_price_by_code = (
+        {entry["item"]: _money(entry["comboPrice"]) for entry in (offer.get("sides") or [])}
+        if (offer and offer.get("enabled"))
+        else {}
+    )
+    drink_codes = (
+        set(offer.get("drinks") or []) if (offer and offer.get("enabled")) else set()
+    )
+    tier_discount_by_count = (
+        {
+            int(t["burgerCount"]): _money(t["discountAmount"])
+            for t in (multi_cfg.get("tiers") or [])
+            if int(t.get("burgerCount") or 0) >= 2 and _money(t.get("discountAmount")) > 0
+        }
+        if (multi_cfg and multi_cfg.get("enabled"))
+        else {}
+    )
 
     combo_burger_units = 0
     side_units = []
     drink_units = []
+    bundle_group_units: dict[tuple[int, str], int] = {}
+    bundle_group_subtotal: dict[tuple[int, str], float] = {}
+
+    addon_prefixes = ("Adicional p/", "Add-on for", "Supplément pour", "إضافة لـ")
 
     for row in invoice_items or []:
         code = (
@@ -644,9 +824,29 @@ def compute_invoice_combo_discount(invoice_items: list, combo_offer: dict | None
             continue
 
         rate_val = _money(raw_rate)
+        trimmed_comment = raw_comment.strip()
+        is_addon_line = any(trimmed_comment.startswith(p) for p in addon_prefixes)
         is_marked_child = "Combo c/" in raw_comment
 
-        if "Combo:" in raw_comment and code not in side_price_by_code and code not in drink_codes:
+        if not is_addon_line and not is_marked_child and tier_discount_by_count:
+            if code not in side_price_by_code and code not in drink_codes:
+                match = MULTI_BURGER_MARKER_RE.search(raw_comment)
+                if match:
+                    b_count = int(match.group(1))
+                    g_id = match.group(2)
+                    if b_count in tier_discount_by_count:
+                        g_key = (b_count, g_id)
+                        bundle_group_units[g_key] = bundle_group_units.get(g_key, 0) + unit_count
+                        bundle_group_subtotal[g_key] = _money(
+                            bundle_group_subtotal.get(g_key, 0.0) + _money(rate_val * unit_count)
+                        )
+
+        if (
+            "Combo:" in raw_comment
+            and not is_addon_line
+            and code not in side_price_by_code
+            and code not in drink_codes
+        ):
             combo_burger_units += unit_count
         elif code in side_price_by_code:
             combo_price = side_price_by_code[code]
@@ -656,21 +856,26 @@ def compute_invoice_combo_discount(invoice_items: list, combo_offer: dict | None
             for _ in range(unit_count):
                 drink_units.append((0 if is_marked_child else 1, rate_val))
 
-    if combo_burger_units <= 0 or not side_units or not drink_units:
-        return 0.0
+    kit_discount = 0.0
+    if combo_burger_units > 0 and side_units and drink_units:
+        side_units.sort(key=lambda item: item[0])
+        drink_units.sort(key=lambda item: item[0])
+        pair_count = min(combo_burger_units, len(side_units), len(drink_units))
+        for idx in range(pair_count):
+            _, side_rate, side_combo_price = side_units[idx]
+            _, drink_rate = drink_units[idx]
+            unit_disc = max(0.0, _money(side_rate + drink_rate - side_combo_price))
+            kit_discount = _money(kit_discount + unit_disc)
 
-    side_units.sort(key=lambda item: item[0])
-    drink_units.sort(key=lambda item: item[0])
+    multi_burger_discount = 0.0
+    for (b_count, g_id), units in bundle_group_units.items():
+        complete_bundles = units // b_count
+        if complete_bundles > 0:
+            raw_disc = _money(complete_bundles * tier_discount_by_count[b_count])
+            capped_disc = min(bundle_group_subtotal.get((b_count, g_id), 0.0), raw_disc)
+            multi_burger_discount = _money(multi_burger_discount + capped_disc)
 
-    pair_count = min(combo_burger_units, len(side_units), len(drink_units))
-    total_discount = 0.0
-    for idx in range(pair_count):
-        _, side_rate, side_combo_price = side_units[idx]
-        _, drink_rate = drink_units[idx]
-        unit_disc = max(0.0, _money(side_rate + drink_rate - side_combo_price))
-        total_discount = _money(total_discount + unit_disc)
-
-    return _money(total_discount)
+    return _money(kit_discount + multi_burger_discount)
 
 
 def build_public_menu_payload(branch: str | None = None) -> dict:
@@ -800,6 +1005,7 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
         ctx["default_delivery_fee"] if ctx["delivery_fee_mode"] == "fixed" else 0.0
     )
     combo_offer = get_active_combo_offer()
+    multi_burger_combos = get_active_multi_burger_combos()
 
     return {
         "restaurantName": ctx["restaurant_name"],
@@ -825,6 +1031,8 @@ def build_public_menu_payload(branch: str | None = None) -> dict:
         "updatedAt": now_datetime().isoformat(),
         "comboOffer": combo_offer,
         "combo_offer": combo_offer,
+        "multiBurgerCombos": multi_burger_combos,
+        "multi_burger_combos": multi_burger_combos,
         "categories": categories_payload,
         "addOns": active_addons,
         "items": public_items,

@@ -29,10 +29,26 @@ export interface ComboOfferConfig {
   drinks: string[];
 }
 
+export interface MultiBurgerComboTier {
+  id: string;
+  title?: string;
+  shortLabel?: string;
+  description?: string;
+  burgerCount: number;
+  discountAmount: number;
+}
+
+export interface MultiBurgerCombosConfig {
+  enabled: boolean;
+  categoryLabel?: string;
+  tiers: MultiBurgerComboTier[];
+}
+
 export interface GetMenuResponse {
   message: {
     items: MenuItem[];
     combo_offer?: ComboOfferConfig | null;
+    multi_burger_combos?: MultiBurgerCombosConfig | null;
   };
 }
 
@@ -57,6 +73,7 @@ export const getRestaurantMenuWithMeta = async (
     return {
       items: response.message.items,
       comboOffer: response.message.combo_offer ?? null,
+      multiBurgerCombos: response.message.multi_burger_combos ?? null,
     };
   } catch (error: any) {
     if (error._server_messages) {

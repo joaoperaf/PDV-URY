@@ -41,11 +41,13 @@
     "sides": [
       {
         "item": "Batata Frita",
-        "comboPrice": 14.9
+        "comboPrice": 14.9,
+        "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1"
       },
       {
         "item": "Onion Rings 150g",
-        "comboPrice": 17.9
+        "comboPrice": 17.9,
+        "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1"
       }
     ],
     "drinks": [
@@ -61,17 +63,67 @@
     "sides": [
       {
         "item": "Batata Frita",
-        "comboPrice": 14.9
+        "comboPrice": 14.9,
+        "comboImage": "/assets/ury/static-menu/assets/products/combo-batata.jpg?v=1"
       },
       {
         "item": "Onion Rings 150g",
-        "comboPrice": 17.9
+        "comboPrice": 17.9,
+        "comboImage": "/assets/ury/static-menu/assets/products/combo-onion.jpg?v=1"
       }
     ],
     "drinks": [
       "Coca-Cola",
       "Guaraná",
       "Sprite"
+    ]
+  },
+  "multiBurgerCombos": {
+    "enabled": true,
+    "categoryLabel": "Pra Galera",
+    "tiers": [
+      {
+        "id": "combo-2",
+        "title": "Combo Duplo · 2 Hambúrgueres",
+        "shortLabel": "Combo Duplo",
+        "description": "Escolha quaisquer 2 hambúrgueres da casa (iguais ou diferentes), com ponto e adicionais individuais.",
+        "image": "/assets/ury/static-menu/assets/products/combo-2.jpg?v=1",
+        "burgerCount": 2,
+        "discountAmount": 4.0
+      },
+      {
+        "id": "combo-3",
+        "title": "Combo Triplo · 3 Hambúrgueres",
+        "shortLabel": "Combo Triplo",
+        "description": "Perfeito para 3 pessoas! Escolha quaisquer 3 hambúrgueres do cardápio com R$ 8,00 de desconto na hora.",
+        "image": "/assets/ury/static-menu/assets/products/combo-3.jpg?v=1",
+        "burgerCount": 3,
+        "discountAmount": 8.0
+      }
+    ]
+  },
+  "multi_burger_combos": {
+    "enabled": true,
+    "categoryLabel": "Pra Galera",
+    "tiers": [
+      {
+        "id": "combo-2",
+        "title": "Combo Duplo · 2 Hambúrgueres",
+        "shortLabel": "Combo Duplo",
+        "description": "Escolha quaisquer 2 hambúrgueres da casa (iguais ou diferentes), com ponto e adicionais individuais.",
+        "image": "/assets/ury/static-menu/assets/products/combo-2.jpg?v=1",
+        "burgerCount": 2,
+        "discountAmount": 4.0
+      },
+      {
+        "id": "combo-3",
+        "title": "Combo Triplo · 3 Hambúrgueres",
+        "shortLabel": "Combo Triplo",
+        "description": "Perfeito para 3 pessoas! Escolha quaisquer 3 hambúrgueres do cardápio com R$ 8,00 de desconto na hora.",
+        "image": "/assets/ury/static-menu/assets/products/combo-3.jpg?v=1",
+        "burgerCount": 3,
+        "discountAmount": 8.0
+      }
     ]
   },
   "categories": [

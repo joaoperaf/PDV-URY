@@ -6,6 +6,7 @@ import {
   getAggregatorMenu,
   MenuItem as APIMenuItem,
   type ComboOfferConfig,
+  type MultiBurgerCombosConfig,
 } from '../lib/menu-api';
 import { getCurrencyInfo, PosProfileCombined, getCombinedPosProfile } from '../lib/pos-profile-api';
 import { getMenuCourses } from '../lib/menu-course-api';
@@ -121,6 +122,7 @@ interface OrderTabState {
 interface POSState {
   menuItems: MenuItem[];
   comboOffer: ComboOfferConfig | null;
+  multiBurgerCombos: MultiBurgerCombosConfig | null;
   categories: Category[];
   activeOrders: OrderItem[];
   selectedCategory: string;
@@ -308,35 +310,55 @@ const calculateItemPrice = (item: OrderItem): number => {
   return basePrice + addonsTotal;
 };
 
+const MULTI_BURGER_MARKER_RE = /(?:^|\|)\s*[^|]*?\((\d+)x\)\s*#(\d+)\s*(?=\||$)/;
+
 export function hasComboOrderMarkers(items: OrderItem[]): boolean {
   return items.some((item) => {
     const comment = item.comment || '';
-    return comment.includes('Combo:') || comment.includes('Combo c/');
+    return (
+      comment.includes('Combo:') ||
+      comment.includes('Combo c/') ||
+      MULTI_BURGER_MARKER_RE.test(comment)
+    );
   });
 }
 
 export function computeComboDiscount(
   items: OrderItem[],
-  comboOffer: ComboOfferConfig | null
+  comboOffer: ComboOfferConfig | null,
+  multiBurgerCombos: MultiBurgerCombosConfig | null = null
 ): number {
-  if (!comboOffer || !comboOffer.enabled) return 0;
-
   const sidePriceByCode = new Map<string, number>();
-  for (const entry of comboOffer.sides || []) {
-    const code = String(entry?.item || '').trim();
-    const comboPrice = flt(Number(entry?.comboPrice) || 0, 2);
-    if (code && comboPrice > 0) {
-      sidePriceByCode.set(code, comboPrice);
+  if (comboOffer?.enabled) {
+    for (const entry of comboOffer.sides || []) {
+      const code = String(entry?.item || '').trim();
+      const comboPrice = flt(Number(entry?.comboPrice) || 0, 2);
+      if (code && comboPrice > 0) {
+        sidePriceByCode.set(code, comboPrice);
+      }
     }
   }
   const drinkCodes = new Set(
-    (comboOffer.drinks || []).map((d) => String(d || '').trim()).filter(Boolean)
+    comboOffer?.enabled
+      ? (comboOffer.drinks || []).map((d) => String(d || '').trim()).filter(Boolean)
+      : []
   );
-  if (sidePriceByCode.size === 0 || drinkCodes.size === 0) return 0;
+
+  const tierDiscountByCount = new Map<number, number>();
+  if (multiBurgerCombos?.enabled) {
+    for (const tier of multiBurgerCombos.tiers || []) {
+      const bCount = Math.round(Number(tier?.burgerCount) || 0);
+      const disc = flt(Number(tier?.discountAmount) || 0, 2);
+      if (bCount >= 2 && disc > 0) {
+        tierDiscountByCount.set(bCount, disc);
+      }
+    }
+  }
 
   let comboBurgerUnits = 0;
   const sideUnits: Array<{ priority: number; rate: number; comboPrice: number }> = [];
   const drinkUnits: Array<{ priority: number; rate: number }> = [];
+  const bundleGroupUnits = new Map<string, { burgerCount: number; units: number; subtotal: number }>();
 
   for (const row of items) {
     const code = String(row.item || row.id || '').trim();
@@ -345,9 +367,37 @@ export function computeComboDiscount(
 
     const comment = row.comment || '';
     const rateVal = flt(calculateItemPrice(row), 2);
-    const priority = comment.includes('Combo c/') ? 0 : 1;
+    const isAddonLine = Boolean(row.parentUniqueId) || isLinkedAddonComment(comment);
+    const isMarkedChild = comment.includes('Combo c/');
+    const priority = isMarkedChild ? 0 : 1;
 
-    if (comment.includes('Combo:') && !sidePriceByCode.has(code) && !drinkCodes.has(code)) {
+    if (!isAddonLine && !isMarkedChild && tierDiscountByCount.size > 0) {
+      if (!sidePriceByCode.has(code) && !drinkCodes.has(code)) {
+        const match = MULTI_BURGER_MARKER_RE.exec(comment);
+        if (match) {
+          const bCount = Number(match[1]);
+          const gId = match[2];
+          if (tierDiscountByCount.has(bCount)) {
+            const gKey = `${bCount}:${gId}`;
+            const cur = bundleGroupUnits.get(gKey) || {
+              burgerCount: bCount,
+              units: 0,
+              subtotal: 0,
+            };
+            cur.units += unitCount;
+            cur.subtotal = flt(cur.subtotal + flt(rateVal * unitCount, 2), 2);
+            bundleGroupUnits.set(gKey, cur);
+          }
+        }
+      }
+    }
+
+    if (
+      comment.includes('Combo:') &&
+      !isAddonLine &&
+      !sidePriceByCode.has(code) &&
+      !drinkCodes.has(code)
+    ) {
       comboBurgerUnits += unitCount;
     } else if (sidePriceByCode.has(code)) {
       const comboPrice = sidePriceByCode.get(code)!;
@@ -361,30 +411,38 @@ export function computeComboDiscount(
     }
   }
 
-  if (comboBurgerUnits <= 0 || sideUnits.length === 0 || drinkUnits.length === 0) {
-    return 0;
+  let kitDiscount = 0;
+  if (comboBurgerUnits > 0 && sideUnits.length > 0 && drinkUnits.length > 0) {
+    sideUnits.sort((a, b) => a.priority - b.priority);
+    drinkUnits.sort((a, b) => a.priority - b.priority);
+    const pairCount = Math.min(comboBurgerUnits, sideUnits.length, drinkUnits.length);
+    for (let i = 0; i < pairCount; i += 1) {
+      const side = sideUnits[i];
+      const drink = drinkUnits[i];
+      const unitDisc = Math.max(0, flt(side.rate + drink.rate - side.comboPrice, 2));
+      kitDiscount = flt(kitDiscount + unitDisc, 2);
+    }
   }
 
-  sideUnits.sort((a, b) => a.priority - b.priority);
-  drinkUnits.sort((a, b) => a.priority - b.priority);
-
-  const pairCount = Math.min(comboBurgerUnits, sideUnits.length, drinkUnits.length);
-  let totalDiscount = 0;
-  for (let i = 0; i < pairCount; i += 1) {
-    const side = sideUnits[i];
-    const drink = drinkUnits[i];
-    const unitDisc = Math.max(0, flt(side.rate + drink.rate - side.comboPrice, 2));
-    totalDiscount = flt(totalDiscount + unitDisc, 2);
+  let multiBurgerDiscount = 0;
+  for (const group of bundleGroupUnits.values()) {
+    const completeBundles = Math.floor(group.units / group.burgerCount);
+    if (completeBundles > 0) {
+      const tierDisc = tierDiscountByCount.get(group.burgerCount) || 0;
+      const rawDisc = flt(completeBundles * tierDisc, 2);
+      multiBurgerDiscount = flt(multiBurgerDiscount + Math.min(group.subtotal, rawDisc), 2);
+    }
   }
 
-  return flt(totalDiscount, 2);
+  return flt(kitDiscount + multiBurgerDiscount, 2);
 }
 
 export function resolveDraftOrderDiscount(
   items: OrderItem[],
   draftDiscountAmount: number,
   isComboDraft: boolean,
-  comboOffer: ComboOfferConfig | null
+  comboOffer: ComboOfferConfig | null,
+  multiBurgerCombos: MultiBurgerCombosConfig | null = null
 ): number {
   const subtotal = flt(
     items.reduce((sum, item) => sum + flt(calculateItemPrice(item) * item.quantity, 2), 0),
@@ -394,8 +452,11 @@ export function resolveDraftOrderDiscount(
 
   const hasComboNow = hasComboOrderMarkers(items);
   if (isComboDraft || hasComboNow) {
-    if (comboOffer) {
-      return flt(Math.min(subtotal, computeComboDiscount(items, comboOffer)), 2);
+    if (comboOffer || multiBurgerCombos) {
+      return flt(
+        Math.min(subtotal, computeComboDiscount(items, comboOffer, multiBurgerCombos)),
+        2
+      );
     }
     return flt(Math.min(subtotal, Math.max(0, flt(draftDiscountAmount || 0, 2))), 2);
   }
@@ -503,6 +564,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
   menuItems: [],
   comboOffer: null,
+  multiBurgerCombos: null,
   categories: [],
   selectedCategory: '',
   searchQuery: '',
@@ -622,7 +684,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
 
     try {
       set({ menuLoading: true, error: null });
-      const { items, comboOffer } = await getRestaurantMenuWithMeta(
+      const { items, comboOffer, multiBurgerCombos } = await getRestaurantMenuWithMeta(
         posProfile.name,
         selectedRoom,
         selectedOrderType
@@ -646,7 +708,7 @@ export const usePOSStore = create<POSStore>((set, get) => ({
         tax_rate: 0,
       }));
 
-      set({ menuItems, comboOffer });
+      set({ menuItems, comboOffer, multiBurgerCombos });
     } catch (error) {
       set({ error: t('common.error_loading_menu_items') });
       console.error('Error loading menu items:', error);
@@ -955,7 +1017,8 @@ export const usePOSStore = create<POSStore>((set, get) => ({
       items,
       state.draftDiscountAmount,
       state.isComboDraft,
-      state.comboOffer
+      state.comboOffer,
+      state.multiBurgerCombos
     );
 
     const tax = items.reduce((sum, item) => {

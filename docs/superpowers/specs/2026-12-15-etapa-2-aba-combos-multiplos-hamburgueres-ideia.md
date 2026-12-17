@@ -1,7 +1,7 @@
 # Ideia Registrada — Etapa 2: Aba "Combos" (2 e 3 Hambúrgueres)
 
 - **Data:** 2026-12-15
-- **Status:** Ideia registrada no backlog para detalhamento e implementação logo após a Etapa 1 ([Upsell de Acompanhamento + Bebida](./2026-12-15-combo-upsell-cardapio-digital-design.md)).
+- **Status:** Implementada — desenho técnico completo em [2026-12-16-aba-combos-multiplos-hamburgueres-design.md](./2026-12-16-aba-combos-multiplos-hamburgueres-design.md).
 
 ---
 
