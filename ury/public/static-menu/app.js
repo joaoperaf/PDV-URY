@@ -110,9 +110,9 @@ const categoryLabels = {
 const categoryDescriptions = {
   [FEATURED_CATEGORY]: 'Favoritos da casa escolhidos pelos clientes.',
   [COMBOS_CATEGORY]:
-    'Escolha seu hambúrguer favorito já acompanhado de batata frita ou onion rings e refrigerante gelado!',
+    'Escolha seu hambúrguer + porção + refrigerante lata com desconto — o preço varia de acordo com o hambúrguer escolhido!',
   [PRA_GALERA_CATEGORY]:
-    'Monte 2 ou 3 hambúrgueres da casa com desconto exclusivo para compartilhar.',
+    'Monte 2 ou 3 hambúrgueres da casa com desconto exclusivo — o preço varia de acordo com os hambúrgueres escolhidos!',
   Hamburgers:
     'Blends artesanais grelhados no seu ponto — escolha seu lanche e complete com porção + bebida com desconto!',
   Entradas: 'Porções crocantes para abrir o apetite ou compartilhar.',
@@ -2930,9 +2930,10 @@ function renderSoloComboCard(card) {
           <span class="bundle-count-tag inline">${escapeHtml(card.tagLabel)}</span>
           <h3>${escapeHtml(card.title)}</h3>
           <p>${escapeHtml(card.description)}</p>
+          <span class="combo-price-varies-note">O valor varia de acordo com o hambúrguer escolhido</span>
         </div>
       </button>
-      <div class="card-bottom">
+      <div class="card-bottom bundle-card-bottom">
         <div class="bundle-price-stack">
           <small class="bundle-from-label">A partir de</small>
           <span class="bundle-price-row">
@@ -3023,7 +3024,7 @@ function renderSoloComboDetails() {
   if (currentStep === 1) {
     stepBodyHtml = `
       <div class="solo-wizard-step-body">
-        <p class="solo-wizard-hint">Toque no hambúrguer que você quer no seu combo com <strong>${escapeHtml(selectedSide.name)} + Refri lata</strong>:</p>
+        <p class="solo-wizard-hint">Toque no hambúrguer que você quer com <strong>${escapeHtml(selectedSide.name)} + Refri lata</strong> — o valor do combo varia conforme o lanche escolhido:</p>
         <div class="solo-wizard-burger-list">
           ${burgers
             .map((burger) => {
@@ -3417,9 +3418,10 @@ function renderBundleCard(tier) {
           ${hasDedicatedImage ? `<span class="bundle-count-tag inline">${tier.burgerCount} lanches à escolha</span>` : ''}
           <h3>${escapeHtml(tier.title)}</h3>
           ${tier.description ? `<p>${escapeHtml(tier.description)}</p>` : ''}
+          <span class="combo-price-varies-note">O valor varia de acordo com os hambúrgueres escolhidos</span>
         </div>
       </button>
-      <div class="card-bottom">
+      <div class="card-bottom bundle-card-bottom">
         <div class="bundle-price-stack">
           <small class="bundle-from-label">A partir de</small>
           <span class="bundle-price-row">
