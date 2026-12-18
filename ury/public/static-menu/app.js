@@ -3026,7 +3026,9 @@ function renderSoloComboDetails() {
       <div class="solo-wizard-step-body">
         <p class="solo-wizard-hint">Toque no hambúrguer que você quer com <strong>${escapeHtml(selectedSide.name)} + Refri lata</strong> — o valor do combo varia conforme o lanche escolhido:</p>
         <div class="solo-wizard-burger-list">
-          ${burgers
+          ${(selectedBurger
+            ? [selectedBurger, ...burgers.filter((b) => b.id !== selectedBurger.id)]
+            : burgers)
             .map((burger) => {
               const isSel = selectedBurger?.id === burger.id;
               const comboWithThisBurger =
@@ -3320,6 +3322,15 @@ function renderSoloComboDetails() {
         draft.addOns = {};
       }
       renderSoloComboDetails();
+      // O escolhido sobe para o topo da lista: leva a rolagem junto e
+      // devolve o foco ao cartão (acessibilidade por teclado).
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      details
+        .querySelector('.details-inner')
+        ?.scrollTo?.({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+      details
+        .querySelector(`[data-solo-pick-burger="${CSS.escape(nextBurgerId)}"]`)
+        ?.focus({ preventScroll: true });
     });
   });
   details.querySelectorAll('[data-solo-point]').forEach((btn) => {
