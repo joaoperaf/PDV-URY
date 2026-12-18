@@ -82,6 +82,18 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-18] — Ajustes de UX no passo a passo do Combo (`/menu`)
+- **Status:** Concluída e commitada na `version-2` (`c0814ba`, `b57964f`); `static-menu/` e `ury/public/static-menu/` sincronizados (`yarn sync-static-menu:check` OK).
+- **Passo 3 (Porção & Refri) — `renderSoloComboDetails()` em `static-menu/app.js`:** a porção escolhida mostra **"Incluso no combo"** (antes exibia `+R$ 14,90`, sugerindo cobrança extra). Nas demais porções, só aparece a diferença quando a troca é mais cara (ex.: Onion Rings `+ R$ 3,00`); porção mais barata fica sem linha de preço. Removido o preço riscado desses cartões. Regra validada com o usuário — **não usar "−R$" nem "Combo fica R$ X"**.
+- **Passo 1 (Escolha o hambúrguer):** o lanche tocado sobe para o topo da lista; a rolagem volta ao topo (`smooth`, ou `auto` com `prefers-reduced-motion`) e o foco é devolvido ao cartão escolhido.
+- **Validação:** `node --check static-menu/app.js` e `yarn sync-static-menu:check`. Comportamento aprovado pelo usuário; screenshot automatizado não foi concluído nesta sessão.
+
+### [2026-12-14 a 2026-12-16] — Cardápio real, Combos e Pra Galera com paridade no PDV
+- **Cardápio real (`4ecdc61`, `ec08c47`, `58bc0f0`):** hambúrgueres, porções e bebidas definitivos com fotos otimizadas em `static-menu/assets/products/` (originais em `Dados/`, fora do Git); Onion Rings padronizada em **100g** em todo o sistema (`menu.json`, `menu_sync.py`, testes).
+- **Ponto da carne (`4053c24`):** removida a opção *"Mal passado"* em `/menu`, `/pos` (`ProductDialog.tsx`) e `/ury/menu`.
+- **Sugestão automática de combo (`8056296`):** upsell "Quero o Combo" no cardápio digital e no PDV (`pos-store.ts`, `OrderPanel.tsx`, `Orders.tsx`), com backend em `ury/ury/api/menu_sync.py`, `ury/ury_pos/api.py`, `ury_order.py` e testes `ury/ury/api/test_combo_offer.py`. Design em `docs/` (`2026-12-15-combo-upsell-cardapio-digital-design.md`).
+- **Abas Combos e Pra Galera (`f104161`, `4a08254`):** Combos em passo a passo de 3 etapas (hambúrguer → ponto/extras → porção/refri) e Pra Galera (2 e 3 lanches com kits opcionais), com fotos `combo-*.jpg`, preço "A partir de" destacado e paridade no PDV. Design em `docs/` (`2026-12-16-aba-combos-multiplos-hamburgueres-design.md`).
+
 ### [2026-12-11] — Preparação do Cardápio Digital Estático para Cloudflare Pages (WhatsApp e Instagram oficiais)
 - **Status:** Concluída, sincronizada entre banco Frappe (`ury.localhost`) e `static-menu/`, validada visualmente em desktop/mobile e enviada para `origin/version-2` para deploy contínuo no Cloudflare Pages.
 - **Canais oficiais da loja (`ury/ury/api/menu_sync.py`, `static-menu/menu.json`, `ury/public/static-menu/menu.json`):** atualizado o WhatsApp oficial para `(71) 99110-1507` no banco local (`URY Restaurant` e `Company`) e incluído `instagramHandle` (`periclesburger`) no payload público para preservar o canal oficial em futuras sincronizações pelo painel `/ury`.
