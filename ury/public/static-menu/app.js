@@ -3147,8 +3147,15 @@ function renderSoloComboDetails() {
             ${offer.sides
               .map((side) => {
                 const isSel = side.id === selectedSide.id;
-                const regPair = side.regularPrice + selectedDrink.regularPrice;
-                const showOld = regPair > side.comboPrice + 0.009;
+                // Valor do acompanhamento já está no preço do combo: mostramos
+                // "Incluso" na porção escolhida; nas outras, só sinaliza quando a
+                // troca custa mais (ex.: "+ R$ 3,00"). Porção mais barata: nada.
+                const diff = Math.round((side.comboPrice - selectedSide.comboPrice) * 100) / 100;
+                const priceLabel = isSel
+                  ? 'Incluso no combo'
+                  : diff > 0.009
+                    ? `+ ${money(diff)}`
+                    : '';
                 return `
                   <button
                     type="button"
@@ -3160,10 +3167,9 @@ function renderSoloComboDetails() {
                     ${renderMediaThumb(side.image, side.name, 'combo-side-img', side.category)}
                     <strong class="combo-side-name">${escapeHtml(side.name)}</strong>
                     <small class="combo-side-inc">+ 1 bebida lata</small>
-                    <span class="combo-price-line">
-                      ${showOld ? `<s class="combo-old-price">${money(regPair)}</s>` : ''}
-                      <strong class="combo-new-price">+${money(side.comboPrice)}</strong>
-                    </span>
+                    ${priceLabel ? `<span class="combo-price-line">
+                      <strong class="combo-new-price">${priceLabel}</strong>
+                    </span>` : ''}
                   </button>
                 `;
               })
