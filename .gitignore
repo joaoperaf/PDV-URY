@@ -32,3 +32,6 @@ build
 static-menu/.impeccable/
 .theme-*
 .superpowers/
+
+# Fotos originais e planilhas da loja (versões otimizadas ficam em static-menu/assets)
+Dados/
