@@ -235,24 +235,49 @@ function rehydrateAndValidateCart() {
     const parsed = JSON.parse(raw);
     const savedRows = Array.isArray(parsed?.items) ? parsed.items : [];
     const nextCart = {};
+    const unavailableRows = [];
+    const findMenuItem = (itemId) =>
+      (state.menu.items || []).find((item) => item.id === itemId || item.item === itemId);
+    const itemLabel = (itemId) => {
+      const item = findMenuItem(itemId);
+      return item?.name || item?.item || itemId || 'Item não identificado';
+    };
+    const addOnLabel = (addOnId) =>
+      menuAddOns().find((addOn) => addOn.id === addOnId)?.name || addOnId || 'Adicional';
 
     const multiCfg = resolveActiveMultiBurgerCombos(state.menu);
     for (const saved of savedRows) {
       if (saved.kind === 'bundle') {
-        if (!multiCfg) continue;
+        const quantity = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
+        const savedTier = state.menu.multiBurgerCombos?.tiers?.find(
+          (tier) => tier.id === saved.tierId
+        );
+        if (!multiCfg) {
+          unavailableRows.push(
+            `${savedTier?.title || saved.tierId || 'Combo Pra Galera'} (${quantity}x)`
+          );
+          continue;
+        }
         const tier = multiCfg.tiers.find((t) => t.id === saved.tierId);
         const savedBurgers = Array.isArray(saved.details?.burgers) ? saved.details.burgers : [];
-        if (!tier || savedBurgers.length !== tier.burgerCount) continue;
+        if (!tier || savedBurgers.length !== tier.burgerCount) {
+          unavailableRows.push(
+            `${tier?.title || savedTier?.title || 'Combo Pra Galera'} (${quantity}x)`
+          );
+          continue;
+        }
 
         const validBurgers = [];
         let allBurgersValid = true;
+        const unavailableBurgers = [];
         for (const rawB of savedBurgers) {
           const liveBurger = multiCfg.burgers.find(
             (m) => (m.id === rawB.itemId || m.item === rawB.itemId) && m.available
           );
           if (!liveBurger) {
             allBurgersValid = false;
-            break;
+            unavailableBurgers.push(itemLabel(rawB.itemId));
+            continue;
           }
           const allowedAddOns = itemAddOns(liveBurger);
           const validExtras = [];
@@ -266,6 +291,8 @@ function rehydrateAndValidateCart() {
                 price: liveAddOn.price,
                 quantity: exQty,
               });
+            } else if (exQty > 0) {
+              unavailableRows.push(`${tier.title}: ${addOnLabel(rawEx.id)} indisponível`);
             }
           }
           validBurgers.push({
@@ -279,14 +306,26 @@ function rehydrateAndValidateCart() {
             extras: validExtras,
           });
         }
-        if (!allBurgersValid) continue;
+        if (!allBurgersValid) {
+          unavailableRows.push(
+            `${tier.title} (${quantity}x): ${unavailableBurgers.join(', ')} indisponível(is)`
+          );
+          continue;
+        }
 
-        const validKits = (saved.details?.kits || [])
-          .slice(0, tier.burgerCount)
-          .map((k) => buildComboDetails(normalizeLegacyItemId(k?.sideId), k?.drinkId))
-          .filter(Boolean);
+        const validKits = [];
+        for (const kit of (saved.details?.kits || []).slice(0, tier.burgerCount)) {
+          const sideId = normalizeLegacyItemId(kit?.sideId);
+          const combo = buildComboDetails(sideId, kit?.drinkId);
+          if (combo) {
+            validKits.push(combo);
+          } else {
+            unavailableRows.push(
+              `${tier.title}: ${itemLabel(sideId)} + ${itemLabel(kit?.drinkId)} indisponíveis`
+            );
+          }
+        }
 
-        const qty = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
         const key = saved.key || `bundle-${tier.id}-${Date.now()}`;
         nextCart[key] = {
           id: key,
@@ -297,7 +336,7 @@ function rehydrateAndValidateCart() {
           image: tier.image || '',
           burgerCount: tier.burgerCount,
           discountAmount: tier.discountAmount,
-          quantity: qty,
+          quantity,
           details: {
             burgers: validBurgers,
             kits: validKits,
@@ -307,11 +346,12 @@ function rehydrateAndValidateCart() {
       }
 
       const savedItemId = normalizeLegacyItemId(saved.itemId);
-      const liveItem = (state.menu.items || []).find(
-        (m) => (m.id === savedItemId || m.item === savedItemId) && m.available
-      );
-      if (!liveItem) continue;
       const qty = Math.max(1, Math.min(99, Number(saved.quantity) || 1));
+      const liveItem = findMenuItem(savedItemId);
+      if (!liveItem?.available) {
+        unavailableRows.push(`${itemLabel(savedItemId)} (${qty}x)`);
+        continue;
+      }
       const allowedAddOns = itemAddOns(liveItem);
       const validExtras = [];
       for (const rawEx of saved.details?.extras || []) {
@@ -324,14 +364,24 @@ function rehydrateAndValidateCart() {
             price: liveAddOn.price,
             quantity: exQty,
           });
+        } else if (exQty > 0) {
+          unavailableRows.push(`${liveItem.name}: ${addOnLabel(rawEx.id)} indisponível`);
         }
       }
+      const savedCombo = saved.details?.combo;
       const validCombo = itemAcceptsMeatPoint(liveItem)
         ? buildComboDetails(
-            normalizeLegacyItemId(saved.details?.combo?.sideId),
-            saved.details?.combo?.drinkId
+            normalizeLegacyItemId(savedCombo?.sideId),
+            savedCombo?.drinkId
           )
         : null;
+      if (savedCombo && !validCombo) {
+        unavailableRows.push(
+          `${liveItem.name}: combo com ${itemLabel(
+            normalizeLegacyItemId(savedCombo.sideId)
+          )} + ${itemLabel(savedCombo.drinkId)} indisponível`
+        );
+      }
       const key = saved.key || `${liveItem.id}-${Date.now()}`;
       nextCart[key] = {
         id: key,
@@ -346,6 +396,14 @@ function rehydrateAndValidateCart() {
           combo: validCombo,
         },
       };
+    }
+
+    if (unavailableRows.length) {
+      window.alert(
+        `Alguns itens ou opções da sua sacola salva não estão mais disponíveis e não serão restaurados:\n\n${unavailableRows
+          .map((row) => `- ${row}`)
+          .join('\n')}\n\nOs demais itens disponíveis serão restaurados.`
+      );
     }
 
     state.cart = nextCart;

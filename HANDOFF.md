@@ -82,6 +82,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-18] — Issue #69: aviso de itens indisponíveis na sacola restaurada
+- **Status:** implementada e sincronizada para `ury/public/static-menu/` e `ury/www/menu.html`; usuário confirmou o teste manual e autorizou commit local. Sem push ou fechamento da issue.
+- **Restauração da sacola:** antes de substituir a sacola salva, o cardápio agora lista em um aviso nativo os produtos, combos, adicionais e acompanhamentos que não puderam ser restaurados; os itens disponíveis continuam sendo restaurados.
+- **Validação:** `node --check static-menu/app.js`, `yarn sync-static-menu:check`, teste focado da reidratação (aviso antes de persistir, itens válidos preservados, combo inválido relatado e nenhum aviso quando tudo está disponível) e `git diff --check` aprovados; teste manual confirmado pelo usuário.
+- **Pendente:** integração da correção; manter a issue aberta até a conclusão do fluxo de PR/merge.
+
 ### [2026-12-18] — Ajustes de UX no passo a passo do Combo (`/menu`)
 - **Status:** Concluída e commitada na `version-2` (`c0814ba`, `b57964f`); `static-menu/` e `ury/public/static-menu/` sincronizados (`yarn sync-static-menu:check` OK).
 - **Passo 3 (Porção & Refri) — `renderSoloComboDetails()` em `static-menu/app.js`:** a porção escolhida mostra **"Incluso no combo"** (antes exibia `+R$ 14,90`, sugerindo cobrança extra). Nas demais porções, só aparece a diferença quando a troca é mais cara (ex.: Onion Rings `+ R$ 3,00`); porção mais barata fica sem linha de preço. Removido o preço riscado desses cartões. Regra validada com o usuário — **não usar "−R$" nem "Combo fica R$ X"**.
