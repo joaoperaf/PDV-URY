@@ -872,7 +872,7 @@ function resolveMediaUrl(imageUrl) {
 function renderMediaThumb(imageUrl, altText, className, category) {
   const resolvedUrl = resolveMediaUrl(imageUrl);
   if (resolvedUrl) {
-    return `<img class="${className}" src="${escapeHtml(resolvedUrl)}" alt="${escapeHtml(altText)}" loading="lazy" decoding="async">`;
+    return `<img class="${className} media-image" src="${escapeHtml(resolvedUrl)}" alt="${escapeHtml(altText)}" data-media-category="${escapeHtml(category || '')}" loading="lazy" decoding="async">`;
   }
   return `<div class="${className} media-placeholder" aria-hidden="true">${categoryIconFor(category)}</div>`;
 }
@@ -915,6 +915,32 @@ function syncBodyOverlayLock() {
   ].forEach((element) => {
     if (element) element.inert = overlayOpen;
   });
+}
+
+function preferredScrollBehavior() {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth';
+}
+
+function captureDialogFocus(dialog) {
+  const active = document.activeElement;
+  if (!active || !dialog?.contains(active)) return null;
+  const dataAttributes = [...active.attributes].filter((attribute) =>
+    attribute.name.startsWith('data-')
+  );
+  if (!dataAttributes.length) return null;
+  return {
+    selector: `${active.tagName.toLowerCase()}${dataAttributes
+      .map((attribute) => `[${attribute.name}="${CSS.escape(attribute.value)}"]`)
+      .join('')}`,
+    scrollTop: dialog.querySelector('.details-inner')?.scrollTop || 0,
+  };
+}
+
+function restoreDialogFocus(dialog, snapshot) {
+  if (!snapshot) return;
+  const scroller = dialog.querySelector('.details-inner');
+  if (scroller) scroller.scrollTop = snapshot.scrollTop;
+  dialog.querySelector(snapshot.selector)?.focus?.({ preventScroll: true });
 }
 
 function focusDialogWhenVisible(dialog, selector, openClass) {
@@ -1436,6 +1462,18 @@ function itemCartQuantity(itemId) {
     .reduce((sum, row) => sum + row.quantity, 0);
 }
 
+function quickAddCartRow(itemId) {
+  return cartRows().find(
+    (row) =>
+      row.kind !== 'bundle' &&
+      row.item?.id === itemId &&
+      !row.details?.meatPoint &&
+      !row.details?.combo &&
+      !(row.details?.extras && row.details.extras.length) &&
+      !String(row.details?.notes || '').trim()
+  );
+}
+
 function bundleCartQuantity(tierId) {
   return cartRows()
     .filter((row) => row.kind === 'bundle' && row.tierId === tierId)
@@ -1676,6 +1714,13 @@ function quickAddToCart(item, buttonEl = null) {
 function changeQuantity(id, amount) {
   const row = state.cart[id];
   if (!row) return;
+  if (
+    amount < 0 &&
+    row.quantity === 1 &&
+    !window.confirm(`Remover ${row.title || row.item?.name || 'este item'} da sacola?`)
+  ) {
+    return;
+  }
   row.quantity += amount;
   if (row.quantity <= 0) delete state.cart[id];
   if (count() === 0) {
@@ -1688,6 +1733,7 @@ function changeQuantity(id, amount) {
 }
 
 function clearEntireCart() {
+  if (!count() || !window.confirm('Esvaziar toda a sacola?')) return;
   state.cart = {};
   state.orderSent = null;
   state.checkoutStep = 'cart';
@@ -1730,6 +1776,20 @@ function openItemDetails(item, existing = null, cartKey = null) {
 }
 
 function closeItemDetails({ restoreFocus = true } = {}) {
+  if (state.detailsStep === 'combo' && !state.editingCartKey && state.selectedItem) {
+    state.detailsStep = 'customize';
+    commitCurrentItemToCart(null);
+    return;
+  }
+  if (
+    state.bundleDraft?.step === 'kits' &&
+    !state.editingCartKey &&
+    state.bundleDraft.slots.every((slot) => slot.itemId)
+  ) {
+    state.bundleDraft.step = 'burgers';
+    commitCurrentBundleToCart(0);
+    return;
+  }
   const trigger = state.lastTrigger;
   state.selectedItem = null;
   state.customization = null;
@@ -2022,7 +2082,6 @@ function renderDetails() {
       <div class="details-product">
         ${renderMediaThumb(item.image, item.name, 'details-image', item.category)}
         <div class="details-copy">
-          <span class="card-category">${escapeHtml(categoryLabel(item.category))}</span>
           <h2 id="item-details-title">${escapeHtml(item.name)}</h2>
           <p>${escapeHtml(item.description || 'Personalize seu pedido antes de adicionar à sacola.')}</p>
           <strong class="details-base-price">${money(item.price)} <small>unidade</small></strong>
@@ -2076,14 +2135,20 @@ function renderDetails() {
             : ''
         }
         <label class="notes-label" for="item-notes">Observações do item</label>
-        <div class="quick-note-list" role="group" aria-label="Observações rápidas">
-          ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
-            .map(
-              (note) =>
-                `<button class="quick-note-chip" type="button" data-quick-note="${escapeHtml(note)}">${escapeHtml(note)}</button>`
-            )
-            .join('')}
-        </div>
+        ${
+          asksMeatPoint
+            ? `<div class="quick-note-list" role="group" aria-label="Observações rápidas">
+                ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
+                  .map((note) => {
+                    const selected = String(customization.notes || '')
+                      .split(/[;,]\s*/)
+                      .some((part) => part.trim().toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR'));
+                    return `<button class="quick-note-chip" type="button" data-quick-note="${escapeHtml(note)}" aria-pressed="${selected}">${escapeHtml(note)}</button>`;
+                  })
+                  .join('')}
+              </div>`
+            : ''
+        }
         <textarea id="item-notes" rows="2" placeholder="Ex.: sem cebola, cortar ao meio...">${escapeHtml(customization.notes)}</textarea>
         ${
           editComboOffer
@@ -2181,12 +2246,17 @@ function renderDetails() {
       const currentNotes = notesInput.value.trim();
       const existingNotes = currentNotes
         .split(/[;,]\s*/)
-        .map((part) => part.trim().toLocaleLowerCase('pt-BR'));
-      if (!existingNotes.includes(note.toLocaleLowerCase('pt-BR'))) {
-        notesInput.value = currentNotes ? `${currentNotes}; ${note}` : note;
-        state.customization.notes = notesInput.value;
-        updateCustomizationSummary();
-      }
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const existingIndex = existingNotes.findIndex(
+        (part) => part.toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR')
+      );
+      if (existingIndex >= 0) existingNotes.splice(existingIndex, 1);
+      else existingNotes.push(note);
+      notesInput.value = existingNotes.join('; ');
+      state.customization.notes = notesInput.value;
+      button.setAttribute('aria-pressed', String(existingIndex < 0));
+      updateCustomizationSummary();
     })
   );
   details.querySelectorAll('[data-detail-quantity]').forEach((button) =>
@@ -2507,6 +2577,7 @@ function renderBundleDetails() {
   const multiCfg = resolveActiveMultiBurgerCombos();
   const details = $('item-details');
   if (!draft || !multiCfg || !details) return;
+  const focusSnapshot = captureDialogFocus(details);
   const tier = multiCfg.tiers.find((t) => t.id === draft.tierId);
   if (!tier) return;
 
@@ -2582,6 +2653,7 @@ function renderBundleDetails() {
       </div>
     `;
 
+    restoreDialogFocus(details, focusSnapshot);
     details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
     details.querySelector('[data-bundle-back-burgers]')?.addEventListener('click', () => {
       draft.step = 'burgers';
@@ -2629,7 +2701,6 @@ function renderBundleDetails() {
       <button class="details-close" type="button" data-close-details aria-label="Fechar ${escapeHtml(tier.title)}">${uiIcons.close}</button>
       <div class="bundle-modal-top">
         <div class="bundle-modal-badges">
-          <span class="card-category">${escapeHtml(multiCfg.categoryLabel)}</span>
           <span class="combo-save-pill">Economize ${money(tier.discountAmount)}</span>
         </div>
         <h2 id="item-details-title">${escapeHtml(tier.title)}</h2>
@@ -2711,6 +2782,7 @@ function renderBundleDetails() {
                           ${renderMediaThumb(burger.image, '', 'bundle-burger-pick-img', burger.category)}
                           <span class="bundle-burger-pick-copy">
                             <strong>${escapeHtml(burger.name)}</strong>
+                            ${burger.description ? `<span class="bundle-burger-description">${escapeHtml(burger.description)}</span>` : ''}
                             <small>${money(burger.price)}</small>
                           </span>
                           ${isSel ? '<span class="bundle-pick-check" aria-hidden="true">✓</span>' : ''}
@@ -2763,10 +2835,12 @@ function renderBundleDetails() {
                           }
                           <div class="quick-note-list" role="group" aria-label="Observações rápidas">
                             ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
-                              .map(
-                                (note) =>
-                                  `<button class="quick-note-chip" type="button" data-bundle-quick-note="${escapeHtml(note)}" data-slot="${idx}">${escapeHtml(note)}</button>`
-                              )
+                              .map((note) => {
+                                const selected = String(slot.notes || '')
+                                  .split(/[;,]\s*/)
+                                  .some((part) => part.trim().toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR'));
+                                return `<button class="quick-note-chip" type="button" data-bundle-quick-note="${escapeHtml(note)}" data-slot="${idx}" aria-pressed="${selected}">${escapeHtml(note)}</button>`;
+                              })
                               .join('')}
                           </div>
                           <input type="text" class="bundle-slot-notes-input" data-bundle-notes-slot="${idx}" value="${escapeHtml(slot.notes || '')}" placeholder="Obs. do ${idx + 1}º lanche (ex.: sem cebola)">
@@ -2830,6 +2904,7 @@ function renderBundleDetails() {
     </div>
   `;
 
+  restoreDialogFocus(details, focusSnapshot);
   details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
   details.querySelectorAll('[data-bundle-open-slot]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2893,13 +2968,16 @@ function renderBundleDetails() {
       const cur = String(slot.notes || '').trim();
       const parts = cur
         .split(/[;,]\s*/)
-        .map((p) => p.trim().toLocaleLowerCase('pt-BR'))
+        .map((p) => p.trim())
         .filter(Boolean);
-      if (!parts.includes(note.toLocaleLowerCase('pt-BR'))) {
-        slot.notes = cur ? `${cur}; ${note}` : note;
-        draft.openExtrasSlots[sIdx] = true;
-        renderBundleDetails();
-      }
+      const existingIndex = parts.findIndex(
+        (part) => part.toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR')
+      );
+      if (existingIndex >= 0) parts.splice(existingIndex, 1);
+      else parts.push(note);
+      slot.notes = parts.join('; ');
+      draft.openExtrasSlots[sIdx] = true;
+      renderBundleDetails();
     });
   });
   details.querySelectorAll('[data-bundle-notes-slot]').forEach((input) => {
@@ -3040,6 +3118,7 @@ function renderSoloComboDetails() {
   const active = resolveActiveSoloCombos();
   const details = $('item-details');
   if (!draft || !active || !details) return;
+  const focusSnapshot = captureDialogFocus(details);
 
   const { offer, burgers } = active;
   const selectedBurger = draft.burgerId ? burgers.find((b) => b.id === draft.burgerId) : null;
@@ -3173,10 +3252,12 @@ function renderSoloComboDetails() {
           <legend>Observações do lanche (opcional)</legend>
           <div class="quick-note-list" role="group" aria-label="Observações rápidas">
             ${['Sem cebola', 'Sem picles', 'Sem molho', 'Pão selado', 'Cortar ao meio']
-              .map(
-                (note) =>
-                  `<button class="quick-note-chip" type="button" data-solo-quick-note="${escapeHtml(note)}">${escapeHtml(note)}</button>`
-              )
+              .map((note) => {
+                const selected = String(draft.notes || '')
+                  .split(/[;,]\s*/)
+                  .some((part) => part.trim().toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR'));
+                return `<button class="quick-note-chip" type="button" data-solo-quick-note="${escapeHtml(note)}" aria-pressed="${selected}">${escapeHtml(note)}</button>`;
+              })
               .join('')}
           </div>
           <input type="text" class="bundle-slot-notes-input" data-solo-notes value="${escapeHtml(draft.notes || '')}" placeholder="Ex.: sem cebola, cortar ao meio...">
@@ -3324,13 +3405,13 @@ function renderSoloComboDetails() {
             })
             .join('')}
         </div>
-        <div class="solo-stepper-pills" role="tablist" aria-label="Etapas do combo">
+        <div class="solo-stepper-pills" role="group" aria-label="Etapas do combo">
           ${stepMeta
             .map((st) => {
               const cls =
                 st.num < currentStep ? 'done' : st.num === currentStep ? 'curr' : 'pending';
               const canJump = st.num === 1 || Boolean(selectedBurger);
-              return `<button type="button" class="solo-step-pill ${cls}" data-solo-goto-step="${st.num}" ${!canJump ? 'disabled' : ''}>${st.num < currentStep ? '✓ ' : ''}${escapeHtml(st.short)}</button>`;
+              return `<button type="button" class="solo-step-pill ${cls}" data-solo-goto-step="${st.num}" ${st.num === currentStep ? 'aria-current="step"' : ''} ${!canJump ? 'disabled' : ''}>${st.num < currentStep ? '✓ ' : ''}${escapeHtml(st.short)}</button>`;
             })
             .join('')}
         </div>
@@ -3338,7 +3419,7 @@ function renderSoloComboDetails() {
           ${
             currentStep > 1
               ? `<button type="button" class="combo-back-btn" data-solo-goto-step="${currentStep - 1}">← Voltar ao ${currentStep - 1}º passo</button>`
-              : `<span class="card-category" style="margin:0;">Montar Combo</span>`
+              : '<span aria-hidden="true"></span>'
           }
           <span class="solo-step-counter">Passo ${currentStep} de 3</span>
         </div>
@@ -3353,6 +3434,7 @@ function renderSoloComboDetails() {
     </div>
   `;
 
+  restoreDialogFocus(details, focusSnapshot);
   details.querySelector('[data-close-details]')?.addEventListener('click', () => closeItemDetails());
   details.querySelectorAll('[data-solo-goto-step]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -3411,12 +3493,15 @@ function renderSoloComboDetails() {
       const cur = String(draft.notes || '').trim();
       const parts = cur
         .split(/[;,]\s*/)
-        .map((p) => p.trim().toLocaleLowerCase('pt-BR'))
+        .map((p) => p.trim())
         .filter(Boolean);
-      if (!parts.includes(note.toLocaleLowerCase('pt-BR'))) {
-        draft.notes = cur ? `${cur}; ${note}` : note;
-        renderSoloComboDetails();
-      }
+      const existingIndex = parts.findIndex(
+        (part) => part.toLocaleLowerCase('pt-BR') === note.toLocaleLowerCase('pt-BR')
+      );
+      if (existingIndex >= 0) parts.splice(existingIndex, 1);
+      else parts.push(note);
+      draft.notes = parts.join('; ');
+      renderSoloComboDetails();
     });
   });
   details.querySelector('[data-solo-notes]')?.addEventListener('input', (e) => {
@@ -3513,6 +3598,7 @@ function renderBundleCard(tier) {
 function renderCard(item) {
   const inCart = itemCartQuantity(item.id);
   const quickAdd = isQuickAddItem(item);
+  const quickRow = quickAdd ? quickAddCartRow(item.id) : null;
   const addAria = quickAdd
     ? `Adicionar 1x ${item.name} direto à sacola`
     : `Escolher opções de ${item.name}`;
@@ -3531,7 +3617,15 @@ function renderCard(item) {
       </button>
       <div class="card-bottom">
         <span class="price">${money(item.price)}</span>
-        <button class="add-button" data-add="${escapeHtml(item.id)}" type="button" aria-label="${escapeHtml(addAria)}">${uiIcons.plus}<span>Adicionar</span></button>
+        ${
+          quickRow
+            ? `<div class="card-quick-quantity" role="group" aria-label="Quantidade de ${escapeHtml(item.name)} na sacola">
+                <button type="button" data-card-quantity="${escapeHtml(quickRow.id)}" data-change="-1" aria-label="Diminuir ${escapeHtml(item.name)}">${uiIcons.minus}</button>
+                <span aria-live="polite">${quickRow.quantity}</span>
+                <button type="button" data-card-add="${escapeHtml(item.id)}" aria-label="Aumentar ${escapeHtml(item.name)}">${uiIcons.plus}</button>
+              </div>`
+            : `<button class="add-button" data-add="${escapeHtml(item.id)}" type="button" aria-label="${escapeHtml(addAria)}">${uiIcons.plus}<span>Adicionar</span></button>`
+        }
       </div>
     </article>
   `;
@@ -3545,6 +3639,17 @@ function selectCategory(nextCategory, { focusCategory = false } = {}) {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     mainEl.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
   }
+}
+
+function syncCategoryOverflow() {
+  const nav = $('categories');
+  if (!nav) return;
+  const isMobile = window.matchMedia?.('(max-width: 860px)')?.matches;
+  nav.classList.toggle(
+    'has-more',
+    Boolean(isMobile && nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2)
+  );
+  nav.classList.toggle('has-before', Boolean(isMobile && nav.scrollLeft > 2));
 }
 
 function setCheckoutStep(step) {
@@ -3614,10 +3719,12 @@ function syncSubmitButtonAvailability() {
   if (!whatsappBtn) return;
   const status = resolveLiveStoreStatus();
   const isEmpty = count() === 0;
-  whatsappBtn.disabled = isEmpty || state.submittingOrder || !status.isOpen;
+  whatsappBtn.disabled = isEmpty || state.submittingOrder || !status.isOpen || Boolean(state.orderSent);
   if (whatsappLabel) {
     if (state.submittingOrder) {
       whatsappLabel.textContent = 'Registrando e abrindo WhatsApp...';
+    } else if (state.orderSent) {
+      whatsappLabel.textContent = 'Pedido encaminhado';
     } else if (!status.isOpen) {
       whatsappLabel.textContent = 'Loja fechada no momento';
     } else {
@@ -3644,6 +3751,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
       return `<button class="category ${isActive ? 'active' : ''}" type="button" data-category="${escapeHtml(category)}" aria-pressed="${isActive}"><span class="category-icon" aria-hidden="true">${icon}</span><span class="category-label">${escapeHtml(label)}</span><span class="category-count" aria-label="${itemCount} ${itemCount === 1 ? 'item' : 'itens'}">${itemCount}</span></button>`;
     })
     .join('');
+  syncCategoryOverflow();
   categoryElement.querySelectorAll('button').forEach((button) => {
     button.addEventListener('click', () => selectCategory(button.dataset.category));
   });
@@ -3704,6 +3812,7 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
     $('reset-filters')?.addEventListener('click', () => {
       state.search = '';
       $('search').value = '';
+      $('clear-search').hidden = true;
       selectCategory('Todos', { focusCategory: true });
     });
   }
@@ -3759,6 +3868,18 @@ function render({ focusCategory = false, revealActiveCategory = false } = {}) {
       } else {
         openItemDetails(targetItem);
       }
+    });
+  });
+
+  $('menu').querySelectorAll('[data-card-add]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const item = state.menu.items.find((entry) => entry.id === button.dataset.cardAdd);
+      if (item) quickAddToCart(item);
+    });
+  });
+  $('menu').querySelectorAll('[data-card-quantity]').forEach((button) => {
+    button.addEventListener('click', () => {
+      changeQuantity(button.dataset.cardQuantity, Number(button.dataset.change) || 0);
     });
   });
 
@@ -4084,6 +4205,16 @@ function syncPaymentUI() {
   const isCash = payment === 'Dinheiro';
 
   if (pixBox) pixBox.hidden = !isPix;
+  const pixInstruction = $('pix-payment-instruction');
+  if (pixInstruction) {
+    const hasKey = Boolean(String(state.menu?.pixKey || '').trim());
+    const feeNeedsConfirmation =
+      currentOrderType() === 'delivery' && deliveryFeeMode() === 'to_combine';
+    pixInstruction.textContent =
+      hasKey && !feeNeedsConfirmation
+        ? 'Envie o pedido pelo WhatsApp e encaminhe o comprovante após confirmar os dados com a loja.'
+        : 'Aguarde a loja confirmar o valor final e a chave PIX nesta conversa. Não envie comprovante antes dessa confirmação.';
+  }
   if (isPix && pixKeyWrap && pixKeyValue) {
     const key = String(state.menu?.pixKey || '').trim();
     pixKeyWrap.hidden = !key;
@@ -4161,7 +4292,7 @@ function syncOrderTypeUI() {
     const storeAddr = state.menu?.storeAddress;
     pickupHint.textContent = storeAddr
       ? `Retirada no balcão: ${storeAddr}`
-      : 'Você retira o pedido direto no balcão da loja.';
+      : 'O endereço de retirada será confirmado pela loja no WhatsApp antes de concluir o pedido.';
   }
 
   const notesInput = $('checkout-notes');
@@ -4194,6 +4325,15 @@ function composeStructuredAddress() {
   return base || neighborhood;
 }
 
+function hasStreetNumber(value) {
+  const street = String(value || '').trim();
+  return (
+    /,\s*(?:(?:n(?:[ºo.]?)\s*)?\d+[a-z]?(?:\/\d+)?|s\/n|sem número)\s*$/i.test(street) ||
+    /\s+n(?:[ºo.]?)\s*\d+[a-z]?(?:\/\d+)?\s*$/i.test(street) ||
+    /\s+(?:s\/n|sem número)\s*$/i.test(street)
+  );
+}
+
 function updateCheckoutSummary() {
   const summary = $('checkout-summary');
   if (!summary) return;
@@ -4212,7 +4352,7 @@ function updateCheckoutSummary() {
     ? fullAddress
       ? escapeHtml(fullAddress)
       : '<span class="summary-pending">Informe rua, número e bairro acima</span>'
-    : escapeHtml(state.menu?.storeAddress || 'No balcão da loja');
+    : escapeHtml(state.menu?.storeAddress || 'Endereço confirmado pelo WhatsApp');
 
   const feeRow = isDelivery
     ? `<div><dt>Taxa de entrega</dt><dd>${deliveryFeeSummaryText({ html: true })}</dd></div>`
@@ -4272,8 +4412,16 @@ function validateCheckoutForm() {
   if (isDelivery) {
     const streetInput = $('checkout-street');
     const neighborhoodInput = $('checkout-neighborhood');
-    if (!String(streetInput?.value || '').trim()) {
+    const streetValue = String(streetInput?.value || '').trim();
+    if (!streetValue) {
       setFieldError('checkout-street', 'error-street', 'Informe a rua e o número da entrega.');
+      firstInvalid ||= streetInput;
+    } else if (!hasStreetNumber(streetValue)) {
+      setFieldError(
+        'checkout-street',
+        'error-street',
+        'Informe também o número do imóvel (ou “s/n” se não houver numeração).'
+      );
       firstInvalid ||= streetInput;
     } else {
       setFieldError('checkout-street', 'error-street', '');
@@ -4304,7 +4452,7 @@ function validateCheckoutForm() {
 
   if (firstInvalid) {
     firstInvalid.focus?.();
-    firstInvalid.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    firstInvalid.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'center' });
     return false;
   }
   return true;
@@ -4529,7 +4677,7 @@ async function sendWhatsApp(event) {
     if (alertBox) {
       alertBox.innerHTML = `${stateIcons.error}<div><strong>Loja fechada no momento</strong><span>${liveStatus.hoursLabel ? `Nosso atendimento funciona ${escapeHtml(liveStatus.hoursLabel)}.` : 'Não estamos recebendo pedidos agora.'} Sua sacola continua salva para você enviar assim que abrirmos!</span></div>`;
       alertBox.hidden = false;
-      alertBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      alertBox.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'nearest' });
     }
     return;
   }
@@ -4541,7 +4689,7 @@ async function sendWhatsApp(event) {
     if (alertBox) {
       alertBox.innerHTML = `${stateIcons.error}<div><strong>WhatsApp da loja pendente de configuração</strong><span>Cadastre o número oficial de WhatsApp em Dados da Loja no painel /ury para liberar o envio.</span></div>`;
       alertBox.hidden = false;
-      alertBox.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+      alertBox.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'nearest' });
     } else {
       window.alert('O WhatsApp oficial da loja ainda não foi configurado.');
     }
@@ -4617,7 +4765,14 @@ async function sendWhatsApp(event) {
   if (payment === 'Dinheiro' && changeInfo.summary) {
     lines.push(`*Troco:* ${changeInfo.summary}`);
   } else if (payment === 'PIX') {
-    lines.push('*PIX:* Enviarei o comprovante nesta conversa');
+    const pixNeedsConfirmation =
+      !String(state.menu?.pixKey || '').trim() ||
+      (!isPickup && feeMode === 'to_combine');
+    lines.push(
+      pixNeedsConfirmation
+        ? '*PIX:* Aguardo a confirmação do valor final e da chave PIX pela loja antes de enviar o comprovante.'
+        : '*PIX:* Enviarei o comprovante nesta conversa após confirmar os dados com a loja.'
+    );
   }
   if (notes) lines.push(`*Observações:* ${notes}`);
 
@@ -4642,14 +4797,51 @@ async function sendWhatsApp(event) {
     type,
     orderRef,
   };
+  syncSubmitButtonAvailability();
   renderOrderSentBanner();
-  $('order-sent-banner')?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  $('order-sent-banner')?.scrollIntoView?.({
+    behavior: preferredScrollBehavior(),
+    block: 'nearest',
+  });
 }
 
 $('search').addEventListener('input', (event) => {
   state.search = event.target.value;
+  state.category = 'Todos';
+  $('clear-search').hidden = !state.search;
   render();
 });
+
+$('clear-search')?.addEventListener('click', () => {
+  state.search = '';
+  $('search').value = '';
+  $('clear-search').hidden = true;
+  state.category = 'Todos';
+  render();
+  $('search').focus();
+});
+
+$('categories')?.addEventListener('scroll', syncCategoryOverflow, { passive: true });
+window.addEventListener('resize', syncCategoryOverflow);
+
+document.addEventListener(
+  'error',
+  (event) => {
+    const image = event.target;
+    if (!(image instanceof HTMLImageElement) || !image.classList.contains('media-image')) return;
+    const fallback = document.createElement('div');
+    fallback.className = `${[...image.classList].filter((name) => name !== 'media-image').join(' ')} media-placeholder`;
+    if (image.alt) {
+      fallback.setAttribute('role', 'img');
+      fallback.setAttribute('aria-label', image.alt);
+    } else {
+      fallback.setAttribute('aria-hidden', 'true');
+    }
+    fallback.innerHTML = categoryIconFor(image.dataset.mediaCategory || '');
+    image.replaceWith(fallback);
+  },
+  true
+);
 
 $('categories').addEventListener('keydown', (event) => {
   const buttons = [...$('categories').querySelectorAll('button')];
@@ -4681,7 +4873,7 @@ $('categories').addEventListener('keydown', (event) => {
 $('continue-to-checkout')?.addEventListener('click', () => {
   if (!count()) return;
   setCheckoutStep('details');
-  $('cart-scroll')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  $('cart-scroll')?.scrollTo?.({ top: 0, behavior: preferredScrollBehavior() });
   const firstEmpty = !$('checkout-name')?.value?.trim()
     ? $('checkout-name')
     : currentOrderType() === 'delivery' && !$('checkout-street')?.value?.trim()
@@ -4692,7 +4884,7 @@ $('continue-to-checkout')?.addEventListener('click', () => {
 
 $('back-to-cart-btn')?.addEventListener('click', () => {
   setCheckoutStep('cart');
-  $('cart-scroll')?.scrollTo?.({ top: 0, behavior: 'smooth' });
+  $('cart-scroll')?.scrollTo?.({ top: 0, behavior: preferredScrollBehavior() });
 });
 
 $('step-btn-cart')?.addEventListener('click', () => {
@@ -4726,7 +4918,10 @@ $('checkout-phone')?.addEventListener('input', (event) => {
 });
 
 $('checkout-street')?.addEventListener('input', () => {
-  if ($('checkout-street').value.trim()) setFieldError('checkout-street', 'error-street', '');
+  const streetValue = $('checkout-street').value.trim();
+  if (!streetValue || hasStreetNumber(streetValue)) {
+    setFieldError('checkout-street', 'error-street', '');
+  }
   updateCheckoutSummary();
   persistCustomerProfile();
 });
