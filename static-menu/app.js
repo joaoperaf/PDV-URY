@@ -915,6 +915,99 @@ function syncBodyOverlayLock() {
   ].forEach((element) => {
     if (element) element.inert = overlayOpen;
   });
+  scheduleHistorySync();
+}
+
+// --- Histórico do navegador (botão Voltar) -------------------------------
+// Cada camada aberta (sacola, etapa "Dados & Pagamento", diálogo do produto)
+// ocupa uma entrada no histórico. Voltar fecha a camada de cima, como o X/Esc;
+// fechar pelo X/Esc remove a entrada correspondente, sem deixar duplicatas.
+const HISTORY_STATE_KEY = 'uryMenuDepth';
+const historySync = { depth: 0, silentPops: 0, scheduled: false };
+
+function openOverlayLayers() {
+  const cartOpen = Boolean($('cart-panel')?.classList.contains('open'));
+  const detailsOpen = Boolean($('item-details')?.classList.contains('visible'));
+  const layers = [];
+  if (cartOpen) layers.push('cart');
+  if (cartOpen && state.checkoutStep === 'details') layers.push('checkout');
+  if (detailsOpen) layers.push('details');
+  return layers;
+}
+
+function historyDepthFromState(historyState) {
+  const depth = Number(historyState?.[HISTORY_STATE_KEY]);
+  return Number.isInteger(depth) && depth > 0 ? depth : 0;
+}
+
+function goBackSilently(steps) {
+  if (steps <= 0) return;
+  historySync.silentPops += 1;
+  history.go(-steps);
+}
+
+function syncHistoryWithOverlays() {
+  // Uma volta silenciosa ainda está em andamento: o popstate dela reconcilia.
+  if (historySync.silentPops > 0) return;
+  const targetDepth = openOverlayLayers().length;
+  if (targetDepth > historySync.depth) {
+    for (let depth = historySync.depth + 1; depth <= targetDepth; depth += 1) {
+      history.pushState({ ...(history.state || {}), [HISTORY_STATE_KEY]: depth }, '');
+    }
+    historySync.depth = targetDepth;
+  } else if (targetDepth < historySync.depth) {
+    const steps = historySync.depth - targetDepth;
+    historySync.depth = targetDepth;
+    goBackSilently(steps);
+  }
+}
+
+function scheduleHistorySync() {
+  // Agrupa mudanças encadeadas (ex.: fechar o produto e reabrir a sacola).
+  if (historySync.scheduled) return;
+  historySync.scheduled = true;
+  queueMicrotask(() => {
+    historySync.scheduled = false;
+    syncHistoryWithOverlays();
+  });
+}
+
+function closeTopOverlayLayer() {
+  const top = openOverlayLayers().at(-1);
+  if (top === 'details') closeItemDetails();
+  else if (top === 'checkout') setCheckoutStep('cart');
+  else if (top === 'cart') setCartOpen(false);
+}
+
+function handleMenuPopState(event) {
+  const targetDepth = historyDepthFromState(event.state);
+  if (historySync.silentPops > 0) {
+    historySync.silentPops -= 1;
+    historySync.depth = targetDepth;
+    scheduleHistorySync();
+    return;
+  }
+
+  historySync.depth = targetDepth;
+  // Voltar: fecha as camadas acima da entrada atual (no máximo 3).
+  for (let guard = 0; guard < 3 && openOverlayLayers().length > targetDepth; guard += 1) {
+    closeTopOverlayLayer();
+  }
+  // Avançar para uma camada que já foi fechada: volta sem reabrir nada.
+  const openDepth = openOverlayLayers().length;
+  if (targetDepth > openDepth) {
+    historySync.depth = openDepth;
+    goBackSilently(targetDepth - openDepth);
+  }
+}
+
+function initMenuHistory() {
+  window.addEventListener('popstate', handleMenuPopState);
+  // Recarregar com uma camada no histórico: a página abre sem camadas, então
+  // a entrada atual passa a valer como base (sem navegar sozinha).
+  if (historyDepthFromState(history.state) > 0) {
+    history.replaceState({ ...history.state, [HISTORY_STATE_KEY]: 0 }, '');
+  }
 }
 
 function preferredScrollBehavior() {
@@ -3656,6 +3749,7 @@ function setCheckoutStep(step) {
   const isEmpty = count() === 0;
   const resolvedStep = isEmpty ? 'cart' : step === 'details' ? 'details' : 'cart';
   state.checkoutStep = resolvedStep;
+  scheduleHistorySync();
 
   const isDetails = resolvedStep === 'details';
   const stepCartBtn = $('step-btn-cart');
@@ -5051,4 +5145,5 @@ window.setInterval(() => {
   }
 }, 60000);
 
+initMenuHistory();
 loadMenu();
