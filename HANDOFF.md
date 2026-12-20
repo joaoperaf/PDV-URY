@@ -82,6 +82,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-20] — Correção: "Partial Payment in POS Invoice is not allowed" ao finalizar pagamento (`/pos` e `/pos/orders`)
+- **Causa:** a moeda BRL estava com `smallest_currency_fraction_value = 0`, então o Frappe arredondava o `rounded_total` para o real inteiro (R$ 29,90 → R$ 30,00). O `POS Invoice` do ERPNext v15 **não tem** o campo `disable_rounded_total`, então o `doc.disable_rounded_total = 1` dos hooks/`make_invoice` é ignorado. O ERPNext valida o pagamento contra `rounded_total`, o PDV paga o valor exato e dava erro. Com os preços antigos (valores redondos) o problema não aparecia.
+- **Correção:** patch `ury.patches.v2_0.fix_brl_smallest_currency_fraction`, que ajusta a fração da BRL para `0.01` (também chamado no `after_install`). Com isso `rounded_total == grand_total` e relatórios, merge e split de conta, que usam `rounded_total`, continuam corretos. **Não** foi desativado o arredondamento global: isso zeraria `rounded_total` e quebraria esses pontos.
+- **Aplicado no site local** `ury.localhost` via `bench execute`. Validado reproduzindo o `save` + validação de submit do INV-00023 (R$ 29,90) com rollback: `paid_amount = rounded_total = 29,90`, sem erro.
+- **Arquivos:** `ury/patches/v2_0/fix_brl_smallest_currency_fraction.py`, `ury/patches.txt`, `ury/setup_customizations.py`.
+
 ### [2026-12-18] — Ajustes de UX no passo a passo do Combo (`/menu`)
 - **Status:** Concluída e commitada na `version-2` (`c0814ba`, `b57964f`); `static-menu/` e `ury/public/static-menu/` sincronizados (`yarn sync-static-menu:check` OK).
 - **Passo 3 (Porção & Refri) — `renderSoloComboDetails()` em `static-menu/app.js`:** a porção escolhida mostra **"Incluso no combo"** (antes exibia `+R$ 14,90`, sugerindo cobrança extra). Nas demais porções, só aparece a diferença quando a troca é mais cara (ex.: Onion Rings `+ R$ 3,00`); porção mais barata fica sem linha de preço. Removido o preço riscado desses cartões. Regra validada com o usuário — **não usar "−R$" nem "Combo fica R$ X"**.
