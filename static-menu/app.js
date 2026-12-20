@@ -4064,6 +4064,45 @@ function setFieldError(inputId, errorId, message) {
     error.textContent = '';
     error.hidden = true;
   }
+  refreshCheckoutErrorSummary();
+}
+
+const checkoutErrorFields = [
+  { inputId: 'checkout-name', errorId: 'error-name', label: 'Seu nome' },
+  { inputId: 'checkout-phone', errorId: 'error-phone', label: 'Celular / WhatsApp' },
+  { inputId: 'checkout-street', errorId: 'error-street', label: 'Rua e número' },
+  { inputId: 'checkout-neighborhood', errorId: 'error-neighborhood', label: 'Bairro' },
+  { inputId: 'checkout-change-for', errorId: 'error-change', label: 'Troco para quanto?' },
+];
+
+function refreshCheckoutErrorSummary() {
+  const summary = $('checkout-error-summary');
+  const list = $('checkout-error-list');
+  if (!summary || !list) return;
+
+  list.replaceChildren();
+  checkoutErrorFields.forEach(({ inputId, errorId, label }) => {
+    const input = $(inputId);
+    const error = $(errorId);
+    if (!input || !error || input.getAttribute('aria-invalid') !== 'true') return;
+
+    const message = error.textContent.trim();
+    if (!message) return;
+
+    const item = document.createElement('li');
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.className = 'checkout-error-link';
+    link.textContent = `${label}: ${message}`;
+    link.addEventListener('click', () => {
+      input.focus?.();
+      input.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'center' });
+    });
+    item.appendChild(link);
+    list.appendChild(item);
+  });
+
+  summary.hidden = list.children.length === 0;
 }
 
 function parseDecimalBRL(raw) {
@@ -4451,8 +4490,10 @@ function validateCheckoutForm() {
   }
 
   if (firstInvalid) {
-    firstInvalid.focus?.();
-    firstInvalid.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'center' });
+    refreshCheckoutErrorSummary();
+    const summary = $('checkout-error-summary');
+    summary?.focus?.();
+    summary?.scrollIntoView?.({ behavior: preferredScrollBehavior(), block: 'center' });
     return false;
   }
   return true;

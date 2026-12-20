@@ -275,6 +275,13 @@ main { min-width: 0; padding: 0; scroll-margin-top: 76px; }
 #checkout-form input:disabled { opacity: .6; background: #f3ede4; cursor: not-allowed; }
 #checkout-form [aria-invalid="true"] { border-color: #b42318; background: #fff8f7; }
 .field-error { color: #9e1c1c; font-size: .8rem; font-weight: 700; line-height: 1.35; }
+.checkout-error-summary { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid #e5b3ae; border-radius: 12px; background: #fff5f4; color: #6e2222; }
+.checkout-error-summary:focus { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.checkout-error-summary strong { color: #9e1c1c; font-size: .88rem; }
+.checkout-error-summary ul { display: grid; gap: 6px; margin: 0; padding-left: 18px; }
+.checkout-error-summary li { line-height: 1.35; }
+.checkout-error-link { min-height: 44px; border: 0; padding: 8px 0; background: transparent; color: #9e1c1c; font: inherit; font-weight: 800; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.checkout-error-link:hover { color: #741616; }
 
 .type-toggle { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; clear: both; }
 .type-choice { position: relative; cursor: pointer; }

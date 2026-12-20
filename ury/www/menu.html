@@ -131,6 +131,20 @@
             <button type="button" id="clear-saved-customer" class="clear-saved-link" hidden>Limpar dados salvos</button>
           </div>
 
+          <div
+            id="checkout-error-summary"
+            class="checkout-error-summary"
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            aria-labelledby="checkout-error-summary-title"
+            tabindex="-1"
+            hidden
+          >
+            <strong id="checkout-error-summary-title">Revise os campos antes de enviar</strong>
+            <ul id="checkout-error-list"></ul>
+          </div>
+
           <fieldset class="checkout-group">
             <legend>Seus dados</legend>
             <div class="field">
