@@ -82,6 +82,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-20] — Ajuste na validação do número do endereço no checkout (`/menu`, PR #73)
+- **Problema (achado pelo usuário no teste da #71):** `Rua Novis Machado 350` era recusado como "sem número". Só valiam vírgula (`, 350`), `n`/`nº 350` ou `s/n`.
+- **Correção (`hasStreetNumber` em `static-menu/app.js`):** também aceita um número no fim separado só por espaço quando há antes dele um nome de rua com letras, além do tipo da via (lista `STREET_TYPE_RE`: Rua, Av., Travessa...). `Rua 15` / `Avenida 25` continuam pedindo o número do imóvel, porque o número ali é o nome da rua.
+- **Validação:** 22 casos de endereço testados com Node (formatos antigos preservados), `yarn sync-static-menu:check`, `node --check` e `git diff --check` aprovados.
+- **Pendente:** teste manual do usuário no `/menu` (#71 + este ajuste) e merge do PR #73.
+
 ### [2026-12-20] — Correção: "Partial Payment in POS Invoice is not allowed" ao finalizar pagamento (`/pos` e `/pos/orders`)
 - **Causa:** a moeda BRL estava com `smallest_currency_fraction_value = 0`, então o Frappe arredondava o `rounded_total` para o real inteiro (R$ 29,90 → R$ 30,00). O `POS Invoice` do ERPNext v15 **não tem** o campo `disable_rounded_total`, então o `doc.disable_rounded_total = 1` dos hooks/`make_invoice` é ignorado. O ERPNext valida o pagamento contra `rounded_total`, o PDV paga o valor exato e dava erro. Com os preços antigos (valores redondos) o problema não aparecia.
 - **Correção:** patch `ury.patches.v2_0.fix_brl_smallest_currency_fraction`, que ajusta a fração da BRL para `0.01` (também chamado no `after_install`). Com isso `rounded_total == grand_total` e relatórios, merge e split de conta, que usam `rounded_total`, continuam corretos. **Não** foi desativado o arredondamento global: isso zeraria `rounded_total` e quebraria esses pontos.

@@ -4364,13 +4364,27 @@ function composeStructuredAddress() {
   return base || neighborhood;
 }
 
+// Tipos de via: não contam como nome da rua ("Rua 15" não tem número de imóvel).
+const STREET_TYPE_RE =
+  /^(?:rua|r\.?|avenida|av\.?|travessa|tv\.?|trav\.?|alameda|al\.?|estrada|estr?\.?|rodovia|rod\.?|praça|pça\.?|pc\.?|largo|lgo\.?|via|viela|beco|vila|servidão|passagem|quadra|qd\.?)$/i;
+
 function hasStreetNumber(value) {
   const street = String(value || '').trim();
-  return (
+  if (
     /,\s*(?:(?:n(?:[ºo.]?)\s*)?\d+[a-z]?(?:\/\d+)?|s\/n|sem número)\s*$/i.test(street) ||
     /\s+n(?:[ºo.]?)\s*\d+[a-z]?(?:\/\d+)?\s*$/i.test(street) ||
     /\s+(?:s\/n|sem número)\s*$/i.test(street)
-  );
+  ) {
+    return true;
+  }
+
+  // Número no fim separado só por espaço ("Rua Novis Machado 350"): aceita
+  // quando há um nome de rua com letras antes dele, além do tipo da via.
+  const bare = street.match(/^(.*\S)\s+\d+[a-z]?(?:\/\d+)?$/i);
+  if (!bare) return false;
+  return bare[1]
+    .split(/\s+/)
+    .some((word) => !STREET_TYPE_RE.test(word) && /\p{L}/u.test(word));
 }
 
 function updateCheckoutSummary() {
