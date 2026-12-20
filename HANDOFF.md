@@ -88,7 +88,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - **Comportamentos:** Voltar no diálogo de edição aberto sobre a sacola fecha só o diálogo. Voltar na oferta de combo age como o X (mantém o lanche na sacola, regra da #64). Os dados do checkout são mantidos ao voltar para a sacola. Ao recarregar com uma camada no histórico, a entrada atual vira a base (`replaceState`), sem navegar sozinha.
 - **Validação:** 24 verificações em Chrome headless (Playwright) contra `http://localhost:8000/menu` (390×844): Voltar no diálogo, Esc + Voltar, checkout → sacola com nome mantido, edição sobre a sacola, X após a etapa de dados, Avançar, salvar edição e oferta de combo. Todas passaram, sem erros de JS. `yarn sync-static-menu:check`, `node --check` e `git diff --check` aprovados.
 - **Fora do escopo:** os passos internos dos assistentes (combo passo a passo, Pra Galera) não viram entradas no histórico: Voltar fecha o diálogo inteiro, como o X.
-- **Pendente:** teste manual do usuário (celular e desktop), push e PR.
+- **Status:** testado manualmente pelo usuário (celular via `http://192.168.15.4:8000/menu` e desktop); PR aberto com "Closes #70".
 
 ### [2026-12-20] — Ajuste na validação do número do endereço no checkout (`/menu`, PR #73)
 - **Problema (achado pelo usuário no teste da #71):** `Rua Novis Machado 350` era recusado como "sem número". Só valiam vírgula (`, 350`), `n`/`nº 350` ou `s/n`.
