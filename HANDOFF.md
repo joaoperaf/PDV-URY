@@ -86,7 +86,7 @@ Como o sistema rodará localmente neste notebook via Docker:
 - **Problema (achado pelo usuário no teste da #71):** `Rua Novis Machado 350` era recusado como "sem número". Só valiam vírgula (`, 350`), `n`/`nº 350` ou `s/n`.
 - **Correção (`hasStreetNumber` em `static-menu/app.js`):** também aceita um número no fim separado só por espaço quando há antes dele um nome de rua com letras, além do tipo da via (lista `STREET_TYPE_RE`: Rua, Av., Travessa...). `Rua 15` / `Avenida 25` continuam pedindo o número do imóvel, porque o número ali é o nome da rua.
 - **Validação:** 22 casos de endereço testados com Node (formatos antigos preservados), `yarn sync-static-menu:check`, `node --check` e `git diff --check` aprovados.
-- **Pendente:** teste manual do usuário no `/menu` (#71 + este ajuste) e merge do PR #73.
+- **Status:** testado manualmente pelo usuário no `/menu` (resumo de erros da #71 + este ajuste) e integrado na `version-2` pelo PR #73 (squash), que fecha as issues #64–#69 e #71. Segue aberta a #70 (botão Voltar no `/menu`).
 
 ### [2026-12-20] — Correção: "Partial Payment in POS Invoice is not allowed" ao finalizar pagamento (`/pos` e `/pos/orders`)
 - **Causa:** a moeda BRL estava com `smallest_currency_fraction_value = 0`, então o Frappe arredondava o `rounded_total` para o real inteiro (R$ 29,90 → R$ 30,00). O `POS Invoice` do ERPNext v15 **não tem** o campo `disable_rounded_total`, então o `doc.disable_rounded_total = 1` dos hooks/`make_invoice` é ignorado. O ERPNext valida o pagamento contra `rounded_total`, o PDV paga o valor exato e dava erro. Com os preços antigos (valores redondos) o problema não aparecia.
