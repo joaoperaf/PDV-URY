@@ -24,12 +24,16 @@
         </div>
         <img class="brand-logo" src="assets/logo-pericles-burger.webp" alt="Péricles Burger" width="340" height="112" fetchpriority="high">
         <p>Escolha seus favoritos, monte sua sacola sem pressa e finalize pelo WhatsApp.</p>
-        <label class="search-shell">
+        <div class="search-shell">
           <span class="search-icon" aria-hidden="true">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="5.8"/><path d="M16.5 16.5l-3.4-3.4"/></svg>
           </span>
-          <input id="search" class="search" type="search" placeholder="Buscar hambúrguer, porção ou bebida..." aria-label="Buscar no cardápio">
-        </label>
+          <label class="sr-only" for="search">Buscar no cardápio</label>
+          <input id="search" class="search" type="search" placeholder="Buscar hambúrguer, porção ou bebida...">
+          <button id="clear-search" class="search-clear" type="button" aria-label="Limpar busca" hidden>
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15"/></svg>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -127,6 +131,20 @@
             <button type="button" id="clear-saved-customer" class="clear-saved-link" hidden>Limpar dados salvos</button>
           </div>
 
+          <div
+            id="checkout-error-summary"
+            class="checkout-error-summary"
+            role="alert"
+            aria-live="assertive"
+            aria-atomic="true"
+            aria-labelledby="checkout-error-summary-title"
+            tabindex="-1"
+            hidden
+          >
+            <strong id="checkout-error-summary-title">Revise os campos antes de enviar</strong>
+            <ul id="checkout-error-list"></ul>
+          </div>
+
           <fieldset class="checkout-group">
             <legend>Seus dados</legend>
             <div class="field">
@@ -193,7 +211,8 @@
             <!-- Orientação PIX -->
             <div id="pix-payment-box" class="payment-context-box pix-box">
               <p class="payment-context-text">
-                <strong>Como pagar com PIX:</strong> envie o pedido pelo WhatsApp e mande o comprovante na conversa para iniciarmos o preparo.
+                <strong>Como pagar com PIX:</strong>
+                <span id="pix-payment-instruction">Envie o pedido pelo WhatsApp e aguarde a orientação da loja.</span>
               </p>
               <div id="pix-key-wrap" class="pix-key-wrap" hidden>
                 <div class="pix-key-copy-row">

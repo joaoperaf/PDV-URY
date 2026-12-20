@@ -82,17 +82,46 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-20] — Ajuste na validação do número do endereço no checkout (`/menu`, PR #73)
+- **Problema (achado pelo usuário no teste da #71):** `Rua Novis Machado 350` era recusado como "sem número". Só valiam vírgula (`, 350`), `n`/`nº 350` ou `s/n`.
+- **Correção (`hasStreetNumber` em `static-menu/app.js`):** também aceita um número no fim separado só por espaço quando há antes dele um nome de rua com letras, além do tipo da via (lista `STREET_TYPE_RE`: Rua, Av., Travessa...). `Rua 15` / `Avenida 25` continuam pedindo o número do imóvel, porque o número ali é o nome da rua.
+- **Validação:** 22 casos de endereço testados com Node (formatos antigos preservados), `yarn sync-static-menu:check`, `node --check` e `git diff --check` aprovados.
+- **Status:** testado manualmente pelo usuário no `/menu` (resumo de erros da #71 + este ajuste) e integrado na `version-2` pelo PR #73 (squash), que fecha as issues #64–#69 e #71. Segue aberta a #70 (botão Voltar no `/menu`).
+
 ### [2026-12-20] — Correção: "Partial Payment in POS Invoice is not allowed" ao finalizar pagamento (`/pos` e `/pos/orders`)
 - **Causa:** a moeda BRL estava com `smallest_currency_fraction_value = 0`, então o Frappe arredondava o `rounded_total` para o real inteiro (R$ 29,90 → R$ 30,00). O `POS Invoice` do ERPNext v15 **não tem** o campo `disable_rounded_total`, então o `doc.disable_rounded_total = 1` dos hooks/`make_invoice` é ignorado. O ERPNext valida o pagamento contra `rounded_total`, o PDV paga o valor exato e dava erro. Com os preços antigos (valores redondos) o problema não aparecia.
 - **Correção:** patch `ury.patches.v2_0.fix_brl_smallest_currency_fraction`, que ajusta a fração da BRL para `0.01` (também chamado no `after_install`). Com isso `rounded_total == grand_total` e relatórios, merge e split de conta, que usam `rounded_total`, continuam corretos. **Não** foi desativado o arredondamento global: isso zeraria `rounded_total` e quebraria esses pontos.
 - **Aplicado no site local** `ury.localhost` via `bench execute`. Validado reproduzindo o `save` + validação de submit do INV-00023 (R$ 29,90) com rollback: `paid_amount = rounded_total = 29,90`, sem erro.
+- **Status:** testado manualmente no PDV pelo usuário; PR #72 mesclado (squash) na `version-2` (`186d2f7`).
 - **Arquivos:** `ury/patches/v2_0/fix_brl_smallest_currency_fraction.py`, `ury/patches.txt`, `ury/setup_customizations.py`.
+
+### [2026-12-18] — Issue #69: aviso de itens indisponíveis na sacola restaurada
+- **Status:** implementada e sincronizada para `ury/public/static-menu/` e `ury/www/menu.html`; usuário confirmou o teste manual e autorizou commit local. Sem push ou fechamento da issue.
+- **Restauração da sacola:** antes de substituir a sacola salva, o cardápio agora lista em um aviso nativo os produtos, combos, adicionais e acompanhamentos que não puderam ser restaurados; os itens disponíveis continuam sendo restaurados.
+- **Validação:** `node --check static-menu/app.js`, `yarn sync-static-menu:check`, teste focado da reidratação (aviso antes de persistir, itens válidos preservados, combo inválido relatado e nenhum aviso quando tudo está disponível) e `git diff --check` aprovados; teste manual confirmado pelo usuário.
+- **Pendente:** integração da correção; manter a issue aberta até a conclusão do fluxo de PR/merge.
+
+### [2026-12-18] — Continuação UI/UX do Cardápio Digital (Issues #64–#68)
+- **Status:** alterações em `static-menu/` sincronizadas para `ury/public/static-menu/` e `ury/www/menu.html`; revisão manual das issues #64–#68 aprovada pelo usuário.
+- **Fluxos (`static-menu/app.js`, `index.html`):** fechar a oferta opcional preserva o item; exclusões seguem protegidas; busca global tem ação de limpar; itens rápidos exibem controles de quantidade; imagens quebradas recebem placeholder; checkout orienta PIX/retirada sem inventar dados, valida número do endereço e evita reenvio depois de encaminhar ao WhatsApp.
+- **Visual e acessibilidade (`static-menu/styles.css`):** rodapés dos diálogos ficam acessíveis durante a rolagem, descrições usam borda completa, preço do combo deixa de parecer um cartão aninhado, navegação de categorias indica conteúdo lateral e controles adicionados têm alvos de 44px.
+- **Validação:** `node --check static-menu/app.js`, `yarn sync-static-menu:check` e `git diff --check` aprovados; teste manual em desktop/mobile aprovado pelo usuário.
+- **Pendente:** integração da trilha; manter as issues abertas até PR/merge.
 
 ### [2026-12-18] — Ajustes de UX no passo a passo do Combo (`/menu`)
 - **Status:** Concluída e commitada na `version-2` (`c0814ba`, `b57964f`); `static-menu/` e `ury/public/static-menu/` sincronizados (`yarn sync-static-menu:check` OK).
 - **Passo 3 (Porção & Refri) — `renderSoloComboDetails()` em `static-menu/app.js`:** a porção escolhida mostra **"Incluso no combo"** (antes exibia `+R$ 14,90`, sugerindo cobrança extra). Nas demais porções, só aparece a diferença quando a troca é mais cara (ex.: Onion Rings `+ R$ 3,00`); porção mais barata fica sem linha de preço. Removido o preço riscado desses cartões. Regra validada com o usuário — **não usar "−R$" nem "Combo fica R$ X"**.
 - **Passo 1 (Escolha o hambúrguer):** o lanche tocado sobe para o topo da lista; a rolagem volta ao topo (`smooth`, ou `auto` com `prefers-reduced-motion`) e o foco é devolvido ao cartão escolhido.
 - **Validação:** `node --check static-menu/app.js` e `yarn sync-static-menu:check`. Comportamento aprovado pelo usuário; screenshot automatizado não foi concluído nesta sessão.
+
+### [2026-12-18] — Rastro da auditoria UI/UX do Cardápio Digital
+- **Verificação:** as issues abertas #64–#68 cobrem checkout/operação, modais e sacola, acessibilidade, descoberta e acabamento visual do `/menu`. Três achados adicionais sem cobertura específica foram registrados em #69–#71.
+- **Novas issues:** #69 — aviso antes de remover itens indisponíveis da sacola restaurada; #70 — botão Voltar respeita diálogos e etapas internas; #71 — resumo acessível de todos os erros de checkout. A #65 já cobre validação de checkout em geral, mas não o resumo acessível; a #66 trata acessibilidade nos fluxos de Combo/Pra Galera, não esse resumo.
+- **Avaliação pelas skills:** Assessment A atribuiu 24/40; riscos P1 incluem falha silenciosa ao registrar pré-pedido, fechamento de upsell que pode adicionar o item, anúncio prematuro de “pedido encaminhado” e ausência de navegação pelo Voltar do navegador. O UI UX Pro Max encontrou orientação pertinente para comportamento de Back. Assessment B executou `impeccable detect --json` e encontrou um alerta `dark-glow` que parece falso positivo; as capturas 390×844 e 1440×900 mostraram “Failed to fetch”, portanto não servem como validação visual do menu carregado. Não foi salvo novo snapshot do Impeccable.
+- **Complemento às issues existentes:** #65 já abrange erro 4xx de `create_public_order` e estado pós-envio; #64 já cobre proteção contra perda ao fechar upsell e exclusões. Reavaliar a semântica de “Pedido encaminhado” para não afirmar que a mensagem foi enviada quando apenas abrimos o WhatsApp.
+- **Relatório local:** `.impeccable/critique/2026-12-18T22-05-22Z__static-menu-index-html.md` contém a crítica completa (F1–F27), incluindo revisão mobile/desktop e detector visual; o arquivo é ignorado pelo Git e não está versionado.
+- **Estado da conferência inicial de rastros:** nenhuma issue aberta #64–#68 cobria os três achados que originaram #69–#71; aquela conferência não alterou código.
+- **Próximo passo:** priorizar as issues P1 #64, #65 e #69; depois seguir as trilhas P2/P3 #66–#71. Preservar/copiar o relatório local se for necessário consultá-lo noutra máquina.
 
 ### [2026-12-14 a 2026-12-16] — Cardápio real, Combos e Pra Galera com paridade no PDV
 - **Cardápio real (`4ecdc61`, `ec08c47`, `58bc0f0`):** hambúrgueres, porções e bebidas definitivos com fotos otimizadas em `static-menu/assets/products/` (originais em `Dados/`, fora do Git); Onion Rings padronizada em **100g** em todo o sistema (`menu.json`, `menu_sync.py`, testes).
@@ -589,6 +618,8 @@ Como o sistema rodará localmente neste notebook via Docker:
 - [x] **Pente Fino Final UI/UX (Issues `#51` a `#56`):** Trilha **P1, P2 e P3 100% concluída, validada e mergeada na `version-2`** (`#51` via PR #57, `#52` via PR #58, `#53` via PR #59, `#54` via PR #60, `#55` via PR #61 e `#56` — atalhos de teclado no Caixa/KDS, Ajuda Rápida in-app, proteção de `heldTabs` no Limpar Cache, script de sync do `/menu`, higiene da raiz e `PRODUCT.md` / `DESIGN.md`). *(As issues antigas `#4`, `#6`, `#7`, `#8`, `#10`, `#11`, `#12`, `#24` e `#25` já foram encerradas/absorvidas).*
 - [x] **Cardápio estático econômico:** Criada a pasta `static-menu/`, independente do Frappe, Docker e banco de dados, com `menu.json` editável, carrinho no navegador e envio direto ao WhatsApp. A vitrine pública antiga em `/order` foi desativada para acessos sem token; fluxos internos com QR Code continuam preservados.
 - [x] **Cardápio estático integrado:** Disponibilizado também em `/menu` dentro do Frappe, mantendo `/order` para fluxos antigos com QR Code e encaminhando acessos públicos sem token para o novo cardápio.
+- [ ] **Cardápio digital — Issues #64–#69:** revisão manual aprovada e fontes sincronizados; integrar as alterações via PR/merge. Prosseguir depois com #70–#71.
+- [ ] **Issue #71 — resumo acessível de erros no checkout `/menu`:** adicionada uma região focável com `role="alert"` que lista os erros atuais do checkout e links/botões para levar o foco ao campo correspondente; as mensagens individuais dos campos foram preservadas e o arquivo público foi sincronizado. Implementação na branch `fix/issue-71-checkout-error-summary`, sem commit e aguardando revisão.
 - [x] **Passo 5 (parcial):** Substituído o logo do cabeçalho do dashboard `/ury` pela marca Péricles Burger, usando `frontend/Public/logo-pericles-burger.png`. O frontend foi recompilado com sucesso; os demais logos do sistema permanecem inalterados até validação visual.
 - [x] **Passo 1:** Clonar projeto no HD (`/mnt/hd`), criar tag `v0.2.1-original` e configurar protocolo Multi-LLM (`HANDOFF.md` + `AGENTS.MD`).
 - [x] **Passo 2:** Instalar e configurar o **Docker** apontando seu `data-root` para `/mnt/hd/docker` (preservando o SSD) + autenticar GitHub (`gh`).
