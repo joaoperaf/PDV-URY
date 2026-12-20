@@ -61,7 +61,7 @@ Como o sistema rodará localmente neste notebook via Docker:
   - `git` instalado e autenticado no GitHub (`joaoperaf`).
   - Repositório clonado fisicamente em `/mnt/hd/projetos/PDV-URY` (com symlink em `/home/pericles-burger/PDV-URY`).
   - Remotes `origin` (`joaoperaf/PDV-URY`) e `upstream` (`ury-erp/ury`) configurados.
-  - Tags criadas: `v0.2.1-original` (estado original do fork), `v0.2.1-docker-ready` (ambiente Docker + backups prontos) e `v0.3.0-ptbr` (sistema 100% traduzido para Português do Brasil — PT-BR).
+  - Tags criadas: `v0.2.1-original` (estado original do fork), `v0.2.1-docker-ready` (ambiente Docker + backups prontos) `v0.3.0-ptbr` (sistema 100% traduzido para Português do Brasil — PT-BR) e `v0.4.0-cardapio-real` (**último ponto estável**, 2026-12-20: cardápio real, combos, melhorias do Cardápio Digital e correção do pagamento no PDV).
   - **Node.js v22.14.0 LTS** e **Yarn 1.22.22** instalados fisicamente em `/mnt/hd/tools/node` (com caches em `/mnt/hd/.cache` e `/mnt/hd/sites/common_site_config.json` criado para compilação local dos frontends).
   - **Todos os 5 frontends compilados e traduzidos para PT-BR** (`pos`, `frontend`, `self-order`, `mosaic`, `urypos`), com moeda padrão `R$` (`pt-BR`) e dicionário de backend Frappe (`ury/translations/pt-BR.csv` e `ury/translations/pt.csv`).
   - **Ambiente Docker rodando** ([`docker/docker-compose.yml`](./docker/docker-compose.yml) e [`docker/entrypoint-ury.sh`](./docker/entrypoint-ury.sh)) com volumes em `/mnt/hd/docker/volumes`:
@@ -81,6 +81,12 @@ Como o sistema rodará localmente neste notebook via Docker:
 ---
 
 ## 6. Histórico de Sessões / Últimos Passos
+
+### [2026-12-20] — Tag estável `v0.4.0-cardapio-real`
+- **Status:** tag anotada criada no commit `7c00ada` da `version-2` e enviada ao GitHub (`origin`), com aprovação do usuário. É o primeiro marco estável desde a `v0.3.0-ptbr` (28/10).
+- **Contém:** PRs #72 (fração mínima da BRL / erro "Partial Payment"), #73 (Cardápio Digital, issues #64–#69 e #71) e #74 (botão Voltar no `/menu`, #70), além de tudo o que entrou desde outubro (cardápio real, combos, Pra Galera, iFood, KDS, relatórios).
+- **Estado do repositório:** só a branch `version-2` (local e no GitHub) e nenhuma issue aberta no fork.
+- **Rollback:** `git checkout v0.4.0-cardapio-real` volta o código a este ponto. Combine com o backup do banco do mesmo dia (`/mnt/hd/Backups/pdv-ury/`) para restaurar um estado completo.
 
 ### [2026-12-20] — Issue #70: botão Voltar do navegador respeita etapas e diálogos do `/menu`
 - **Branch:** `fix/issue-70-menu-back-button` (a partir da `version-2` já com os PRs #72 e #73).
