@@ -10,6 +10,17 @@ def after_install():
     create_custom_fields(get_custom_fields())
     add_roles_to_administrator()
     setup_role_permissions()
+    fix_brl_smallest_currency_fraction()
+
+
+def fix_brl_smallest_currency_fraction():
+    # BRL ships with fraction 0, which rounds totals to the whole real.
+    from ury.patches.v2_0.fix_brl_smallest_currency_fraction import execute
+
+    try:
+        execute()
+    except Exception as e:
+        frappe.log_error(f"Failed to set BRL currency fraction: {e}", "URY Setup Error")
 
 def add_roles_to_administrator():
     try:

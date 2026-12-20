@@ -82,6 +82,13 @@ Como o sistema rodará localmente neste notebook via Docker:
 
 ## 6. Histórico de Sessões / Últimos Passos
 
+### [2026-12-20] — Correção: "Partial Payment in POS Invoice is not allowed" ao finalizar pagamento (`/pos` e `/pos/orders`)
+- **Causa:** a moeda BRL estava com `smallest_currency_fraction_value = 0`, então o Frappe arredondava o `rounded_total` para o real inteiro (R$ 29,90 → R$ 30,00). O `POS Invoice` do ERPNext v15 **não tem** o campo `disable_rounded_total`, então o `doc.disable_rounded_total = 1` dos hooks/`make_invoice` é ignorado. O ERPNext valida o pagamento contra `rounded_total`, o PDV paga o valor exato e dava erro. Com os preços antigos (valores redondos) o problema não aparecia.
+- **Correção:** patch `ury.patches.v2_0.fix_brl_smallest_currency_fraction`, que ajusta a fração da BRL para `0.01` (também chamado no `after_install`). Com isso `rounded_total == grand_total` e relatórios, merge e split de conta, que usam `rounded_total`, continuam corretos. **Não** foi desativado o arredondamento global: isso zeraria `rounded_total` e quebraria esses pontos.
+- **Aplicado no site local** `ury.localhost` via `bench execute`. Validado reproduzindo o `save` + validação de submit do INV-00023 (R$ 29,90) com rollback: `paid_amount = rounded_total = 29,90`, sem erro.
+- **Status:** testado manualmente no PDV pelo usuário; PR #72 mesclado (squash) na `version-2` (`186d2f7`).
+- **Arquivos:** `ury/patches/v2_0/fix_brl_smallest_currency_fraction.py`, `ury/patches.txt`, `ury/setup_customizations.py`.
+
 ### [2026-12-18] — Issue #69: aviso de itens indisponíveis na sacola restaurada
 - **Status:** implementada e sincronizada para `ury/public/static-menu/` e `ury/www/menu.html`; usuário confirmou o teste manual e autorizou commit local. Sem push ou fechamento da issue.
 - **Restauração da sacola:** antes de substituir a sacola salva, o cardápio agora lista em um aviso nativo os produtos, combos, adicionais e acompanhamentos que não puderam ser restaurados; os itens disponíveis continuam sendo restaurados.
